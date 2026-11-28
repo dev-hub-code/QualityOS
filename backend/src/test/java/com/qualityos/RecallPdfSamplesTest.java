@@ -66,7 +66,7 @@ class RecallPdfSamplesTest {
         int dispatched = delivered.stream().mapToInt(Delivered::dispatched).sum();
         int returned = delivered.stream().mapToInt(Delivered::returned).sum();
         ClosureReview review = new ClosureReview(delivered.size(), 1, 1, 0, List.of(), number(dispatched),
-                number(returned), number(dispatched - returned), null, List.of(), Totals.of(lines));
+                number(returned), number(dispatched - returned), null, List.of(), Totals.of(lines), List.of());
         RecallDetail detail = new RecallDetail(UUID.randomUUID(), "RCL-2026-00007", DATE, "Hairline cracks were found in "
                 + "drive shafts from these batches during a customer's incoming inspection. Metallurgy points to "
                 + "incorrect heat treatment on furnace 3.", "Stop using the affected units at once. Quarantine "

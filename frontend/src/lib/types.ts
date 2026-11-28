@@ -1007,6 +1007,8 @@ export interface ClosureReview {
   capaStatus: string | null;
   blockers: string[];
   totals: RecallTotals;
+  /** Recalled stock not yet rejected that is still in the organisation's plants, such as "PB-2026-00002 (GM100): 104 PCS". */
+  stockOnHand: string[];
 }
 
 export interface RecallDetail {

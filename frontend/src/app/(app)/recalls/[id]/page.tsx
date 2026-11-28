@@ -52,6 +52,12 @@ const CLOSURE_FIELDS: FieldDef[] = [
     type: "checkbox",
   },
 ];
+/** Asked only while recalled stock is still on hand: closing frees it for dispatch. */
+const RELEASE_STOCK_FIELD: FieldDef = {
+  name: "releaseStock",
+  label: "I confirm the recalled stock still on hand is cleared for sale, as explained in the note",
+  type: "checkbox",
+};
 const SEND_BACK_FIELDS: FieldDef[] = [
   {
     name: "reason",
@@ -183,6 +189,10 @@ function Closure({ recall, path }: { recall: RecallDetail; path: string }) {
           ["Dispatched", review.totals.dispatched],
           ["Returned", review.totals.returned],
           ["Still with customers", review.totals.outstanding],
+          [
+            "Still in your plants",
+            review.stockOnHand.length > 0 ? review.stockOnHand.join(", ") : "None",
+          ],
           ...(review.capaStatus
             ? [["Linked CAPA", review.capaStatus] as [string, string]]
             : []),
@@ -272,7 +282,11 @@ function Closure({ recall, path }: { recall: RecallDetail; path: string }) {
       {dialog === "request" && (
         <RecordDialog
           title="Request closure"
-          fields={CLOSURE_FIELDS}
+          fields={
+            review.stockOnHand.length > 0
+              ? [...CLOSURE_FIELDS, RELEASE_STOCK_FIELD]
+              : CLOSURE_FIELDS
+          }
           onClose={() => setDialog(null)}
           onSubmit={async (values) => {
             await api.post(`${path}/request-closure`, values);

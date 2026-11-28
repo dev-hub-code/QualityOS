@@ -274,6 +274,43 @@ class RecallIT extends TraceabilityFixture {
     }
 
     @Test
+    void stockBackOnHandAfterTheRequestStopsApprovalUntilItIsConfirmed() throws Exception {
+        String recall = resolved();
+        requestClosure(owner, recall, true).andExpect(status().isOk());
+
+        // The customer sends everything back and it passes inspection, so the recalled batch is in stock again.
+        String item = JsonPath.read(body(as(owner, postJson("/api/v1/dispatches/" + dispatch + "/reversals", Map.of(
+                                "returnReference", "RMA-" + code(), "reversalDate", TODAY, "reason", "Recall",
+                                "items", List.of(Map.of("dispatchItemId", line, "quantity", "100")))))
+                        .andExpect(status().isCreated())), "$.data.items[0].id");
+        String inspection = idOf(body(inspect("returnItemId", item, "FQC").andExpect(status().isCreated())));
+        String path = "/api/v1/inspections/" + inspection;
+        as(owner, postJson(path + "/execute", Map.of("results", List.of(
+                        Map.of("parameterCode", "DIA", "sampleNumber", 1, "valueNumeric", "20.0")))))
+                .andExpect(status().isOk());
+        as(owner, postJson(path + "/submit", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/approve", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/disposition", Map.of("disposition", "ACCEPT"))).andExpect(status().isOk());
+
+        String close = "/api/v1/recalls/" + recall + "/close";
+        as(owner, get("/api/v1/recalls/" + recall))
+                .andExpect(jsonPath("$.data.review.stockOnHand[0]").value(containsString(": 100 PCS")))
+                .andExpect(jsonPath("$.data.review.blockers[0]").value(containsString("Recalled stock is still")));
+        as(manager, postJson(close, Map.of())).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.allOf(
+                        containsString("Recalled stock is still in your plants"),
+                        containsString("Send the request back"))));
+
+        as(manager, postJson("/api/v1/recalls/" + recall + "/send-back", Map.of("reason", "Returned stock is back")))
+                .andExpect(status().isOk());
+        as(owner, postJson("/api/v1/recalls/" + recall + "/request-closure", Map.of(
+                        "note", "Returned shafts retested and cleared", "releaseStock", true)))
+                .andExpect(status().isOk());
+        as(manager, postJson(close, Map.of())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CLOSED"));
+    }
+
+    @Test
     void outstandingGoodsMustBeAcknowledgedBeforeClosure() throws Exception {
         String recall = resolved();
         requestClosure(owner, recall, false).andExpect(status().isUnprocessableContent());

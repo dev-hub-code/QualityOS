@@ -105,7 +105,10 @@ public final class MaterialReceiptDtos {
             String internalBatch,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
             /* The unit of quantity: the material's own. */
-            UUID uomId) {
+            UUID uomId,
+            /* What the clerk counted when it was in another unit, such as 2 REEL; else both null. */
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal enteredQuantity,
+            UUID enteredUomId) {
     }
 
     /** A lot as traceability and production see it. */

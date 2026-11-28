@@ -215,6 +215,9 @@ export function BomPage({ kind, id }: { kind: "BOM" | "RECIPE"; id: string }) {
               <span className="flex items-center gap-2">
                 <span>
                   {formatQuantity(line.quantity)} {units.label(line.uomId)}
+                  {line.stockQuantity !== null && line.stockUomId !== null && (
+                    <> ({formatQuantity(line.stockQuantity)} {units.label(line.stockUomId)})</>
+                  )}
                   {Number(line.scrapPercent) > 0 && <span className="text-muted-foreground"> + {formatQuantity(line.scrapPercent)}% scrap</span>}
                   {!line.scales && <span className="text-muted-foreground"> (fixed)</span>}
                 </span>

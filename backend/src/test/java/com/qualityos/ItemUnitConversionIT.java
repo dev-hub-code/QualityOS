@@ -130,6 +130,47 @@ class ItemUnitConversionIT extends TraceabilityFixture {
     }
 
     @Test
+    void anInspectionOfALotCountedInDrumsShowsItAsReceived() throws Exception {
+        String material = material(owner, true, "KG");
+        addConversion(material, drumUnit(), "200").andExpect(status().isCreated());
+        String order = orderInDrums(material, "4", "9000");
+        String receipt = body(receiveIn(order, "2", drumUnit()).andExpect(status().isCreated()));
+        String inspection = body(inspect("receiptItemId", JsonPath.read(receipt, "$.data.items[0].id"), "IQC")
+                .andExpect(status().isCreated()));
+        assertThat(decimal(inspection, "$.data.quantity")).isEqualByComparingTo("400");
+        assertThat(JsonPath.<String>read(inspection, "$.data.uomId")).isEqualTo(unitId(owner, "KG"));
+        assertThat(decimal(inspection, "$.data.enteredQuantity")).isEqualByComparingTo("2");
+        assertThat(JsonPath.<String>read(inspection, "$.data.enteredUomId")).isEqualTo(drumUnit());
+
+        String inKilograms = body(receiveIn(order, "100", unitId(owner, "KG")).andExpect(status().isCreated()));
+        String plain = body(inspect("receiptItemId", JsonPath.read(inKilograms, "$.data.items[0].id"), "IQC")
+                .andExpect(status().isCreated()));
+        assertThat(JsonPath.<Object>read(plain, "$.data.enteredQuantity")).isNull();
+    }
+
+    @Test
+    void aBomLineInAnotherUnitShowsWhatItComesToInTheItemsOwnUnit() throws Exception {
+        String glycerin = glycerin();
+        String other = material(owner, false, "KG");
+        String bom = JsonPath.read(body(as(owner, postJson("/api/v1/manufacturing/boms",
+                        Map.of("productId", product()))).andExpect(status().isCreated())), "$.data.revision.id");
+        as(owner, postJson("/api/v1/manufacturing/boms/" + bom + "/lines", Map.of("materialId", glycerin,
+                        "quantity", "10", "uomId", unitId(owner, "LTR")))).andExpect(status().isOk());
+        String detail = body(as(owner, postJson("/api/v1/manufacturing/boms/" + bom + "/lines", Map.of(
+                        "materialId", other, "quantity", "500", "uomId", unitId(owner, "GM"))))
+                .andExpect(status().isOk()));
+        assertThat(decimal(detail, "$.data.lines[0].stockQuantity")).isEqualByComparingTo("12.6");
+        assertThat(JsonPath.<String>read(detail, "$.data.lines[0].stockUomId")).isEqualTo(unitId(owner, "KG"));
+        assertThat(decimal(detail, "$.data.lines[1].stockQuantity")).isEqualByComparingTo("0.5");
+
+        String same = body(as(owner, postJson("/api/v1/manufacturing/boms/" + bom + "/lines", Map.of(
+                        "materialId", material(owner, false, "KG"), "quantity", "3", "uomId", unitId(owner, "KG"))))
+                .andExpect(status().isOk()));
+        assertThat(JsonPath.<Object>read(same, "$.data.lines[2].stockQuantity")).isNull();
+        assertThat(JsonPath.<Object>read(same, "$.data.lines[2].stockUomId")).isNull();
+    }
+
+    @Test
     void aUnitWithNoConversionForTheItemIsRefusedWithWhatToAdd() throws Exception {
         String material = material(owner, false, "KG");
         String product = product();

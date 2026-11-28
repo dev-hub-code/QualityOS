@@ -93,6 +93,9 @@ public final class InspectionDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
             /* The unit of quantity: the lot's material's, or the batch's product's. */
             UUID uomId,
+            /* The lot as it was received when counted in another unit, such as 2 REEL for 8000 PCS; else both null. */
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal enteredQuantity,
+            UUID enteredUomId,
             int sampleSize,
             /* Under double sampling: the first sample was inconclusive, and the sample size includes the second. */
             boolean secondSampleDrawn,

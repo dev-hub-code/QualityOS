@@ -43,7 +43,8 @@ import {
   queuedFor,
   type QueuedEntry,
 } from "@/lib/offline-results";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
+import { enteredLabel } from "@/components/records/item-units";
+import type { FieldDef } from "@/lib/record-form";
 import type {
   Attachment,
   Inspection,
@@ -631,7 +632,13 @@ export default function InspectionPage() {
             ],
             [inspection.productionBatchId ? "Batch" : "Lot", inspection.batchNumber],
             ["Supplier", inspection.supplierName],
-            ["Quantity", `${formatQuantity(inspection.quantity)} ${units.label(inspection.uomId)}`.trim()],
+            [
+              "Quantity",
+              enteredLabel(inspection.quantity, units.label(inspection.uomId), {
+                quantity: inspection.enteredQuantity,
+                unitCode: inspection.enteredUomId ? units.label(inspection.enteredUomId) : null,
+              }),
+            ],
             ["Samples", inspection.sampleSize],
             [
               "Template",

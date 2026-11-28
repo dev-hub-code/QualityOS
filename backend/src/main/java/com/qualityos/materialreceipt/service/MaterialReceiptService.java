@@ -625,7 +625,9 @@ public class MaterialReceiptService implements AttachmentPolicy {
                 item.getSupplierBatch(),
                 item.getInternalBatch(),
                 item.getQuantity(),
-                item.getUomId());
+                item.getUomId(),
+                item.getEnteredQuantity(),
+                item.getEnteredUomId());
     }
 
     private MaterialReceipt load(UUID id) {

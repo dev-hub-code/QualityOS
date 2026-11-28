@@ -557,8 +557,13 @@ public class BomService {
                     : productRefs.get(line.getComponentProductId()).code();
             String name = material ? materialRefs.get(line.getMaterialId()).name()
                     : productRefs.get(line.getComponentProductId()).name();
+            UUID stockUom = material ? materialRefs.get(line.getMaterialId()).uomId()
+                    : productRefs.get(line.getComponentProductId()).uomId();
+            BigDecimal stock = stockUom.equals(line.getUomId()) ? null
+                    : inStock(line.getQuantity(), line.getUomId(), stockUom, line.componentId());
             return new LineResponse(line.getId(), line.getLineNumber(), material ? MATERIAL : PRODUCT,
-                    line.componentId(), code, name, line.getQuantity(), line.getUomId(), line.getScrapPercent(),
+                    line.componentId(), code, name, line.getQuantity(), line.getUomId(), stock,
+                    stock == null ? null : stockUom, line.getScrapPercent(),
                     line.isScales(), line.getNotes(), line.getAlternateMaterialIds().stream()
                             .map(materialRefs::get)
                             .map(ref -> new com.qualityos.production.dto.ManufacturingDtos.Alternate(
@@ -570,6 +575,15 @@ public class BomService {
                 .toList();
         return new BomDetail(RevisionSupport.toResponse(bom, bom.getKind().name(), productRefs.get(bom.getProductId()),
                 bom.getBaseQuantity(), support.members(), support.today()), lineResponses, parameterResponses);
+    }
+
+    /** A line's quantity in its component's own unit, or null when it no longer converts. */
+    private BigDecimal inStock(BigDecimal quantity, UUID from, UUID to, UUID itemId) {
+        try {
+            return materials.convert(quantity, from, to, itemId).stripTrailingZeros();
+        } catch (BusinessRuleException unconvertible) {
+            return null;
+        }
     }
 
     private Bom load(Bom.Kind kind, UUID id) {

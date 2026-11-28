@@ -229,6 +229,9 @@ public final class ManufacturingDtos {
             String componentName,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
             UUID uomId,
+            /* The quantity in the component's own unit, such as 9 PCS for 0.00225 REEL; null when the line is in it. */
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal stockQuantity,
+            UUID stockUomId,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal scrapPercent,
             boolean scales,
             String notes,

@@ -521,6 +521,9 @@ export interface Inspection {
   quantity: string;
   /** The unit of quantity: the lot's material's, or the batch's product's. */
   uomId: string;
+  /** The lot as received when counted in another unit, such as 2 REEL for 8000 PCS; else null. */
+  enteredQuantity: string | null;
+  enteredUomId: string | null;
   sampleSize: number;
   /** Under double sampling: the first sample was inconclusive, and the sample size now counts both. */
   secondSampleDrawn: boolean;
@@ -2046,6 +2049,9 @@ export interface BomLine {
   componentName: string;
   quantity: string;
   uomId: string;
+  /** The quantity in the component's own unit, such as 9 PCS for 0.00225 REEL; null when the line is in it. */
+  stockQuantity: string | null;
+  stockUomId: string | null;
   scrapPercent: string;
   scales: boolean;
   notes: string | null;

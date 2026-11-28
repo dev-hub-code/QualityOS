@@ -173,10 +173,10 @@ public class InspectionService implements AttachmentPolicy {
                 MaterialReference material = referenced.get(inspection.getMaterialId());
                 subject = new Subject(
                         supplierNames.get(inspection.getSupplierId()).name(), material.code(), material.name(),
-                        material.uomId());
+                        material.uomId(), null, null);
             } else {
                 ProductionBatchView batch = made.get(inspection.getProductionBatchId());
-                subject = new Subject(null, batch.productCode(), batch.productName(), batch.uomId());
+                subject = new Subject(null, batch.productCode(), batch.productName(), batch.uomId(), null, null);
             }
             return new InspectionSummary(
                     inspection.getId(),
@@ -823,17 +823,22 @@ public class InspectionService implements AttachmentPolicy {
         }
     }
 
-    private record Subject(String supplierName, String code, String name, UUID uomId) {
+    private record Subject(
+            String supplierName, String code, String name, UUID uomId, BigDecimal enteredQuantity, UUID enteredUomId) {
     }
 
     /** What was inspected, in the same words whether it arrived from a supplier or was made here. */
     private Subject subjectOf(Inspection inspection) {
         if (inspection.getReceiptItemId() != null) {
             ReceivedBatch batch = receipts.batch(inspection.getReceiptItemId());
-            return new Subject(batch.supplierName(), batch.materialCode(), batch.materialName(), batch.uomId());
+            // Shown as counted only while the inspection covers the whole lot as it was received.
+            boolean asReceived = batch.enteredQuantity() != null
+                    && batch.quantity().compareTo(inspection.getQuantity()) == 0;
+            return new Subject(batch.supplierName(), batch.materialCode(), batch.materialName(), batch.uomId(),
+                    asReceived ? batch.enteredQuantity() : null, asReceived ? batch.enteredUomId() : null);
         }
         ProductionBatchView batch = production.batch(inspection.getProductionBatchId());
-        return new Subject(null, batch.productCode(), batch.productName(), batch.uomId());
+        return new Subject(null, batch.productCode(), batch.productName(), batch.uomId(), null, null);
     }
 
     private InspectionDetail toDetail(Inspection inspection) {
@@ -850,6 +855,8 @@ public class InspectionService implements AttachmentPolicy {
                 inspection.getBatchNumber(),
                 inspection.getQuantity(),
                 subject.uomId(),
+                subject.enteredQuantity(),
+                subject.enteredUomId(),
                 inspection.getSampleSize(),
                 inspection.isSecondSampleDrawn(),
                 inspection.getStatus().name(),

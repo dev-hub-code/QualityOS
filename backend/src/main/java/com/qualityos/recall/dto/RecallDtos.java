@@ -77,10 +77,19 @@ public final class RecallDtos {
     }
 
     /** @param acceptOutstanding the requester has seen that goods remain out, and says why in the note */
-    public record RequestClosureRequest(@NotBlank @Size(max = 2000) String note, Boolean acceptOutstanding) {
+    /**
+     * @param acceptOutstanding goods still with customers are accepted, as the note explains
+     * @param releaseStock recalled stock still in the organisation's plants is cleared for sale, as the note explains
+     */
+    public record RequestClosureRequest(
+            @NotBlank @Size(max = 2000) String note, Boolean acceptOutstanding, Boolean releaseStock) {
 
         public boolean accepted() {
             return Boolean.TRUE.equals(acceptOutstanding);
+        }
+
+        public boolean stockReleased() {
+            return Boolean.TRUE.equals(releaseStock);
         }
     }
 
@@ -107,7 +116,9 @@ public final class RecallDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal outstandingQuantity,
             String capaStatus,
             List<String> blockers,
-            Totals totals) {
+            Totals totals,
+            /* Recalled stock not yet rejected that the organisation still holds, such as "PB-2026-00002 (GM100): 104 PCS". */
+            List<String> stockOnHand) {
     }
 
     /**

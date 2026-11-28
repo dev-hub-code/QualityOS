@@ -103,6 +103,7 @@ public class RecallService implements AttachmentPolicy {
     private final DocumentNumberService numbers;
     private final AuditService audit;
     private final com.qualityos.notification.service.NotificationService notifications;
+    private final com.qualityos.material.service.MaterialService materials;
 
     RecallService(
             RecallRepository recalls,
@@ -120,8 +121,10 @@ public class RecallService implements AttachmentPolicy {
             FacilityScope scope,
             DocumentNumberService numbers,
             AuditService audit,
-            com.qualityos.notification.service.NotificationService notifications) {
+            com.qualityos.notification.service.NotificationService notifications,
+            com.qualityos.material.service.MaterialService materials) {
         this.notifications = notifications;
+        this.materials = materials;
         this.recalls = recalls;
         this.batches = batches;
         this.contacts = contacts;
@@ -369,7 +372,8 @@ public class RecallService implements AttachmentPolicy {
     public RecallDetail requestClosure(UUID id, RequestClosureRequest request, Set<String> permissions) {
         Recall recall = lock(id);
         recall.requireOpen();
-        ClosureReview review = review(recall, syncedScope(recall, permissions), request.accepted());
+        ClosureReview review =
+                review(recall, syncedScope(recall, permissions), request.accepted(), request.stockReleased());
         if (!review.blockers().isEmpty()) {
             throw new BusinessRuleException("This recall cannot close yet: " + String.join(" ", review.blockers()));
         }
@@ -400,7 +404,7 @@ public class RecallService implements AttachmentPolicy {
     @Transactional
     public RecallDetail close(UUID id, String note, Set<String> permissions) {
         Recall recall = lock(id);
-        ClosureReview review = review(recall, syncedScope(recall, permissions), true);
+        ClosureReview review = review(recall, syncedScope(recall, permissions), true, true);
         if (!review.blockers().isEmpty()) {
             throw new BusinessRuleException("This recall cannot close yet: " + String.join(" ", review.blockers()));
         }
@@ -597,12 +601,17 @@ public class RecallService implements AttachmentPolicy {
                 recall.getInstructions(), recall.getCapaId(), recall.getStatus().name(), names, recall.getClosureNote(),
                 recall.getClosureRequestedBy(), memberName(recall.getClosureRequestedBy()),
                 recall.getClosureRequestedAt(),
-                memberName(recall.getClosedBy()), recall.getClosedAt(), review(recall, covered, true),
+                memberName(recall.getClosedBy()), recall.getClosedAt(), review(recall, covered, true, true),
                 recall.getHazardClass() == null ? null : recall.getHazardClass().name(), recall.getRegulator(),
                 recall.getRegulatorReference(), recall.getRegulatorNotifiedOn(), recall.getResponseDays());
     }
 
-    private ClosureReview review(Recall recall, RecallScope covered, boolean outstandingAccepted) {
+    /**
+     * What stands in the way of closing. Recalled stock still in the organisation's plants counts too: once the recall
+     * closes nothing holds it back from dispatch, so it is rejected first or its release is confirmed and explained.
+     */
+    private ClosureReview review(
+            Recall recall, RecallScope covered, boolean outstandingAccepted, boolean stockReleased) {
         List<RecallContact> found = contacts.findByRecallId(recall.getId());
         Set<UUID> present = found.stream().map(RecallContact::getCustomerId).collect(Collectors.toSet());
         Map<UUID, CustomerResponse> known = dispatches.customersById(present);
@@ -616,6 +625,18 @@ public class RecallService implements AttachmentPolicy {
         }
         if (outstanding.signum() > 0 && !outstandingAccepted) {
             blockers.add("Goods remain with customers. Confirm this and explain it in the note.");
+        }
+        List<String> stockOnHand = covered.batches().stream()
+                .filter(batch -> !"REJECTED".equals(batch.status()) && batch.availableQuantity().signum() > 0)
+                .sorted(java.util.Comparator.comparing(ProductionBatchView::batchNumber))
+                .map(batch -> "%s (%s): %s".formatted(batch.batchNumber(), batch.productCode(),
+                        com.qualityos.common.util.Quantities.label(batch.availableQuantity(),
+                                materials.unitCode(batch.uomId()))))
+                .toList();
+        if (!stockOnHand.isEmpty() && !stockReleased) {
+            blockers.add("Recalled stock is still in your plants, and nothing stops it being dispatched once the recall "
+                    + "closes: " + String.join(", ", stockOnHand) + ". Reject it, such as with an outgoing inspection, "
+                    + "or confirm it is cleared for sale and say why in the note.");
         }
         Optional<Boolean> capaClosed = Optional.ofNullable(recall.getCapaId()).flatMap(capas::isClosed);
         if (capaClosed.isPresent() && !capaClosed.get()) {
@@ -633,7 +654,8 @@ public class RecallService implements AttachmentPolicy {
                 outstanding,
                 capaClosed.map(closed -> closed ? "CLOSED" : "OPEN").orElse(null),
                 blockers,
-                Totals.of(covered.lines()));
+                Totals.of(covered.lines()),
+                stockOnHand);
     }
 
     private ContactView view(UUID id, UUID customerId, Set<String> permissions) {

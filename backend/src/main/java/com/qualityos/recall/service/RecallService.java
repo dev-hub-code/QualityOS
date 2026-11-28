@@ -372,12 +372,14 @@ public class RecallService implements AttachmentPolicy {
     public RecallDetail requestClosure(UUID id, RequestClosureRequest request, Set<String> permissions) {
         Recall recall = lock(id);
         recall.requireOpen();
-        ClosureReview review =
-                review(recall, syncedScope(recall, permissions), request.accepted(), request.stockReleased());
+        RecallScope covered = syncedScope(recall, permissions);
+        ClosureReview review = review(recall, covered, request.accepted(), request.stockReleased());
         if (!review.blockers().isEmpty()) {
             throw new BusinessRuleException("This recall cannot close yet: " + String.join(" ", review.blockers()));
         }
-        recall.requestClosure(TenantContext.getCurrentUserId(), request.note().trim(), Instant.now());
+        recall.requestClosure(TenantContext.getCurrentUserId(), request.note().trim(), Instant.now(),
+                request.accepted() ? outstandingByUnit(covered) : Map.of(),
+                request.stockReleased() ? stockByBatch(covered) : Map.of());
         recalls.flush();
         audit.record("RECALL_CLOSURE_REQUESTED", ENTITY, id);
         notifications.notify(access.holdersOf(Permissions.RECALL_CLOSE),
@@ -400,13 +402,23 @@ public class RecallService implements AttachmentPolicy {
         return detail(recall, permissions);
     }
 
-    /** Looks again at everything, because goods may have gone out to someone new since closure was requested. */
+    /**
+     * Looks again at everything, because goods may have gone out to someone new, or recalled stock come back into
+     * stock, since closure was requested. The request's confirmations cover only what it saw: anything more refuses
+     * approval, and the request is sent back to confirm it.
+     */
     @Transactional
     public RecallDetail close(UUID id, String note, Set<String> permissions) {
         Recall recall = lock(id);
-        ClosureReview review = review(recall, syncedScope(recall, permissions), true, true);
+        RecallScope covered = syncedScope(recall, permissions);
+        boolean outstandingAccepted = confirmedByRequest(recall.getClosureAcceptedOutstanding(), outstandingByUnit(covered));
+        boolean stockReleased = confirmedByRequest(recall.getClosureReleasedStock(), stockByBatch(covered));
+        ClosureReview review = review(recall, covered, outstandingAccepted, stockReleased);
         if (!review.blockers().isEmpty()) {
-            throw new BusinessRuleException("This recall cannot close yet: " + String.join(" ", review.blockers()));
+            String changed = outstandingAccepted && stockReleased ? ""
+                    : " This was not confirmed when closure was requested. Send the request back so it can be.";
+            throw new BusinessRuleException(
+                    "This recall cannot close yet: " + String.join(" ", review.blockers()) + changed);
         }
         UUID actor = TenantContext.getCurrentUserId();
         recall.close(actor, Instant.now(),
@@ -601,9 +613,47 @@ public class RecallService implements AttachmentPolicy {
                 recall.getInstructions(), recall.getCapaId(), recall.getStatus().name(), names, recall.getClosureNote(),
                 recall.getClosureRequestedBy(), memberName(recall.getClosureRequestedBy()),
                 recall.getClosureRequestedAt(),
-                memberName(recall.getClosedBy()), recall.getClosedAt(), review(recall, covered, true, true),
+                memberName(recall.getClosedBy()), recall.getClosedAt(), shownReview(recall, covered),
                 recall.getHazardClass() == null ? null : recall.getHazardClass().name(), recall.getRegulator(),
                 recall.getRegulatorReference(), recall.getRegulatorNotifiedOn(), recall.getResponseDays());
+    }
+
+    /**
+     * The review as the recall page shows it. While closure waits for approval, the blockers are those approval would
+     * meet; otherwise the confirmations a request may make are taken as made.
+     */
+    private ClosureReview shownReview(Recall recall, RecallScope covered) {
+        if (recall.getStatus() != Recall.Status.PENDING_CLOSURE) {
+            return review(recall, covered, true, true);
+        }
+        return review(recall, covered,
+                confirmedByRequest(recall.getClosureAcceptedOutstanding(), outstandingByUnit(covered)),
+                confirmedByRequest(recall.getClosureReleasedStock(), stockByBatch(covered)));
+    }
+
+    /** Whether each quantity now is no more than the request confirmed for it. Nothing confirmed covers nothing. */
+    private static boolean confirmedByRequest(Map<String, BigDecimal> confirmed, Map<String, BigDecimal> now) {
+        Map<String, BigDecimal> covered = confirmed == null ? Map.of() : confirmed;
+        return now.entrySet().stream().allMatch(
+                entry -> entry.getValue().compareTo(covered.getOrDefault(entry.getKey(), BigDecimal.ZERO)) <= 0);
+    }
+
+    /** Goods still with customers, by unit code. */
+    private static Map<String, BigDecimal> outstandingByUnit(RecallScope covered) {
+        return covered.lines().stream().filter(line -> line.outstandingQuantity().signum() > 0)
+                .collect(Collectors.toMap(line -> java.util.Objects.requireNonNullElse(line.unit(), ""),
+                        RecallLine::outstandingQuantity, BigDecimal::add));
+    }
+
+    /** Recalled batches not rejected that still have stock, by batch id. */
+    private static Map<String, BigDecimal> stockByBatch(RecallScope covered) {
+        return covered.batches().stream().filter(RecallService::onHand)
+                .collect(Collectors.toMap(batch -> batch.id().toString(), ProductionBatchView::availableQuantity,
+                        BigDecimal::add));
+    }
+
+    private static boolean onHand(ProductionBatchView batch) {
+        return !"REJECTED".equals(batch.status()) && batch.availableQuantity().signum() > 0;
     }
 
     /**
@@ -627,7 +677,7 @@ public class RecallService implements AttachmentPolicy {
             blockers.add("Goods remain with customers. Confirm this and explain it in the note.");
         }
         List<String> stockOnHand = covered.batches().stream()
-                .filter(batch -> !"REJECTED".equals(batch.status()) && batch.availableQuantity().signum() > 0)
+                .filter(RecallService::onHand)
                 .sorted(java.util.Comparator.comparing(ProductionBatchView::batchNumber))
                 .map(batch -> "%s (%s): %s".formatted(batch.batchNumber(), batch.productCode(),
                         com.qualityos.common.util.Quantities.label(batch.availableQuantity(),

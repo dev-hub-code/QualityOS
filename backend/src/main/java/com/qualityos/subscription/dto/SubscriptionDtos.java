@@ -408,6 +408,24 @@ public final class SubscriptionDtos {
             boolean endAccess) {
     }
 
+    /**
+     * @param refundBy through the gateway when left out
+     * @param reference the bank's reference, for a refund by bank
+     * @param refundedOn when the bank transfer was made, for a refund by bank
+     */
+    public record RefundRequest(@NotBlank @Size(max = 500) String reason, RefundRoute refundBy,
+            @Size(max = 100) String reference, LocalDate refundedOn) {
+
+        public boolean byBank() {
+            return refundBy == RefundRoute.BANK;
+        }
+    }
+
+    /** What an invoice would be, before it is raised. */
+    public record InvoicePreview(BigDecimal listPrice, BigDecimal credit, String creditNote, int extraDays,
+            BigDecimal amount, BigDecimal taxAmount, BigDecimal total, String replaces) {
+    }
+
     public record RefundView(
             UUID id, String provider, String reference, BigDecimal amount, String status, String failureReason,
             LocalDate refundedOn) {
@@ -430,10 +448,13 @@ public final class SubscriptionDtos {
     /** A payment the gateway took that no invoice could take, waiting for a platform administrator. */
     /**
      * @param status NEEDS_REVIEW, waiting for a decision, or REFUND_PENDING, refunded but not yet confirmed by Razorpay
+     * @param amount what Razorpay said came in, or null when it has not said
+     * @param paidByHand references of payments recorded by hand on the invoice this was for, if any
      * @param refundStatus how the latest refund of it stands, if any: a FAILED one leaves the payment to review again
      */
     public record UnappliedPayment(
             UUID tenantId, String organisation, UUID orderId, String gatewayOrderId, String invoiceNumber,
-            BigDecimal amount, Instant since, String status, String refundStatus, String refundFailure) {
+            BigDecimal amount, String currency, Instant since, String status, String reason, String paidByHand,
+            String refundStatus, String refundFailure) {
     }
 }

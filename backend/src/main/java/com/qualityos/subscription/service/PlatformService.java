@@ -1,5 +1,9 @@
 package com.qualityos.subscription.service;
 
+import com.qualityos.subscription.dto.SubscriptionDtos.InvoicePreview;
+import com.qualityos.subscription.dto.SubscriptionDtos.RefundRequest;
+import com.qualityos.subscription.entity.Subscription;
+import java.math.BigDecimal;
 import com.qualityos.subscription.dto.SubscriptionDtos.UnappliedPayment;
 import com.qualityos.subscription.dto.SubscriptionDtos.RefundView;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteRequest;
@@ -41,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class PlatformService {
 
-    private static final String PROVIDER_MANUAL = "MANUAL";
+    static final String PROVIDER_MANUAL = "MANUAL";
 
     private final SubscriptionPlanRepository plans;
     private final PlanCatalogue catalogue;
@@ -193,15 +197,35 @@ public class PlatformService {
         return tx.execute(status -> jdbc.query("SELECT * FROM platform_unapplied_payments()", (row, n) ->
                 new UnappliedPayment(row.getObject("tenant_id", UUID.class), row.getString("organisation"),
                         row.getObject("order_id", UUID.class), row.getString("gateway_order_id"),
-                        row.getString("invoice_number"), row.getBigDecimal("amount"),
+                        row.getString("invoice_number"), row.getBigDecimal("amount"), row.getString("currency"),
                         row.getTimestamp("since").toInstant(), row.getString("status"),
+                        row.getString("reason"), row.getString("paid_by_hand"),
                         row.getString("refund_status"), row.getString("refund_failure"))));
     }
 
-    public RefundView refundUnapplied(UUID tenant, UUID order, String reason) {
+    public RefundView refundUnapplied(UUID tenant, UUID order, RefundRequest request) {
         stepUp.require();
-        UUID refund = inside(tenant, "REFUND_PAYMENT", reason, () -> refunds.reserveUnapplied(order, reason));
-        return outside(tenant, () -> refunds.send(refund));
+        outside(tenant, () -> {
+            refunds.learnReceived(order);
+            return null;
+        });
+        RefundView refund = inside(tenant, "REFUND_PAYMENT", request.reason(),
+                () -> refunds.reserveUnapplied(order, request));
+        return outside(tenant, () -> refunds.send(refund.id()));
+    }
+
+    public RefundView retryRefund(UUID tenant, UUID refund, RefundRequest request) {
+        stepUp.require();
+        RefundView again = inside(tenant, "RETRY_REFUND", request.reason(), () -> refunds.retry(refund, request));
+        return outside(tenant, () -> refunds.send(again.id()));
+    }
+
+    public BigDecimal creditable(UUID tenant, UUID invoice) {
+        return inside(tenant, () -> refunds.creditable(invoice));
+    }
+
+    public InvoicePreview previewInvoice(UUID tenant, UUID plan, Subscription.Cycle cycle, BigDecimal amount) {
+        return inside(tenant, () -> subscriptions.previewCustom(plan, cycle, amount));
     }
 
     public SubscriptionResponse extend(UUID tenant, int days, String reason) {

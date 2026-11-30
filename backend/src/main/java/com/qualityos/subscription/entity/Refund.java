@@ -51,9 +51,11 @@ public class Refund extends TenantOwnedEntity {
         return refund;
     }
 
-    public static Refund byHand(UUID creditNoteId, String bankReference, BigDecimal amount, LocalDate on) {
+    public static Refund byHand(UUID creditNoteId, UUID gatewayOrderId, String bankReference, BigDecimal amount,
+            LocalDate on) {
         Refund refund = new Refund();
         refund.creditNoteId = creditNoteId;
+        refund.gatewayOrderId = creditNoteId == null ? gatewayOrderId : null;
         refund.provider = MANUAL;
         refund.refundReference = bankReference;
         refund.amount = amount;

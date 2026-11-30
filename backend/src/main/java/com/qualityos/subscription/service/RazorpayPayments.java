@@ -66,6 +66,8 @@ public class RazorpayPayments {
      */
     private static final Duration CREATE_GRACE = Duration.ofMinutes(2);
 
+    private static final String SECOND_PAYMENT = "A second payment on the same order";
+
     private static final String CURRENCY = "INR";
 
     private static final String IN_REVIEW = "We received a payment that could not be applied. Please contact support."
@@ -291,8 +293,11 @@ public class RazorpayPayments {
             log.error("Razorpay order {} took a payment that could not be applied: {}", reference, e.getMessage());
             tx.executeWithoutResult(status -> {
                 GatewayOrder order = orders.lockByProviderAndGatewayOrderId(PROVIDER, reference).orElseThrow();
-                order.setStatus(GatewayOrder.Status.NEEDS_REVIEW);
-                received(payments).ifPresent(payment -> order.setPaymentId(payment.id()));
+                order.review(e.getMessage());
+                received(payments).ifPresent(payment -> {
+                    order.setPaymentId(payment.id());
+                    order.received(payment.amount(), payment.currency());
+                });
                 keepExtras(reference, payments);
                 audit.record("PAYMENT_NEEDS_REVIEW", "GatewayOrder", order.getId(), null,
                         Map.of("reason", e.getMessage(), "amount", order.getAmount().toPlainString()));
@@ -362,11 +367,13 @@ public class RazorpayPayments {
                 .filter(payment -> !orders.existsByProviderAndGatewayOrderId(PROVIDER,
                         reference + GatewayOrder.PAYMENT + payment.id()))
                 .forEach(payment -> {
-                    GatewayOrder extra = orders.saveAndFlush(GatewayOrder.extra(order, payment.id(),
-                            payment.amount() == null ? order.getAmount() : payment.amount()));
+                    GatewayOrder kept = GatewayOrder.extra(order, payment.id(),
+                            payment.amount() == null ? order.getAmount() : payment.amount(), SECOND_PAYMENT);
+                    kept.received(payment.amount(), payment.currency());
+                    GatewayOrder extra = orders.saveAndFlush(kept);
                     log.error("Razorpay order {} took a second payment, {}", reference, payment.id());
                     audit.record("PAYMENT_NEEDS_REVIEW", "GatewayOrder", extra.getId(), null,
-                            Map.of("reason", "A second payment on the same order",
+                            Map.of("reason", SECOND_PAYMENT,
                                     "amount", extra.getAmount().toPlainString()));
                 });
     }

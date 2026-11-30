@@ -38,6 +38,23 @@ public class GatewayOrder extends TenantOwnedEntity {
     @Setter
     private String paymentId;
 
+    /** What Razorpay said the payment in review was. Null when it has not said. */
+    private BigDecimal receivedAmount;
+    private String receivedCurrency;
+
+    /** Why a payment waits for a person. */
+    private String reviewReason;
+
+    public void received(BigDecimal amount, String currency) {
+        receivedAmount = amount;
+        receivedCurrency = currency;
+    }
+
+    public void review(String reason) {
+        status = Status.NEEDS_REVIEW;
+        reviewReason = reason;
+    }
+
     @Setter
     @Enumerated(EnumType.STRING)
     private Status status = Status.CREATING;
@@ -46,11 +63,11 @@ public class GatewayOrder extends TenantOwnedEntity {
     public static final String PAYMENT = "#";
 
     /** Money taken a second time on an order. It waits for a person, with a reference naming its own payment. */
-    public static GatewayOrder extra(GatewayOrder order, String paymentId, BigDecimal amount) {
+    public static GatewayOrder extra(GatewayOrder order, String paymentId, BigDecimal amount, String reason) {
         GatewayOrder extra = new GatewayOrder(order.invoiceId, order.provider,
                 order.gatewayOrderId + PAYMENT + paymentId, amount, order.expiresAt);
         extra.paymentId = paymentId;
-        extra.status = Status.NEEDS_REVIEW;
+        extra.review(reason);
         return extra;
     }
 

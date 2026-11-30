@@ -1,5 +1,8 @@
 package com.qualityos.subscription.service;
 
+import com.qualityos.subscription.dto.SubscriptionDtos.InvoicePreview;
+import com.qualityos.subscription.repository.GatewayOrderRepository;
+import org.springframework.util.StringUtils;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
@@ -81,6 +84,7 @@ public class SubscriptionService {
     private final AuditService audit;
     private final FeatureDefinitionRepository features;
     private final CreditNoteRepository creditNotes;
+    private final GatewayOrderRepository orders;
     private final String sellerGstin;
     private final String sacCode;
 
@@ -98,7 +102,9 @@ public class SubscriptionService {
             FeatureDefinitionRepository features,
             @Value("${qualityos.billing.seller-gstin:}") String sellerGstin,
             @Value("${qualityos.billing.sac-code:}") String sacCode,
-            CreditNoteRepository creditNotes) {
+            CreditNoteRepository creditNotes,
+            GatewayOrderRepository orders) {
+        this.orders = orders;
         this.creditNotes = creditNotes;
         this.plans = plans;
         this.subscriptions = subscriptions;
@@ -377,14 +383,44 @@ public class SubscriptionService {
     @Transactional
     public InvoiceResponse raiseCustom(CustomInvoiceRequest request) {
         SubscriptionPlan plan = plan(request.planId());
-        BigDecimal amount = request.amount() != null ? request.amount() : plan.priceFor(request.cycle());
-        if (amount == null) {
-            throw new BusinessRuleException("This plan has no list price, so enter the agreed amount.");
-        }
+        BigDecimal amount = agreed(plan, request.cycle(), request.amount());
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
         SubscriptionInvoice invoice = raise(plan, request.cycle(), amount, null, true);
         settleIfNothingIsDue(subscription, invoice);
         return toResponse(invoice);
+    }
+
+    private static BigDecimal agreed(SubscriptionPlan plan, Subscription.Cycle cycle, BigDecimal amount) {
+        BigDecimal price = amount != null ? amount : plan.priceFor(cycle);
+        if (price == null) {
+            throw new BusinessRuleException("This plan has no list price, so enter the agreed amount.");
+        }
+        return price;
+    }
+
+    /** What {@link #raiseCustom} would bill now. */
+    @Transactional(readOnly = true)
+    public InvoicePreview previewCustom(UUID planId, Subscription.Cycle cycle, BigDecimal agreed) {
+        SubscriptionPlan plan = plan(planId);
+        BigDecimal listPrice = agreed(plan, cycle, agreed).setScale(2, RoundingMode.HALF_UP);
+        requireFits(plan);
+        Proration proration = prorate(subscriptions.findCurrent().orElseThrow(SubscriptionService::missing), planId,
+                cycle, listPrice, Instant.now());
+        BigDecimal amount = due(listPrice, proration);
+        BigDecimal tax = tax(plan, amount);
+        return new InvoicePreview(listPrice, creditOf(proration), proration == null ? null : proration.note(),
+                proration == null ? 0 : proration.extraDays(), amount, tax, amount.add(tax),
+                invoices.findByStatus(SubscriptionInvoice.Status.ISSUED).map(SubscriptionInvoice::getInvoiceNumber)
+                        .orElse(null));
+    }
+
+    private static BigDecimal due(BigDecimal listPrice, Proration proration) {
+        return (proration == null ? listPrice : listPrice.subtract(proration.credit()).max(BigDecimal.ZERO))
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal tax(SubscriptionPlan plan, BigDecimal amount) {
+        return amount.multiply(plan.getTaxPercent()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
     /** A renewal is not held back by limits: nothing is taken away by carrying on. */
@@ -396,7 +432,7 @@ public class SubscriptionService {
         }
         Instant quotedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Proration proration = prorate(subscription, plan.getId(), cycle, listPrice, quotedAt);
-        BigDecimal amount = proration == null ? listPrice : listPrice.subtract(proration.credit()).max(BigDecimal.ZERO);
+        BigDecimal amount = due(listPrice, proration);
         invoices.findByStatus(SubscriptionInvoice.Status.ISSUED).ifPresent(open -> {
             open.setStatus(SubscriptionInvoice.Status.VOID);
             invoices.saveAndFlush(open);
@@ -405,16 +441,16 @@ public class SubscriptionService {
         var organization = organizations.getCurrent();
         LocalDate today = LocalDate.now(ZoneId.of(organization.timezone()));
         SubscriptionInvoice invoice = new SubscriptionInvoice(subscription.getId(), numbers.next("BILL"));
-        BigDecimal tax = amount.multiply(plan.getTaxPercent())
-                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        BigDecimal tax = tax(plan, amount);
         invoice.setPlanId(plan.getId());
         invoice.setPlanName(plan.getName());
         invoice.setBillingCycle(cycle);
-        invoice.setAmount(amount.setScale(2, RoundingMode.HALF_UP));
+        invoice.setAmount(amount);
         invoice.setTaxPercent(plan.getTaxPercent());
         invoice.setTaxAmount(tax);
         invoice.setTotal(invoice.getAmount().add(tax));
-        invoice.setBuyerName(Objects.requireNonNullElse(organization.legalName(), organization.name()));
+        invoice.setBuyerName(StringUtils.hasText(organization.legalName())
+                ? organization.legalName().trim() : organization.name());
         invoice.setBuyerGstin(organization.gstin());
         invoice.setBuyerAddress(organization.address());
         GstBreakup gst = GstBreakup.of(sellerGstin, organization.gstin(), tax);
@@ -554,6 +590,11 @@ public class SubscriptionService {
         if (request.paidOn() != null
                 && request.paidOn().isAfter(LocalDate.now(ZoneId.of(organizations.getCurrent().timezone())))) {
             throw new BusinessRuleException("The payment date cannot be in the future.");
+        }
+        // Money from Razorpay may be what is being recorded, and it could then be refunded as well. Not known to be.
+        if (!request.failed() && PlatformService.PROVIDER_MANUAL.equals(provider) && orders.existsUnusedPayment()) {
+            throw new ConflictException("A payment from this organisation through Razorpay is waiting for review on the"
+                    + " Payments page. Refund it first, then record a payment by hand.");
         }
         PaymentTransaction payment;
         if (request.failed()) {

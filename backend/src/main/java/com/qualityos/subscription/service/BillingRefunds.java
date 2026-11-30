@@ -17,6 +17,7 @@ import com.qualityos.notification.service.NotificationType;
 import com.qualityos.organization.service.OrganizationService;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteResponse;
+import com.qualityos.subscription.dto.SubscriptionDtos.RefundRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.RefundRoute;
 import com.qualityos.subscription.dto.SubscriptionDtos.RefundView;
 import com.qualityos.subscription.entity.CreditNote;
@@ -123,9 +124,7 @@ public class BillingRefunds {
         List<CreditNote> earlier = creditNotes.findByInvoiceId(invoiceId);
         BigDecimal creditedAmount = earlier.stream().map(CreditNote::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal creditedTax = earlier.stream().map(CreditNote::getTaxAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        // What went to another plan when the plan was changed is being used there, so it is not refunded as well.
-        BigDecimal left = invoice.getAmount().subtract(creditedAmount).subtract(invoice.getCreditedAmount())
-                .max(BigDecimal.ZERO);
+        BigDecimal left = left(invoice, creditedAmount);
         BigDecimal amount = request.amount().setScale(2, RoundingMode.HALF_UP);
         if (amount.compareTo(left) > 0) {
             throw new BusinessRuleException("Only ₹" + left.toPlainString() + " of this invoice is left to credit, before GST.");
@@ -153,12 +152,12 @@ public class BillingRefunds {
             throw new BusinessRuleException("This invoice was not paid through the gateway. Refund it by bank.");
         }
         if (request.refundBy() == RefundRoute.BANK) {
-            requireBankDetails(request, today);
+            requireBankDetails(request.reference(), request.refundedOn(), today);
         }
         CreditNote note = creditNotes.saveAndFlush(new CreditNote(numbers.next("CN"), invoiceId, amount, tax, cgst,
                 sgst, igst, request.reason().trim(), today, request.endAccess()));
         Refund refund = request.refundBy() == RefundRoute.BANK
-                ? Refund.byHand(note.getId(), request.reference().trim(), note.getTotal(), request.refundedOn())
+                ? Refund.byHand(note.getId(), null, request.reference().trim(), note.getTotal(), request.refundedOn())
                 : Refund.throughGateway(note.getId(), null, note.getTotal());
         // A gateway refund is sent once this commits, outside any transaction: see send.
         save(refund);
@@ -182,6 +181,85 @@ public class BillingRefunds {
         return responses(List.of(note)).getFirst();
     }
 
+    /** What went to another plan when the plan was changed is being used there, so it is not refunded as well. */
+    private static BigDecimal left(SubscriptionInvoice invoice, BigDecimal creditedAmount) {
+        return invoice.getAmount().subtract(creditedAmount).subtract(invoice.getCreditedAmount()).max(BigDecimal.ZERO);
+    }
+
+    /** How much of a paid invoice can still be credited, before GST. */
+    @Transactional(readOnly = true)
+    public BigDecimal creditable(UUID invoiceId) {
+        SubscriptionInvoice invoice = billing.invoice(invoiceId);
+        return invoice.getStatus() != SubscriptionInvoice.Status.PAID ? BigDecimal.ZERO
+                : left(invoice, creditNotes.findByInvoiceId(invoiceId).stream().map(CreditNote::getAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    private Optional<Refund> latest(UUID creditNoteId) {
+        return refunds.findByCreditNoteIdIn(List.of(creditNoteId)).stream().reduce((earlier, later) -> later);
+    }
+
+    /**
+     * Makes a credit note's refund again, when the last one failed. The failed one is kept. The subscription is locked,
+     * so two requests cannot both make it.
+     *
+     * @return the new refund
+     */
+    @Transactional
+    public RefundView retry(UUID refundId, RefundRequest request) {
+        subscriptions.lockCurrent().orElseThrow(() -> new ResourceNotFoundException("Subscription", "current"));
+        Refund failed = refund(refundId);
+        if (failed.getCreditNoteId() == null || failed.getStatus() != Refund.Status.FAILED
+                || !latest(failed.getCreditNoteId()).orElseThrow().getId().equals(refundId)) {
+            throw new ConflictException("Only a credit note's refund that failed can be made again.");
+        }
+        Refund again;
+        if (request.byBank()) {
+            requireBankDetails(request.reference(), request.refundedOn(), today());
+            again = Refund.byHand(failed.getCreditNoteId(), null, request.reference().trim(), failed.getAmount(),
+                    request.refundedOn());
+        } else {
+            again = Refund.throughGateway(failed.getCreditNoteId(), null, failed.getAmount());
+        }
+        save(again);
+        audit.record("REFUND_RETRIED", "Refund", again.getId(), null, Map.of("failed", failed.getRefundReference(),
+                "refundBy", again.getProvider(), "amount", again.getAmount().toPlainString(),
+                "reason", request.reason().trim()));
+        return view(again);
+    }
+
+    /**
+     * Asks Razorpay what a payment in review was, when that is not known: one put there before it was kept. Outside any
+     * transaction. The order's own amount is never taken for it, since a wrong amount is a reason to be in review.
+     */
+    public void learnReceived(UUID orderId) {
+        requireNoTransaction();
+        GatewayOrder order = tx.execute(status -> orders.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order", orderId)));
+        if (order.getReceivedAmount() != null || order.getStatus() != GatewayOrder.Status.NEEDS_REVIEW) {
+            return;
+        }
+        String reference = order.getGatewayOrderId().split(GatewayOrder.PAYMENT)[0];
+        List<RazorpayClient.Payment> found = razorpay.payments(reference).stream()
+                .filter(each -> order.getPaymentId() == null ? "SUCCESS".equals(each.status())
+                        : each.id().equals(order.getPaymentId()))
+                .filter(each -> each.amount() != null).toList();
+        if (found.size() != 1) {
+            throw new BusinessRuleException("Razorpay does not say how much this payment was, so it cannot be refunded"
+                    + " here. Refund it in Razorpay's dashboard.");
+        }
+        RazorpayClient.Payment payment = found.getFirst();
+        tx.executeWithoutResult(status -> {
+            GatewayOrder locked = orders.lockById(orderId).orElseThrow();
+            if (locked.getStatus() != GatewayOrder.Status.NEEDS_REVIEW) {
+                return;
+            }
+            locked.received(payment.amount(), payment.currency());
+            locked.setPaymentId(payment.id());
+            orders.saveAndFlush(locked);
+        });
+    }
+
     /**
      * Reserves the refund, whole, of a payment that no invoice could take: the order waits in {@code REFUND_PENDING}
      * and leaves the queue for review only once Razorpay says the refund went through. Locked, so two requests cannot
@@ -190,18 +268,34 @@ public class BillingRefunds {
      * @return the refund to send
      */
     @Transactional
-    public UUID reserveUnapplied(UUID orderId, String reason) {
+    public RefundView reserveUnapplied(UUID orderId, RefundRequest request) {
         GatewayOrder order = orders.lockById(orderId).orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
         if (order.getStatus() != GatewayOrder.Status.NEEDS_REVIEW) {
             throw new ConflictException("Only a payment waiting for review can be refunded this way.");
         }
-        Refund refund = save(Refund.throughGateway(null, order.getId(), order.getAmount()));
+        // What came in, never what was asked for.
+        BigDecimal amount = order.getReceivedAmount();
+        if (amount == null) {
+            throw new BusinessRuleException("How much this payment was is not known yet.");
+        }
+        if (request.byBank()) {
+            requireBankDetails(request.reference(), request.refundedOn(), today());
+            Refund made = save(Refund.byHand(null, order.getId(), request.reference().trim(), amount,
+                    request.refundedOn()));
+            order.setStatus(GatewayOrder.Status.REFUNDED);
+            orders.saveAndFlush(order);
+            audit.record("PAYMENT_REFUNDED", "GatewayOrder", order.getId(), null, Map.of(
+                    "order", order.getGatewayOrderId(), "amount", amount.toPlainString(), "reason",
+                    request.reason().trim(), "refund", made.getRefundReference()));
+            return view(made);
+        }
+        Refund refund = save(Refund.throughGateway(null, order.getId(), amount));
         order.setStatus(GatewayOrder.Status.REFUND_PENDING);
         orders.saveAndFlush(order);
         audit.record("PAYMENT_REFUND_REQUESTED", "GatewayOrder", order.getId(), null, Map.of(
-                "order", order.getGatewayOrderId(), "amount", order.getAmount().toPlainString(), "reason", reason.trim(),
+                "order", order.getGatewayOrderId(), "amount", amount.toPlainString(), "reason", request.reason().trim(),
                 "refund", refund.getRefundReference()));
-        return refund.getId();
+        return view(refund);
     }
 
     /**
@@ -298,19 +392,19 @@ public class BillingRefunds {
     @Transactional(readOnly = true)
     public Pdf pdf(UUID id) {
         CreditNote note = creditNote(id);
-        Refund refund = refunds.findByCreditNoteIdIn(List.of(id)).stream().findFirst().orElse(null);
+        Refund refund = latest(id).orElse(null);
         return new Pdf(note.getCreditNoteNumber() + ".pdf",
                 renderer.render(note, billing.invoice(note.getInvoiceId()), refund));
     }
 
-    private void requireBankDetails(CreditNoteRequest request, LocalDate today) {
-        if (!StringUtils.hasText(request.reference()) || request.refundedOn() == null) {
+    private void requireBankDetails(String reference, LocalDate refundedOn, LocalDate today) {
+        if (!StringUtils.hasText(reference) || refundedOn == null) {
             throw new BusinessRuleException("A refund by bank needs the bank's reference and the date it was made.");
         }
-        if (request.refundedOn().isAfter(today)) {
+        if (refundedOn.isAfter(today)) {
             throw new BusinessRuleException("The refund date cannot be in the future.");
         }
-        if (refunds.existsByProviderAndRefundReferenceIgnoreCase(Refund.MANUAL, request.reference().trim())) {
+        if (refunds.existsByProviderAndRefundReferenceIgnoreCase(Refund.MANUAL, reference.trim())) {
             throw new ConflictException("This bank reference is already recorded on another refund.");
         }
     }
@@ -342,7 +436,7 @@ public class BillingRefunds {
                 audit.record(succeeded ? "PAYMENT_REFUNDED" : "PAYMENT_REFUND_FAILED", "GatewayOrder", order.getId(),
                         Map.of("status", GatewayOrder.Status.REFUND_PENDING.name()),
                         failed(refund, Map.of("status", order.getStatus().name(),
-                                "order", order.getGatewayOrderId(), "amount", order.getAmount().toPlainString())));
+                                "order", order.getGatewayOrderId(), "amount", refund.getAmount().toPlainString())));
             }
         }
     }
@@ -367,7 +461,7 @@ public class BillingRefunds {
 
     private List<CreditNoteResponse> responses(List<CreditNote> found) {
         Map<UUID, Refund> byNote = refunds.findByCreditNoteIdIn(found.stream().map(CreditNote::getId).toList()).stream()
-                .collect(Collectors.toMap(Refund::getCreditNoteId, Function.identity()));
+                .collect(Collectors.toMap(Refund::getCreditNoteId, Function.identity(), (earlier, later) -> later));
         return found.stream().map(note -> new CreditNoteResponse(
                 note.getId(), note.getCreditNoteNumber(), note.getInvoiceId(),
                 billing.invoice(note.getInvoiceId()).getInvoiceNumber(), note.getAmount(), note.getTaxAmount(),

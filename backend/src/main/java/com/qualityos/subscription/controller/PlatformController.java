@@ -1,5 +1,8 @@
 package com.qualityos.subscription.controller;
 
+import com.qualityos.subscription.dto.SubscriptionDtos.InvoicePreview;
+import com.qualityos.subscription.dto.SubscriptionDtos.RefundRequest;
+import com.qualityos.subscription.entity.Subscription;
 import com.qualityos.subscription.dto.SubscriptionDtos.UnappliedPayment;
 import com.qualityos.subscription.dto.SubscriptionDtos.RefundView;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteRequest;
@@ -365,6 +368,27 @@ public class PlatformController {
         return ApiResponse.ok(platform.refreshRefund(tenantId, refundId));
     }
 
+    @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
+    @PostMapping("/organisations/{tenantId}/refunds/{refundId}/retry")
+    public ApiResponse<RefundView> retryRefund(
+            @PathVariable UUID tenantId, @PathVariable UUID refundId, @Valid @RequestBody RefundRequest request) {
+        return ApiResponse.ok(platform.retryRefund(tenantId, refundId, request));
+    }
+
+    @GetMapping("/organisations/{tenantId}/invoices/{invoiceId}/creditable")
+    public ApiResponse<BigDecimal> creditable(@PathVariable UUID tenantId, @PathVariable UUID invoiceId) {
+        return ApiResponse.ok(platform.creditable(tenantId, invoiceId));
+    }
+
+    /** What raising an invoice would bill, with any credit for unused time. Changes nothing. */
+    @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
+    @GetMapping("/organisations/{tenantId}/invoice-preview")
+    public ApiResponse<InvoicePreview> previewInvoice(@PathVariable UUID tenantId, @RequestParam UUID planId,
+            @RequestParam Subscription.Cycle cycle,
+            @RequestParam(required = false) @jakarta.validation.constraints.PositiveOrZero BigDecimal amount) {
+        return ApiResponse.ok(platform.previewInvoice(tenantId, planId, cycle, amount));
+    }
+
     @GetMapping("/unapplied-payments")
     public ApiResponse<List<UnappliedPayment>> unappliedPayments() {
         return ApiResponse.ok(platform.unappliedPayments());
@@ -373,8 +397,8 @@ public class PlatformController {
     @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
     @PostMapping("/organisations/{tenantId}/gateway-orders/{orderId}/refund")
     public ApiResponse<RefundView> refundUnapplied(
-            @PathVariable UUID tenantId, @PathVariable UUID orderId, @Valid @RequestBody ReasonRequest request) {
-        return ApiResponse.ok(platform.refundUnapplied(tenantId, orderId, request.reason()));
+            @PathVariable UUID tenantId, @PathVariable UUID orderId, @Valid @RequestBody RefundRequest request) {
+        return ApiResponse.ok(platform.refundUnapplied(tenantId, orderId, request));
     }
 
     @PreAuthorize(Require.PLATFORM_ACCOUNT_MANAGE)

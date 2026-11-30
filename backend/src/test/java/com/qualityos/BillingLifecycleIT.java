@@ -333,6 +333,82 @@ class BillingLifecycleIT extends AbstractIntegrationTest {
         assertThat((String) JsonPath.read(raised, "$.data.status")).isEqualTo("PAID");
     }
 
+    private String preview(String plan, String amount) throws Exception {
+        return body(as(admin, get("/api/v1/platform/organisations/" + owner.tenantId() + "/invoice-preview")
+                .param("planId", planId(plan)).param("cycle", "MONTHLY").param("amount", amount)));
+    }
+
+    @Test
+    void anInvoiceIsPreviewedAsItWillBeRaisedAndNothingChanges() throws Exception {
+        paidFor("GROWTH", 5);
+        String before = preview("PROFESSIONAL", "9000");
+        assertThat(number(before, "listPrice")).isEqualByComparingTo("9000");
+        assertThat(number(before, "credit")).isPositive();
+        assertThat(number(before, "amount")).isEqualByComparingTo(
+                new BigDecimal("9000").subtract(number(before, "credit")));
+        assertThat((Object) JsonPath.read(before, "$.data.replaces")).isNull();
+        assertThat(asDatabaseSuperuser().queryForObject("SELECT count(*)::int FROM subscription_invoices WHERE "
+                + "tenant_id = ?", Integer.class, owner.tenantId())).isEqualTo(1);
+        String raised = body(as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/invoices",
+                Map.of("planId", planId("PROFESSIONAL"), "cycle", "MONTHLY", "amount", "9000", "reason", "Agreed"))));
+        assertThat(number(raised, "total")).isBetween(number(before, "total").subtract(BigDecimal.ONE),
+                number(before, "total").add(BigDecimal.ONE));
+        assertThat((String) JsonPath.read(preview("PROFESSIONAL", "9000"), "$.data.replaces"))
+                .isEqualTo(JsonPath.read(raised, "$.data.invoiceNumber"));
+        as(owner, get("/api/v1/platform/organisations/" + owner.tenantId() + "/invoice-preview")
+                .param("planId", planId("GROWTH")).param("cycle", "MONTHLY")).andExpect(status().isForbidden());
+        as(admin, get("/api/v1/platform/organisations/" + owner.tenantId() + "/invoice-preview")
+                .param("planId", planId("GROWTH")).param("cycle", "MONTHLY").param("amount", "-1"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void whatIsLeftToCreditLeavesOutCreditNotesAndWhatWentToAnotherPlan() throws Exception {
+        String growth = paidFor("GROWTH", 0);
+        String path = "/api/v1/platform/organisations/" + owner.tenantId() + "/invoices/";
+        refund(growth, "100", false).andExpect(status().isCreated());
+        as(admin, get(path + growth + "/creditable")).andExpect(jsonPath("$.data")
+                .value(monthly("GROWTH").subtract(new BigDecimal("100")).doubleValue()));
+        String up = request("PROFESSIONAL");
+        as(admin, get(path + JsonPath.read(up, "$.data.id") + "/creditable")).andExpect(jsonPath("$.data").value(0));
+        pay(JsonPath.read(up, "$.data.id"));
+        String left = body(as(admin, get(path + growth + "/creditable")));
+        assertThat(new BigDecimal(JsonPath.read(left, "$.data").toString())).isLessThan(BigDecimal.TEN);
+        as(owner, get(path + growth + "/creditable")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recurringRevenueIsThePriceAgreedNotWhatOneInvoiceCameTo() throws Exception {
+        paidFor("GROWTH", 0);
+        pay(JsonPath.read(body(as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/invoices",
+                Map.of("planId", planId("PROFESSIONAL"), "cycle", "MONTHLY", "amount", "9000", "reason", "Agreed")))),
+                "$.data.id"));
+        assertThat(asDatabaseSuperuser().queryForObject("SELECT monthly FROM platform_contracts_at(now()) "
+                + "WHERE tenant_id = ?", BigDecimal.class, owner.tenantId())).isEqualByComparingTo("9000");
+    }
+
+    @Test
+    void anInvoiceIsMadeOutToTheOrganisationWhenItsLegalNameIsBlank() throws Exception {
+        String name = asDatabaseSuperuser().queryForObject("SELECT name FROM tenants WHERE id = ?", String.class,
+                owner.tenantId());
+        String current = body(as(owner, get("/api/v1/organizations/" + owner.tenantId())));
+        Map<String, Object> form = new java.util.HashMap<>(JsonPath.<Map<String, Object>>read(current, "$.data"));
+        for (String[] each : new String[][] {{"  ", name}, {" Alpha Private Limited ", "Alpha Private Limited"}}) {
+            form.put("legalName", each[0]);
+            form.put("version", asDatabaseSuperuser().queryForObject("SELECT version FROM tenants WHERE id = ?",
+                    Long.class, owner.tenantId()));
+            as(owner, org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .put("/api/v1/organizations/" + owner.tenantId()).contentType("application/json")
+                    .content(json.writeValueAsString(form))).andExpect(status().isOk());
+            assertThat(asDatabaseSuperuser().queryForObject("SELECT legal_name FROM tenants WHERE id = ?", String.class,
+                    owner.tenantId())).isEqualTo(each[0].isBlank() ? null : each[1]);
+            assertThat((String) JsonPath.read(request("GROWTH"), "$.data.buyerName")).isEqualTo(each[1]);
+        }
+        // However it came to be blank.
+        change("UPDATE tenants SET legal_name = '' WHERE id = ?", owner.tenantId());
+        assertThat((String) JsonPath.read(request("GROWTH"), "$.data.buyerName")).isEqualTo(name);
+    }
+
     // Notices, as the job sends them: with no transaction around them
 
     private void runNoticeJob() throws Exception {

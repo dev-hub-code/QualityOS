@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCalendarDay } from "@/lib/dates";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -22,6 +23,14 @@ const columns = [
   column.accessor("status", { header: "Status", cell: (info) => <StatusBadge status={info.getValue()} /> }),
   column.accessor("plannedQuantity", { header: "Planned", cell: (info) => formatQuantity(info.getValue()) }),
   column.accessor("availableQuantity", { header: "Available", cell: (info) => formatQuantity(info.getValue()) }),
+  column.accessor("expiryDate", {
+    header: "Expires",
+    cell: (info) => {
+      const day = info.getValue();
+      if (!day) return "";
+      return info.row.original.expired ? `Expired ${formatCalendarDay(day)}` : formatCalendarDay(day);
+    },
+  }),
 ];
 
 export default function ProductionBatchesPage() {
@@ -35,6 +44,7 @@ export default function ProductionBatchesPage() {
     { name: "productId", label: "Product", type: "select", required: true, options: products },
     { name: "facilityId", label: "Facility", type: "select", required: true, options: facilities },
     { name: "plannedQuantity", label: "Planned quantity", type: "decimal", required: true },
+    { name: "uomId", label: "Unit", type: "select", itemUnits: { from: "productId" } },
   ];
   return (
     <div className="space-y-6">

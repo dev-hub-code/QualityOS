@@ -1,5 +1,7 @@
 "use client";
 
+import { CertificateButton } from "@/components/traceability/certificate-button";
+import { formatCalendarDay } from "@/lib/dates";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -21,7 +23,7 @@ import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { freeQuantity } from "@/lib/manufacturing";
 import { formatQuantity, type FieldDef } from "@/lib/record-form";
-import { inspectionTypeFor, parseSerials, toConsumeRequest } from "@/lib/traceability";
+import { expiryNote, inspectionTypeFor, parseSerials, toConsumeRequest, usableBatches } from "@/lib/traceability";
 import { lookupAll } from "@/components/records/parts";
 import type {
   BatchDetail,
@@ -51,17 +53,23 @@ function ConsumeDialog({ path, batchId, onClose }: { path: string; batchId: stri
       value: `lot:${lot.itemId}`,
       label: `${lot.internalBatch} – ${lot.materialCode} (${withUnit(freeQuantity(lot), units.label(lot.uomId))} free)`,
     })),
-    ...(batches ?? [])
-      .filter((batch) => batch.id !== batchId && Number(batch.availableQuantity) > 0)
+    ...usableBatches(batches ?? [])
+      .filter((batch) => batch.id !== batchId)
       .map((batch) => ({
         value: `batch:${batch.id}`,
-        label: `${batch.batchNumber} – ${batch.productCode} (${withUnit(batch.availableQuantity, units.label(batch.uomId))} left)`,
+        label: `${batch.batchNumber} – ${batch.productCode} (${withUnit(batch.availableQuantity, units.label(batch.uomId))} left${expiryNote(batch)})`,
       })),
   ];
+  const itemOf = (value: string) => {
+    const [kind, id] = value.split(":");
+    return kind === "lot"
+      ? lots.find((lot) => lot.itemId === id)?.materialId
+      : batches?.find((batch) => batch.id === id)?.productId;
+  };
   const fields: FieldDef[] = [
     { name: "source", label: "Lot or batch", type: "select", required: true, options },
     { name: "quantity", label: "Quantity used", type: "decimal", required: true },
-    { name: "uomId", label: "Unit, if not the lot's or batch's own", type: "select", options: units.options },
+    { name: "uomId", label: "Unit", type: "select", itemUnits: { from: "source", itemOf } },
   ];
   return (
     <RecordDialog
@@ -84,6 +92,7 @@ function CorrectConsumptionDialog({ consumptionId, onClose }: { consumptionId: s
   const router = useRouter();
   const units = useUnits();
   const { data: lots = [] } = useQuery({ queryKey: [LOTS], queryFn: () => api.get<ReleasedLot[]>(LOTS) });
+  const itemOf = (id: string) => lots.find((lot) => lot.itemId === id)?.materialId;
   const fields: FieldDef[] = [
     {
       name: "correctedLotId",
@@ -96,7 +105,7 @@ function CorrectConsumptionDialog({ consumptionId, onClose }: { consumptionId: s
     },
     { name: "quantity", label: "Quantity actually used", type: "decimal" },
     // Left blank, the quantity is in the unit of the lot or batch it draws on, and is converted from any other.
-    { name: "uomId", label: "Unit, if not that lot's or batch's own", type: "select", options: units.options },
+    { name: "uomId", label: "Unit, if not that lot's or batch's own", type: "select", options: units.options, itemUnits: { from: "correctedLotId", itemOf } },
     { name: "reason", label: "Why this entry is wrong", type: "textarea", required: true },
   ];
   return (
@@ -115,10 +124,12 @@ function CorrectConsumptionDialog({ consumptionId, onClose }: { consumptionId: s
 export default function ProductionBatchPage() {
   const { id } = useParams<{ id: string }>();
   const path = `/production-batches/${id}`;
+  const router = useRouter();
   const refresh = useRefresh();
   const canManage = usePermission("TRACEABILITY_MANAGE");
   const canInspect = usePermission("INSPECTION_CREATE");
-  const [open, setOpen] = useState<"consume" | "complete" | "serials" | "inspect" | null>(null);
+  const canCertify = usePermission("INSPECTION_VIEW");
+  const [open, setOpen] = useState<"consume" | "complete" | "serials" | "inspect" | "expiry" | "correctSerials" | null>(null);
   const canCorrect = usePermission("MATERIAL_CORRECTION_REQUEST");
   const [reversing, setReversing] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState<string | null>(null);
@@ -153,10 +164,18 @@ export default function ProductionBatchPage() {
             {!record && <Button onClick={() => setOpen("complete")}>Complete batch</Button>}
           </>
         )}
-        {canManage && batch.producedQuantity !== null && (
+        {canManage && batch.producedQuantity !== null && data.takesSerials && (
           <Button variant="outline" onClick={() => setOpen("serials")}>
             Add serial numbers
           </Button>
+        )}
+        {canManage && batch.producedQuantity !== null && (
+          <Button variant="outline" onClick={() => setOpen("expiry")}>
+            {batch.expiryDate ? "Bring expiry forward" : "Set expiry date"}
+          </Button>
+        )}
+        {batch.status === "RELEASED" && canCertify && (
+          <CertificateButton batchId={batch.id} />
         )}
         {canInspect && inspectionType && <Button onClick={() => setOpen("inspect")}>Inspect</Button>}
       </PageHeader>
@@ -166,6 +185,8 @@ export default function ProductionBatchPage() {
             ["Planned", withUnit(batch.plannedQuantity, units.label(batch.uomId))],
             ["Produced", batch.producedQuantity && withUnit(batch.producedQuantity, units.label(batch.uomId))],
             ["Available", withUnit(batch.availableQuantity, units.label(batch.uomId))],
+            ["Unusual yield", batch.yieldReason],
+            [batch.expired ? "Expired on" : "Expires on", batch.expiryDate && formatCalendarDay(batch.expiryDate)],
           ]}
         />
       </Section>
@@ -205,7 +226,16 @@ export default function ProductionBatchPage() {
       </Section>
       {record && <ProductionRecordPanel record={record} />}
       {serialNumbers.length > 0 && (
-        <Section title="Serial numbers">
+        <Section
+          title="Serial numbers"
+          action={
+            canCorrect && (
+              <Button variant="ghost" size="sm" onClick={() => setOpen("correctSerials")}>
+                Request correction
+              </Button>
+            )
+          }
+        >
           <p className="text-sm break-words">{serialNumbers.join(", ")}</p>
         </Section>
       )}
@@ -229,9 +259,48 @@ export default function ProductionBatchPage() {
       {open === "complete" && (
         <RecordDialog
           title="Complete batch"
-          fields={[{ name: "producedQuantity", label: "Produced quantity", type: "decimal", required: true }]}
+          fields={[
+            { name: "producedQuantity", label: "Produced quantity", type: "decimal", required: true },
+            { name: "uomId", label: "Unit", type: "select", itemUnits: { itemId: batch.productId } },
+            { name: "yieldReason", label: "Why the yield is unusual (needed when it is outside what is expected)", type: "textarea" },
+          ]}
           onClose={close}
           onSubmit={(values) => api.post(`${path}/complete`, values).then(refresh)}
+        />
+      )}
+      {open === "expiry" && (
+        <RecordDialog
+          title={batch.expiryDate ? "Bring expiry forward" : "Set expiry date"}
+          fields={[
+            { name: "expiryDate", label: "Last day of use", type: "date", required: true },
+            { name: "reason", label: "Reason", type: "textarea", required: true },
+          ]}
+          onClose={close}
+          onSubmit={(values) => api.post(`${path}/expiry`, values).then(refresh)}
+        />
+      )}
+      {open === "correctSerials" && (
+        <RecordDialog
+          title="Request serial number correction"
+          fields={[
+            { name: "wrong", label: "Wrong serial numbers (one per line)", type: "textarea", required: true },
+            {
+              name: "corrected",
+              label: "What each should have been, in the same order (leave blank to remove them)",
+              type: "textarea",
+            },
+            { name: "reason", label: "Why they are wrong", type: "textarea", required: true },
+          ]}
+          onClose={close}
+          onSubmit={async (values) => {
+            const created = await api.post<CorrectionDetail>("/material-corrections", {
+              productionBatchId: id,
+              serialNumbers: parseSerials(String(values.wrong)),
+              correctedSerialNumbers: parseSerials(String(values.corrected ?? "")),
+              reason: values.reason,
+            });
+            router.push(`/material-corrections/${created.id}`);
+          }}
         />
       )}
       {open === "serials" && (

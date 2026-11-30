@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useForm, useWatch, type FieldValues } from "react-hook-form";
+import { useForm, useWatch, type Control, type FieldValues, type UseFormSetValue } from "react-hook-form";
 import { applyServerErrors } from "@/components/forms/apply-server-errors";
 import { Field, FormError } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { findState, stateFromGstin, useCities, useStates } from "@/lib/places";
+import { useItemUnits } from "./item-units";
+import { useUnits } from "./parts";
 import { CitySelect, StateSelect } from "./place-select";
-import { recordSchema, toFormValues, toPayload, type FieldDef } from "@/lib/record-form";
+import { recordSchema, toFormValues, toPayload, type FieldDef, type FieldOption } from "@/lib/record-form";
 
 interface RecordDialogProps {
   title: string;
@@ -27,6 +29,57 @@ interface RecordDialogProps {
 
 const SELECT_CLASS = "h-9 w-full rounded-xl border border-input bg-white/70 px-2 text-sm";
 const TEXTAREA_CLASS = "w-full rounded-xl border border-input bg-white/70 px-2 py-1.5 text-sm";
+
+/** The unit a quantity is in, when it is not the item's own: only units that convert to it are offered. */
+function ItemUnitSelect({
+  field,
+  units,
+  control,
+  setValue,
+}: {
+  field: FieldDef;
+  units: NonNullable<FieldDef["itemUnits"]>;
+  control: Control<FieldValues>;
+  setValue: UseFormSetValue<FieldValues>;
+}) {
+  const id = `field-${field.name}`;
+  const [chosen, current] = useWatch({ control, name: [units.from ?? "", field.name] });
+  const picked = typeof chosen === "string" && chosen !== "" ? chosen : undefined;
+  const itemId = units.itemId ?? (picked && (units.itemOf ? units.itemOf(picked) : picked));
+  const { label } = useUnits();
+  const { data } = useItemUnits(itemId);
+  const others: FieldOption[] = itemId
+    ? (data?.enterableUnitIds ?? [])
+        .filter((unit) => unit !== data?.stockUnitId)
+        .map((unit) => ({ value: unit, label: label(unit) }))
+    : (field.options ?? []);
+  const ready = data !== undefined || (!itemId && others.length > 0);
+  const value = typeof current === "string" ? current : "";
+  // A unit chosen for one item may not be one of another's.
+  const stale = value !== "" && data !== undefined && !others.some((unit) => unit.value === value);
+  useEffect(() => {
+    if (stale) setValue(field.name, "");
+  }, [stale, setValue, field.name]);
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{field.label}</Label>
+      <select
+        id={id}
+        className={SELECT_CLASS}
+        disabled={!ready}
+        value={ready && !stale ? value : ""}
+        onChange={(event) => setValue(field.name, event.target.value, { shouldDirty: true })}
+      >
+        <option value="">{data ? label(data.stockUnitId) : ready ? "Select…" : "–"}</option>
+        {others.map((unit) => (
+          <option key={unit.value} value={unit.value}>
+            {unit.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 /** Adds to a list that may be empty, without leaving the form that needs it. */
 function AddOption({ field, onAdded }: { field: FieldDef; onAdded: (id: string) => void }) {
@@ -179,7 +232,15 @@ export function RecordDialog({ title, fields, record, onSubmit, onClose, extra }
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+        <form
+          onSubmit={(event) => {
+            // A server error from an earlier try no longer applies once the values change.
+            setFormError("");
+            return handleSubmit(submit)(event);
+          }}
+          className="space-y-4"
+          noValidate
+        >
           <FormError message={formError} />
           {fields.map((field) => {
             const id = `field-${field.name}`;
@@ -192,6 +253,11 @@ export function RecordDialog({ title, fields, record, onSubmit, onClose, extra }
                     {field.label}
                   </Label>
                 </div>
+              );
+            }
+            if (field.itemUnits) {
+              return (
+                <ItemUnitSelect key={field.name} field={field} units={field.itemUnits} control={control} setValue={setValue} />
               );
             }
             if (field.type === "select") {

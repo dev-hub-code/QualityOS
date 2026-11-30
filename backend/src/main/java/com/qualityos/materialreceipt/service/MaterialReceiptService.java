@@ -10,6 +10,7 @@ import com.qualityos.common.response.PageResponse;
 import com.qualityos.common.mail.EmailContent;
 import com.qualityos.common.mail.EmailTemplate;
 import com.qualityos.common.security.Permissions;
+import com.qualityos.common.util.DayLabels;
 import com.qualityos.identity.service.TenantAccessService;
 import com.qualityos.notification.service.NotificationService;
 import com.qualityos.notification.service.NotificationType;
@@ -133,8 +134,20 @@ public class MaterialReceiptService implements AttachmentPolicy {
         if (request.receivedOn().isAfter(today())) {
             throw new BusinessRuleException("The received date cannot be in the future.");
         }
+        // A line counted in another unit, such as 4 DRUM, is received as the material's own: 800 KG.
+        Map<UUID, ReceiptLine> ordered = purchaseOrders.lines(request.purchaseOrderId(),
+                request.items().stream().map(ReceiptItemRequest::purchaseOrderItemId).toList());
+        Map<ReceiptItemRequest, BigDecimal> inOwnUnit = new java.util.IdentityHashMap<>();
+        for (ReceiptItemRequest item : request.items()) {
+            ReceiptLine line = ordered.get(item.purchaseOrderItemId());
+            if (line == null) {
+                throw new BusinessRuleException("A received item does not belong to this purchase order.");
+            }
+            inOwnUnit.put(item, item.uomId() == null || item.uomId().equals(line.uomId()) ? item.quantity()
+                    : materials.convertEntered(item.quantity(), item.uomId(), line.uomId(), line.materialId()));
+        }
         Map<UUID, BigDecimal> totals = request.items().stream().collect(Collectors.toMap(
-                ReceiptItemRequest::purchaseOrderItemId, ReceiptItemRequest::quantity, BigDecimal::add));
+                ReceiptItemRequest::purchaseOrderItemId, inOwnUnit::get, BigDecimal::add));
         ReceiptTarget target = purchaseOrders.recordReceipt(request.purchaseOrderId(), totals);
         Map<UUID, ReceiptLine> lines =
                 target.lines().stream().collect(Collectors.toMap(ReceiptLine::itemId, Function.identity()));
@@ -147,6 +160,8 @@ public class MaterialReceiptService implements AttachmentPolicy {
         for (ReceiptItemRequest item : request.items()) {
             ReceiptLine line = lines.get(item.purchaseOrderItemId());
             MaterialReference material = referenced.get(line.materialId());
+            BigDecimal quantity = inOwnUnit.get(item);
+            materials.requireWholeIfCounted(material, quantity);
             MaterialReceiptItem lot = new MaterialReceiptItem(
                     receipt,
                     line.itemId(),
@@ -154,8 +169,11 @@ public class MaterialReceiptService implements AttachmentPolicy {
                     line.uomId(),
                     item.supplierBatch().trim(),
                     numbers.next("LOT"),
-                    item.quantity(),
+                    quantity,
                     material.inspectionRequired());
+            if (quantity != item.quantity()) {
+                lot.countedAs(item.quantity(), item.uomId());
+            }
             lot.expiresOn(expiryOf(item, material, request.receivedOn()));
             receipt.getItems().add(lot);
         }
@@ -171,7 +189,7 @@ public class MaterialReceiptService implements AttachmentPolicy {
                 : material.shelfLifeDays() == null ? null : receivedOn.plusDays(material.shelfLifeDays());
         if (expiry != null && expiry.isBefore(receivedOn)) {
             throw new BusinessRuleException("%s (%s) expired on %s, before it was received."
-                    .formatted(item.supplierBatch().trim(), material.code(), expiry));
+                    .formatted(item.supplierBatch().trim(), material.code(), DayLabels.label(expiry)));
         }
         return expiry;
     }
@@ -251,6 +269,7 @@ public class MaterialReceiptService implements AttachmentPolicy {
     public LotView transferOut(UUID itemId, BigDecimal quantity) {
         MaterialReceiptItem item = lockUsable(itemId);
         item.requireNotExpired(today());
+        materials.requireWholeInUnit("Batch " + item.getInternalBatch(), item.getUomId(), quantity);
         item.transferOut(quantity);
         items.flush();
         return lots(List.of(item)).getFirst();
@@ -418,6 +437,9 @@ public class MaterialReceiptService implements AttachmentPolicy {
             receipt.getItems().forEach(line -> affected.add(line.getId()));
         }
         if (correction.quantity() != null) {
+            UUID materialId = correction.materialId() != null ? correction.materialId() : item.getMaterialId();
+            materials.requireWholeIfCounted(materials.references(List.of(materialId)).get(materialId),
+                    correction.quantity());
             BigDecimal change = correction.quantity().subtract(item.getQuantity());
             Map<UUID, BigDecimal> moved = Map.of(item.getPurchaseOrderItemId(), change.abs());
             if (change.signum() > 0) {
@@ -602,7 +624,10 @@ public class MaterialReceiptService implements AttachmentPolicy {
                 material.name(),
                 item.getSupplierBatch(),
                 item.getInternalBatch(),
-                item.getQuantity());
+                item.getQuantity(),
+                item.getUomId(),
+                item.getEnteredQuantity(),
+                item.getEnteredUomId());
     }
 
     private MaterialReceipt load(UUID id) {
@@ -642,7 +667,9 @@ public class MaterialReceiptService implements AttachmentPolicy {
                             item.isInspectionRequired(),
                             item.getInspectionStatus().name(),
                             item.getDisposition(),
-                            item.getExpiryDate());
+                            item.getExpiryDate(),
+                            item.getEnteredQuantity(),
+                            item.getEnteredUomId());
                 }).toList());
     }
 }

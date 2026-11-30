@@ -7,6 +7,7 @@ import com.qualityos.common.persistence.DocumentNumberService;
 import com.qualityos.common.persistence.Searches;
 import com.qualityos.common.response.PageResponse;
 import com.qualityos.common.tenant.TenantContext;
+import com.qualityos.common.util.DayLabels;
 import com.qualityos.identity.service.FacilityScope;
 import com.qualityos.identity.service.ReviewPolicy;
 import com.qualityos.material.dto.MaterialDtos.MaterialReference;
@@ -201,6 +202,7 @@ public class WorkOrderService {
         ProductionPlanLine line = request.planLineId() == null ? null : orderableLine(request);
         WorkOrder order = new WorkOrder(numbers.next("WO"), line == null ? null : line.getId());
         apply(order, request);
+        requireReasonOverPlan(order);
         workOrders.saveAndFlush(order);
         record(order, null, null);
         audit.record("WORK_ORDER_CREATED", ENTITY, order.getId(), null, Map.of(
@@ -220,6 +222,7 @@ public class WorkOrderService {
         }
         var before = audit.state(detail(order));
         apply(order, request);
+        requireReasonOverPlan(order);
         workOrders.saveAndFlush(order);
         WorkOrderDetail after = detail(order);
         audit.recordChange("WORK_ORDER_UPDATED", ENTITY, id, before, audit.state(after));
@@ -259,6 +262,7 @@ public class WorkOrderService {
                 && !reviewPolicy.permits(actor, order.getSubmittedBy(), ENTITY, id, "WORK_ORDER_APPROVE", note)) {
             throw new BusinessRuleException("You submitted this work order, so someone else must approve it.");
         }
+        approveOverPlan(order, actor, note);
         order.approve(actor, Instant.now());
         return saved(order, from, note, "WORK_ORDER_APPROVED");
     }
@@ -327,7 +331,7 @@ public class WorkOrderService {
                     + String.join(" ", shortfalls));
         }
         var batch = production.create(new CreateBatchRequest(
-                order.getProductId(), order.getFacilityId(), order.getQuantity())).batch();
+                order.getProductId(), order.getFacilityId(), order.getQuantity(), null)).batch();
         order.start(batch.id(), Instant.now());
         workOrders.saveAndFlush(order);
         shopFloor.orderStarted(order);
@@ -400,9 +404,68 @@ public class WorkOrderService {
                 reason == null || reason.isBlank() ? null : reason));
     }
 
+    private record Plan(BigDecimal planned, BigDecimal ordered) {
+
+        boolean exceeded() {
+            return ordered.compareTo(planned) > 0;
+        }
+    }
+
+    /** What its plan line planned, and what all its orders, this one as it now is, add up to. Cancelled ones aside. */
+    private Optional<Plan> againstPlan(WorkOrder order) {
+        if (order.getPlanLineId() == null) {
+            return Optional.empty();
+        }
+        ProductionPlanLine line = planLines.findForUpdate(order.getPlanLineId()).orElseThrow();
+        BigDecimal others = workOrders.findByPlanLineIdInOrderByWorkOrderNumber(List.of(line.getId())).stream()
+                .filter(other -> other.getStatus() != WorkOrder.Status.CANCELLED && !other.getId().equals(order.getId()))
+                .map(WorkOrder::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return Optional.of(new Plan(line.getQuantity(), others.add(order.getQuantity())));
+    }
+
+    private void requireReasonOverPlan(WorkOrder order) {
+        Plan plan = againstPlan(order).filter(Plan::exceeded).orElse(null);
+        if (plan == null) {
+            order.setOverPlanReason(null);
+        } else if (order.getOverPlanReason() == null) {
+            throw new BusinessRuleException("%s is planned and this makes %s ordered. Say why it is more than planned."
+                    .formatted(plain(plan.planned()), plain(plan.ordered())));
+        }
+    }
+
+    /** Going above the plan is never approved by whoever raised or submitted the order, whatever the organisation's rule. */
+    private void approveOverPlan(WorkOrder order, UUID actor, String note) {
+        if (order.getStatus() != WorkOrder.Status.SUBMITTED) {
+            return;
+        }
+        Plan plan = againstPlan(order).filter(Plan::exceeded).orElse(null);
+        if (plan == null) {
+            return;
+        }
+        if (order.getOverPlanReason() == null) {
+            throw new BusinessRuleException("%s is planned and %s is ordered, and the order does not say why. Send it back so that it can."
+                    .formatted(plain(plan.planned()), plain(plan.ordered())));
+        }
+        for (UUID author : java.util.stream.Stream.of(order.getCreatedBy(), order.getSubmittedBy())
+                .filter(Objects::nonNull).distinct().toList()) {
+            if (!reviewPolicy.permits(actor, author, ENTITY, order.getId(), "WORK_ORDER_OVER_PLAN", note)) {
+                throw new BusinessRuleException(
+                        "It is more than planned, so someone who neither raised nor submitted it must approve it.");
+            }
+        }
+        order.overPlanApproved(plan.planned(), plan.ordered());
+        audit.record("WORK_ORDER_OVER_PLAN_APPROVED", ENTITY, order.getId(),
+                Map.of("planned", plain(plan.planned())),
+                Map.of("ordered", plain(plan.ordered()), "reason", order.getOverPlanReason()));
+    }
+
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
     /** The plan must be approved, and the order must be for the line's product, in the plan's facility. */
     private ProductionPlanLine orderableLine(SaveWorkOrderRequest request) {
-        ProductionPlanLine line = planLines.findById(request.planLineId())
+        ProductionPlanLine line = planLines.findForUpdate(request.planLineId())
                 .orElseThrow(() -> new ResourceNotFoundException("Plan line", request.planLineId()));
         ProductionPlan plan = plans.findById(line.getPlanId()).orElseThrow();
         scope.requireAllowed(plan.getFacilityId(), "Production plan", plan.getPlanNumber());
@@ -431,17 +494,34 @@ public class WorkOrderService {
             throw new BusinessRuleException("The planned end cannot be before the planned start.");
         }
         order.setProductId(product.id());
+        BigDecimal quantity = production.inStockUnit(product.id(), request.quantity(), request.uomId());
         order.setUomId(product.uomId());
         order.setFacilityId(request.facilityId());
         order.setProductionLineId(request.productionLineId());
-        order.setQuantity(request.quantity());
+        order.setQuantity(quantity);
+        order.enteredAs(request.quantity(), request.uomId());
         order.setPlannedStart(request.plannedStart());
         order.setPlannedEnd(request.plannedEnd());
         order.setPriority(request.priority() == null ? WorkOrder.Priority.NORMAL : request.priority());
         order.setNotes(request.notes());
+        order.setOverPlanReason(request.overPlanReason() == null || request.overPlanReason().isBlank() ? null
+                : request.overPlanReason().trim());
     }
 
     private record Resolution(Bom definition, Routing routing, List<String> problems) {
+    }
+
+    /**
+     * " Revision 1 takes effect on 28 Nov 2026: reschedule …" when an approved revision starts after the planned start,
+     * such as an order planned for yesterday and a recipe approved today; otherwise "".
+     */
+    private static String laterRevision(List<? extends RevisionedDefinition> approved, LocalDate on) {
+        return approved.stream()
+                .filter(revision -> revision.getEffectiveFrom() != null && revision.getEffectiveFrom().isAfter(on))
+                .min(java.util.Comparator.comparing(RevisionedDefinition::getEffectiveFrom))
+                .map(revision -> " Revision %d takes effect on %s: reschedule the order to start on or after that day."
+                        .formatted(revision.getRevision(), DayLabels.label(revision.getEffectiveFrom())))
+                .orElse("");
     }
 
     /** The revisions in effect on the planned start, and what would stop a release with them. */
@@ -455,13 +535,17 @@ public class WorkOrderService {
         if (definition == null && settings.workOrderRequiresBom()) {
             problems.add(kind.isEmpty()
                     ? "Choose whether %s is made by discrete or process manufacturing.".formatted(product.code())
-                    : "%s has no approved %s in effect on %s.".formatted(product.code(),
-                            kind.get() == Bom.Kind.BOM ? "BOM" : "recipe", on));
+                    : "%s has no approved %s in effect on %s.%s".formatted(product.code(),
+                            kind.get() == Bom.Kind.BOM ? "BOM" : "recipe", DayLabels.label(on),
+                            laterRevision(boms.findByProductIdAndKindAndStatus(order.getProductId(), kind.get(),
+                                    RevisionedDefinition.Status.APPROVED), on)));
         }
         Routing routing = routings.findApprovedOn(order.getProductId(), on, RevisionedDefinition.Status.APPROVED)
                 .stream().findFirst().orElse(null);
         if (routing == null && settings.workOrderRequiresRouting()) {
-            problems.add("%s has no approved routing in effect on %s.".formatted(product.code(), on));
+            problems.add("%s has no approved routing in effect on %s.%s".formatted(product.code(), DayLabels.label(on),
+                    laterRevision(routings.findByProductIdAndStatus(order.getProductId(),
+                            RevisionedDefinition.Status.APPROVED), on)));
         }
         qualityGates.finalInspectionProblem(order.getProductId(), product.code(),
                 settings.rules().completionRequiresFinalInspection()).ifPresent(problems::add);
@@ -495,7 +579,8 @@ public class WorkOrderService {
                     ? materials.references(List.of(line.getMaterialId())).get(line.getMaterialId()).uomId()
                     : products.references(List.of(line.getComponentProductId()))
                             .get(line.getComponentProductId()).uomId();
-            BigDecimal own = materials.convert(needed.setScale(6, RoundingMode.HALF_UP), line.getUomId(), componentUom)
+            BigDecimal own = materials.convert(needed.setScale(6, RoundingMode.HALF_UP), line.getUomId(), componentUom,
+                            line.getMaterialId() != null ? line.getMaterialId() : line.getComponentProductId())
                     .setScale(6, RoundingMode.HALF_UP);
             requirements.save(new WorkOrderMaterial(order.getId(), ++number, line.getMaterialId(),
                     line.getComponentProductId(), own, componentUom).withAlternates(line.getAlternateMaterialIds())
@@ -663,7 +748,10 @@ public class WorkOrderService {
                     order.getSubmittedBy(), members.get(order.getSubmittedBy()), order.getSubmittedAt(),
                     order.getApprovedBy(), members.get(order.getApprovedBy()), order.getApprovedAt(),
                     order.getReleasedBy(), members.get(order.getReleasedBy()), order.getReleasedAt(),
-                    order.getStartedAt(), order.getCompletedAt(), order.getCreatedAt());
+                    order.getStartedAt(), order.getCompletedAt(), order.getCreatedAt(),
+                    production.entered(order.getEnteredQuantity(), order.getEnteredUomId()),
+                    order.getEnteredQuantity(), order.getEnteredUomId(), order.getOverPlanReason(),
+                    order.getOverPlanPlanned(), order.getOverPlanOrdered(), order.getCreatedBy());
         };
     }
 }

@@ -113,6 +113,10 @@ class AdvancedManufacturingIT extends TraceabilityFixture {
                 quantity).andExpect(status().isCreated())), "$.data.items[0].id");
     }
 
+    private String machineStatus(String machine) {
+        return asDatabaseSuperuser().queryForObject("SELECT status FROM machines WHERE id = ?::uuid", String.class, machine);
+    }
+
     @Test
     void downtimeIsRecordedFromTheFloorFromMachinesAndByHand() throws Exception {
         String order = started("5");
@@ -187,6 +191,13 @@ class AdvancedManufacturingIT extends TraceabilityFixture {
         String manual = idOf(body(send(supervisor, "/downtime", power).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.minutes").value("20.0"))
                 .andExpect(jsonPath("$.data.planned").value(false))));
+        // The same minutes are not down twice over.
+        Map<String, Object> again = new HashMap<>(power);
+        again.put("startedAt", hourAgo.plus(10, ChronoUnit.MINUTES).toString());
+        again.put("endedAt", hourAgo.plus(40, ChronoUnit.MINUTES).toString());
+        send(supervisor, "/downtime", again)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString("already has a stop from")));
         power.put("startedAt", Instant.now().plus(1, ChronoUnit.DAYS).toString());
         power.remove("endedAt");
         send(supervisor, "/downtime", power)
@@ -213,15 +224,37 @@ class AdvancedManufacturingIT extends TraceabilityFixture {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.minutes").value("30.0"));
 
-        // Summaries by category and by machine.
+        // A breakdown entered by hand and left open takes the machine down; ending it puts the machine back.
+        Map<String, Object> breakdown = Map.of("machineId", machine, "category", "MACHINE_BREAKDOWN",
+                "startedAt", Instant.now().toString(), "reason", "Spindle seized");
+        String handStop = idOf(body(send(supervisor, "/downtime", breakdown).andExpect(status().isCreated())));
+        assertThat(machineStatus(machine)).isEqualTo("BREAKDOWN");
+        send(supervisor, "/downtime/" + handStop + "/end", Map.of()).andExpect(status().isOk());
+        assertThat(machineStatus(machine)).isEqualTo("AVAILABLE");
+        // Corrected to a reason that is not the machine's, it frees the machine; and back again, it stops it.
+        String second = idOf(body(send(supervisor, "/downtime", Map.of("machineId", machine,
+                "category", "MACHINE_BREAKDOWN", "startedAt", Instant.now().toString(), "reason", "Noise")))
+                );
+        for (String[] step : new String[][] {{"POWER_FAILURE", "AVAILABLE"}, {"MACHINE_BREAKDOWN", "BREAKDOWN"}}) {
+            as(supervisor, put(API + "/downtime/" + second).contentType("application/json")
+                    .content(json.writeValueAsString(Map.of("category", step[0])))).andExpect(status().isOk());
+            assertThat(machineStatus(machine)).isEqualTo(step[1]);
+        }
+        // Setting the machine back by hand ends the stop too.
+        send(owner, "/machines/" + machine + "/status", Map.of("status", "AVAILABLE")).andExpect(status().isOk());
+        as(owner, get(API + "/downtime/" + second)).andExpect(jsonPath("$.data.endedAt").isNotEmpty());
+
+        // Summaries by category and by machine. They start the day before, so that a run just after midnight still
+        // counts the stops of an hour ago in full.
         String today = LocalDate.now().toString();
-        String byCategory = body(as(owner, get(API + "/downtime/summary?groupBy=CATEGORY&from=" + today + "&to="
+        String since = LocalDate.now().minusDays(1).toString();
+        String byCategory = body(as(owner, get(API + "/downtime/summary?groupBy=CATEGORY&from=" + since + "&to="
                 + today + "&facilityId=" + facility)).andExpect(status().isOk()));
         assertThat(JsonPath.<List<String>>read(byCategory, "$.data.rows[*].key"))
                 .contains("POWER_FAILURE", "MACHINE_BREAKDOWN", "PLANNED_MAINTENANCE");
         assertThat(JsonPath.<List<String>>read(byCategory, "$.data.rows[?(@.key == 'POWER_FAILURE')].minutes"))
                 .containsExactly("30.0");
-        String byMachine = body(as(owner, get(API + "/downtime/summary?groupBy=MACHINE&from=" + today + "&to="
+        String byMachine = body(as(owner, get(API + "/downtime/summary?groupBy=MACHINE&from=" + since + "&to="
                 + today)).andExpect(status().isOk()));
         assertThat(JsonPath.<List<String>>read(byMachine, "$.data.rows[*].label")).contains("No machine");
         assertThat(asDatabaseSuperuser().queryForList("SELECT action FROM audit_logs WHERE entity_id = ?",

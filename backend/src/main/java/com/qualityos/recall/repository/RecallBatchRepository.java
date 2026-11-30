@@ -26,4 +26,12 @@ public interface RecallBatchRepository extends JpaRepository<RecallBatch, UUID> 
               and rb.productionBatchId in :batchIds
             """)
     List<OpenRecall> findOpenByProductionBatchIdIn(Collection<UUID> batchIds);
+
+    @Query("""
+            select distinct r.recallNumber from RecallBatch rb, Recall r
+            where r.id = rb.recallId and r.status = com.qualityos.recall.entity.Recall.Status.CLOSED
+              and r.closedAt > :since and rb.productionBatchId in :batchIds
+            order by r.recallNumber
+            """)
+    List<String> findNumbersClosedSince(Collection<UUID> batchIds, java.time.Instant since);
 }

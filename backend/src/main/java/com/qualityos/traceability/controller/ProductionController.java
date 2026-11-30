@@ -79,6 +79,13 @@ public class ProductionController {
         return ApiResponse.ok(production.reverseConsumption(id, consumptionId, request.reason()));
     }
 
+    @PostMapping("/{id}/expiry")
+    @PreAuthorize(Require.TRACEABILITY_MANAGE)
+    public ApiResponse<BatchDetail> expiry(@PathVariable UUID id,
+            @Valid @RequestBody com.qualityos.traceability.dto.TraceabilityDtos.ExpiryRequest request) {
+        return ApiResponse.ok(production.bringExpiryForward(id, request.expiryDate(), request.reason()));
+    }
+
     @PostMapping("/{id}/complete")
     @PreAuthorize(Require.TRACEABILITY_MANAGE)
     public ApiResponse<BatchDetail> complete(@PathVariable UUID id, @Valid @RequestBody CompleteBatchRequest request) {

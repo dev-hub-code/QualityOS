@@ -172,10 +172,11 @@ public class InspectionService implements AttachmentPolicy {
             if (inspection.getMaterialId() != null) {
                 MaterialReference material = referenced.get(inspection.getMaterialId());
                 subject = new Subject(
-                        supplierNames.get(inspection.getSupplierId()).name(), material.code(), material.name());
+                        supplierNames.get(inspection.getSupplierId()).name(), material.code(), material.name(),
+                        material.uomId(), null, null);
             } else {
                 ProductionBatchView batch = made.get(inspection.getProductionBatchId());
-                subject = new Subject(null, batch.productCode(), batch.productName());
+                subject = new Subject(null, batch.productCode(), batch.productName(), batch.uomId(), null, null);
             }
             return new InspectionSummary(
                     inspection.getId(),
@@ -261,8 +262,23 @@ public class InspectionService implements AttachmentPolicy {
             return fit.suggestedId();
         }
         throw new BusinessRuleException(fit.templates().isEmpty()
-                ? "No published template fits this inspection. Publish one first."
+                ? "No published template fits this inspection. Publish %s first.".formatted(missingTemplate(request))
                 : "More than one template fits this inspection. Choose one.");
+    }
+
+    /** Which template would do, so that a batch waiting on it says what to publish. */
+    private String missingTemplate(CreateInspectionRequest request) {
+        if (request.productionBatchId() == null) {
+            return "one";
+        }
+        ProductionBatchView batch = production.batch(request.productionBatchId());
+        return production.dueInspection(request.productionBatchId())
+                .map(type -> "%s template for %s".formatted(switch (type) {
+                    case "IPQC" -> "an in-process (IPQC)";
+                    case "FQC" -> "a final (FQC)";
+                    default -> "an outgoing (OQC)";
+                }, batch.productCode()))
+                .orElse("one");
     }
 
     private static void requireOneSubject(UUID receiptItemId, UUID productionBatchId, UUID returnItemId) {
@@ -460,6 +476,11 @@ public class InspectionService implements AttachmentPolicy {
                 Map.of("reinspects", earlier.getInspectionNumber()));
     }
 
+    /** For the certificate of a batch the caller may see, whose inspection was at the plant that made it. */
+    InspectionDetail ofVisibleBatch(UUID id) {
+        return toDetail(inspections.findById(id).orElseThrow(() -> new ResourceNotFoundException(ENTITY, id)));
+    }
+
     private void recordOutcome(Inspection inspection, String disposition, boolean finalDecision) {
         if (inspection.getReturnItemId() != null) {
             returns.recordInspectionOutcome(inspection.getReturnItemId(), disposition, finalDecision);
@@ -643,13 +664,17 @@ public class InspectionService implements AttachmentPolicy {
 
     /** A conditional release of failed material is an exception, so it must state why. */
     @Transactional
-    public InspectionDetail dispose(UUID id, DispositionRequest request) {
+    public InspectionDetail dispose(UUID id, DispositionRequest request, java.util.Set<String> permissions) {
         Inspection inspection = lock(id);
         Disposition decision = request.disposition();
         if (decision == Disposition.CONDITIONAL_ACCEPTANCE && (request.note() == null || request.note().isBlank())) {
             throw new BusinessRuleException("Conditional acceptance needs a justification.");
         }
         Disposition previous = inspection.getDisposition();
+        boolean accepted = decision == Disposition.ACCEPT || decision == Disposition.CONDITIONAL_ACCEPTANCE;
+        if (accepted && inspection.getReturnItemId() != null) {
+            returns.requireRecallRelease(inspection.getReturnItemId(), request.recallReleaseReason(), permissions);
+        }
         inspection.dispose(decision);
         inspections.saveAndFlush(inspection);
         recordOutcome(inspection, decision.name(), decision.isFinal());
@@ -807,17 +832,22 @@ public class InspectionService implements AttachmentPolicy {
         }
     }
 
-    private record Subject(String supplierName, String code, String name) {
+    private record Subject(
+            String supplierName, String code, String name, UUID uomId, BigDecimal enteredQuantity, UUID enteredUomId) {
     }
 
     /** What was inspected, in the same words whether it arrived from a supplier or was made here. */
     private Subject subjectOf(Inspection inspection) {
         if (inspection.getReceiptItemId() != null) {
             ReceivedBatch batch = receipts.batch(inspection.getReceiptItemId());
-            return new Subject(batch.supplierName(), batch.materialCode(), batch.materialName());
+            // Shown as counted only while the inspection covers the whole lot as it was received.
+            boolean asReceived = batch.enteredQuantity() != null
+                    && batch.quantity().compareTo(inspection.getQuantity()) == 0;
+            return new Subject(batch.supplierName(), batch.materialCode(), batch.materialName(), batch.uomId(),
+                    asReceived ? batch.enteredQuantity() : null, asReceived ? batch.enteredUomId() : null);
         }
         ProductionBatchView batch = production.batch(inspection.getProductionBatchId());
-        return new Subject(null, batch.productCode(), batch.productName());
+        return new Subject(null, batch.productCode(), batch.productName(), batch.uomId(), null, null);
     }
 
     private InspectionDetail toDetail(Inspection inspection) {
@@ -833,6 +863,9 @@ public class InspectionService implements AttachmentPolicy {
                 subject.name(),
                 inspection.getBatchNumber(),
                 inspection.getQuantity(),
+                subject.uomId(),
+                subject.enteredQuantity(),
+                subject.enteredUomId(),
                 inspection.getSampleSize(),
                 inspection.isSecondSampleDrawn(),
                 inspection.getStatus().name(),

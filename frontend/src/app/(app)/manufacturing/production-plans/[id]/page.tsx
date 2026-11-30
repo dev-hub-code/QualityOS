@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { planActions } from "@/lib/manufacturing";
-import { formatQuantity } from "@/lib/record-form";
+import { formatQuantity, asTyped } from "@/lib/record-form";
 import type { PlanDetail, PlanLine, WorkOrderDetail } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatCalendarDay, formatDateTime, today } from "@/lib/dates";
@@ -59,7 +59,7 @@ export default function ProductionPlanPage() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge status={plan.status} />
-            {plan.facilityCode} · {plan.periodStart} to {plan.periodEnd}
+            {plan.facilityCode} · {formatCalendarDay(plan.periodStart)} to {formatCalendarDay(plan.periodEnd)}
           </span>
         }
       >
@@ -213,7 +213,7 @@ export default function ProductionPlanPage() {
         <RecordDialog
           title="Edit line"
           fields={planLineFields(products)}
-          record={dialog.line}
+          record={asTyped(dialog.line)}
           onClose={close}
           onSubmit={(values) => api.put(`${path}/lines/${dialog.line.id}`, values).then(refresh)}
         />
@@ -221,7 +221,7 @@ export default function ProductionPlanPage() {
       {dialog?.kind === "order" && (
         <RecordDialog
           title={`Work order for ${dialog.line.productCode}`}
-          fields={workOrderFields(products, facilities, true)}
+          fields={workOrderFields(products, facilities, true, dialog.line.productId)}
           record={{
             quantity: Number(dialog.line.remainingQuantity) === 0 ? "" : formatQuantity(dialog.line.remainingQuantity),
             // Today, or the due date when that is already past, so start never falls after end.

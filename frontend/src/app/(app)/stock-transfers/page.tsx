@@ -11,13 +11,14 @@ import {
   StatusBadge,
   useFacilities,
   useRefresh,
+  useUnits,
 } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
-import { toTransferItems } from "@/lib/traceability";
+import { formatQuantityIn, type FieldDef, formatEntered } from "@/lib/record-form";
+import { expiryNote, toTransferItems, usableBatches } from "@/lib/traceability";
 import type { ProductionBatch, ReleasedLot, StockTransfer } from "@/lib/types";
 import { formatCalendarDay, today } from "@/lib/dates";
 
@@ -34,7 +35,7 @@ function Lines({ transfer }: { transfer: StockTransfer }) {
           >
             {line.sourceNumber}
           </RecordLink>{" "}
-          × {formatQuantity(line.quantity)} ({line.itemCode})
+          × {formatEntered(line.quantity, line.unit, line.entered)} ({line.itemCode})
           {line.receivedNumber && (
             <>
               {" → "}
@@ -158,6 +159,8 @@ function SendDialog({ onClose }: { onClose: () => void }) {
     queryFn: () =>
       lookupAll<ProductionBatch>("/production-batches", "&status=RELEASED"),
   });
+  const units = useUnits();
+  const unit = units.label;
   const plant = (id: string) =>
     facilities.find((facility) => facility.value === id)?.label ?? "";
   // Each choice says which plant it is at: a transfer leaves from the plant chosen above.
@@ -169,15 +172,20 @@ function SendDialog({ onClose }: { onClose: () => void }) {
       )
       .map((lot) => ({
         value: `LOT:${lot.itemId}`,
-        label: `${lot.internalBatch} – ${lot.materialCode} (${formatQuantity(String(Number(lot.remainingQuantity) - Number(lot.reservedQuantity)))} free) at ${plant(lot.facilityId)}`,
+        label: `${lot.internalBatch} – ${lot.materialCode} (${formatQuantityIn(String(Number(lot.remainingQuantity) - Number(lot.reservedQuantity)), unit(lot.uomId))} free) at ${plant(lot.facilityId)}`,
       })),
-    ...batches
-      .filter((batch) => Number(batch.availableQuantity) > 0)
+    ...usableBatches(batches)
       .map((batch) => ({
         value: `BATCH:${batch.id}`,
-        label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantity(batch.availableQuantity)} available) at ${plant(batch.facilityId)}`,
+        label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available${expiryNote(batch)}) at ${plant(batch.facilityId)}`,
       })),
   ];
+  const itemOf = (value: string) => {
+    const [kind, id] = value.split(":");
+    return kind === "LOT"
+      ? lots.find((lot) => lot.itemId === id)?.materialId
+      : batches.find((batch) => batch.id === id)?.productId;
+  };
   const fields: FieldDef[] = [
     {
       name: "fromFacilityId",
@@ -207,6 +215,17 @@ function SendDialog({ onClose }: { onClose: () => void }) {
         label: `Quantity ${index + 1}`,
         type: "decimal",
         required: true,
+      },
+      {
+        name: `uomId${index + 1}`,
+        label: `Unit ${index + 1}`,
+        type: "select",
+        itemUnits: { from: `stock${index + 1}`, itemOf },
+      },
+      {
+        name: `serials${index + 1}`,
+        label: `Serial numbers ${index + 1}, if tracked (one per line)`,
+        type: "textarea",
       },
     ]).flat(),
     { name: "note", label: "Vehicle, challan or other note", type: "textarea" },

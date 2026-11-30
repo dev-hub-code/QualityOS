@@ -4,6 +4,7 @@ import static com.qualityos.reporting.dto.ReportingDtos.Column.number;
 import static com.qualityos.reporting.dto.ReportingDtos.Column.text;
 
 import com.qualityos.common.audit.AuditService;
+import com.qualityos.common.util.DayLabels;
 import com.qualityos.organization.service.FacilityService;
 import com.qualityos.organization.service.OrganizationService;
 import com.qualityos.reporting.dto.ReportingDtos.Column;
@@ -164,7 +165,9 @@ public class ReportService {
                 organizations.getCurrent().name(),
                 scope.facilityId() == null ? "All facilities you can see"
                         : facilities.get(scope.facilityId()).facility().name(),
-                type == ReportType.CALIBRATION ? "As of " + scope.today() : scope.from() + " to " + scope.to(),
+                type == ReportType.CALIBRATION ? "As of " + DayLabels.label(scope.today())
+                        : DayLabels.label(scope.from()) + " to "
+                                + DayLabels.label(scope.to()),
                 DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm z").withZone(scope.zone()).format(Instant.now()),
                 note,
                 columns,
@@ -272,7 +275,9 @@ public class ReportService {
                            (SELECT r.result FROM calibration_records r
                             WHERE r.tenant_id = t.tenant_id AND r.instrument_id = t.id
                             ORDER BY r.calibrated_on DESC, r.created_at DESC LIMIT 1),
-                           t.last_calibrated_on::text, t.next_due_on::text
+                           (SELECT max(r.calibrated_on) FROM calibration_records r
+                            WHERE r.tenant_id = t.tenant_id AND r.instrument_id = t.id)::text,
+                           t.next_due_on::text
                     FROM instruments t
                     JOIN facilities f ON f.tenant_id = t.tenant_id AND f.id = t.facility_id
                     WHERE t.status <> 'RETIRED'%s ORDER BY t.next_due_on, t.instrument_code

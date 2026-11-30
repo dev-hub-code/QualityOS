@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCalendarDay, today } from "@/lib/dates";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -17,7 +18,7 @@ import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
+import { formatEntered, type FieldDef } from "@/lib/record-form";
 import type { DispatchReturn } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 
@@ -67,6 +68,7 @@ export default function DispatchReversalPage() {
         <RecordDialog
           title="Goods received"
           fields={RECEIVE_FIELDS}
+          record={{ receivedOn: today() }}
           onClose={() => setReceiving(false)}
           onSubmit={(values) => api.post(`${path}/receive`, values).then(refresh)}
         />
@@ -76,7 +78,7 @@ export default function DispatchReversalPage() {
           items={[
             ["Dispatch", reversal.dispatchNumber],
             ["Customer", reversal.customerName],
-            [reversal.status === "EXPECTED" ? "Expected on" : "Date received", reversal.reversalDate],
+            [reversal.status === "EXPECTED" ? "Expected on" : "Date received", formatCalendarDay(reversal.reversalDate)],
             ["Reason", reversal.reason],
             [
               "NCR",
@@ -96,7 +98,7 @@ export default function DispatchReversalPage() {
           {reversal.items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
               <span>
-                {item.batchNumber} · {item.productCode} × {formatQuantity(item.quantity)}
+                {item.batchNumber} · {item.productCode} × {formatEntered(item.quantity, item.unit, item.entered)}
                 {item.serialNumbers.length > 0 && ` · ${item.serialNumbers.join(", ")}`}
               </span>
               <span className="flex items-center gap-2">

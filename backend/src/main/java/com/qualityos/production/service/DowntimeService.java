@@ -35,6 +35,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -66,6 +67,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DowntimeService implements AttachmentPolicy {
 
+    private static final DateTimeFormatter STOP_TIME =
+            DateTimeFormatter.ofPattern("d MMM uuuu, h:mm", Locale.ENGLISH);
+
     static final String ENTITY = "DowntimeRecord";
     private static final int MAX_SUMMARY_DAYS = 366;
     private static final Set<WorkOrderOperation.Status> STOPPED = Set.of(WorkOrderOperation.Status.PAUSED,
@@ -83,6 +87,7 @@ public class DowntimeService implements AttachmentPolicy {
     private final TenantAccessService access;
     private final AuditService audit;
     private final ProductionAlerts alerts;
+    private final com.qualityos.production.repository.MachineStatusEventRepository events;
 
     @SuppressWarnings("java:S107")
     DowntimeService(
@@ -96,7 +101,9 @@ public class DowntimeService implements AttachmentPolicy {
             FacilityScope scope,
             TenantAccessService access,
             AuditService audit,
-            ProductionAlerts alerts) {
+            ProductionAlerts alerts,
+            com.qualityos.production.repository.MachineStatusEventRepository events) {
+        this.events = events;
         this.alerts = alerts;
         this.records = records;
         this.centres = centres;
@@ -142,6 +149,14 @@ public class DowntimeService implements AttachmentPolicy {
                 found.end(now, TenantContext.getCurrentUserId());
                 records.saveAndFlush(found);
             });
+            // A stop entered by hand took the machine down too, so it ends when the machine goes back.
+            records.findByMachineIdAndSourceAndEndedAtIsNull(machine.getId(), Source.MANUAL)
+                    .filter(found -> downStatus(found.getCategory()) == from)
+                    .ifPresent(found -> {
+                        found.end(now, TenantContext.getCurrentUserId());
+                        records.saveAndFlush(found);
+                        audit.record("DOWNTIME_ENDED", ENTITY, found.getId(), Map.of("endedAt", ""), snapshot(found));
+                    });
         }
         if (MACHINE_DOWN.contains(machine.getStatus()) && machine.getStatus() != from) {
             WorkCenter centre = centres.findById(machine.getWorkCenterId()).orElseThrow();
@@ -316,7 +331,9 @@ public class DowntimeService implements AttachmentPolicy {
             record.end(request.endedAt(), TenantContext.getCurrentUserId());
         }
         requireSensible(record);
+        requireNoOverlap(record, machine == null ? null : machine.getCode());
         records.saveAndFlush(record);
+        takeDown(record);
         audit.record("DOWNTIME_RECORDED", ENTITY, record.getId(), null, snapshot(record));
         return get(record.getId());
     }
@@ -325,6 +342,8 @@ public class DowntimeService implements AttachmentPolicy {
     public DowntimeResponse update(UUID id, UpdateDowntimeRequest request) {
         DowntimeRecord record = load(id);
         Map<String, Object> before = snapshot(record);
+        boolean wasOpen = record.isOpen();
+        LossCategory categoryBefore = record.getCategory();
         boolean retimable = record.getSource() == Source.MANUAL;
         if (!retimable && (request.category() != null && request.category() != record.getCategory()
                 || request.startedAt() != null && !request.startedAt().equals(record.getStartedAt())
@@ -351,7 +370,15 @@ public class DowntimeService implements AttachmentPolicy {
         blame(record, request.responsibleDepartmentId());
         record.setComments(blankToNull(request.comments()));
         requireSensible(record);
+        if (retimable) {
+            requireNoOverlap(record, record.getMachineId() == null ? null
+                    : machines.findById(record.getMachineId()).map(Machine::getCode).orElse(null));
+        }
         records.saveAndFlush(record);
+        if (wasOpen && (!record.isOpen() || downStatus(record.getCategory()) != downStatus(categoryBefore))) {
+            putBack(record, categoryBefore);
+        }
+        takeDown(record);
         audit.record("DOWNTIME_UPDATED", ENTITY, id, before, snapshot(record));
         return get(id);
     }
@@ -389,8 +416,58 @@ public class DowntimeService implements AttachmentPolicy {
                 TenantContext.getCurrentUserId());
         requireSensible(record);
         records.saveAndFlush(record);
+        putBack(record, record.getCategory());
         audit.record("DOWNTIME_ENDED", ENTITY, id, Map.of("endedAt", ""), snapshot(record));
         return get(id);
+    }
+
+    /** The status a machine takes while it is stopped for the reason, or null when the machine itself is fine. */
+    private static Machine.Status downStatus(LossCategory category) {
+        return switch (category) {
+            case MACHINE_BREAKDOWN -> Machine.Status.BREAKDOWN;
+            case PLANNED_MAINTENANCE -> Machine.Status.MAINTENANCE;
+            default -> null;
+        };
+    }
+
+    /** An open stop entered by hand takes its machine down, so that nothing is run or planned on it meanwhile. */
+    private void takeDown(DowntimeRecord record) {
+        Machine.Status down = downStatus(record.getCategory());
+        if (record.getSource() != Source.MANUAL || !record.isOpen() || record.getMachineId() == null || down == null) {
+            return;
+        }
+        Machine machine = machines.findById(record.getMachineId()).orElseThrow();
+        // A machine out of service stays so.
+        if (machine.getStatus() != down && Machine.TRANSITIONS.get(machine.getStatus()).contains(down)) {
+            move(machine, down, record.getReason());
+            if (down == Machine.Status.BREAKDOWN) {
+                alerts.machineBrokeDown(machine, record.getFacilityId(), record.getReason());
+            }
+        }
+    }
+
+    /** Ends what {@link #takeDown} did, unless the machine has since been moved, or another stop still holds it down. */
+    private void putBack(DowntimeRecord record, LossCategory category) {
+        Machine.Status down = downStatus(category);
+        if (record.getSource() != Source.MANUAL || record.getMachineId() == null || down == null) {
+            return;
+        }
+        Machine machine = machines.findById(record.getMachineId()).orElseThrow();
+        if (machine.getStatus() == down
+                && records.findByMachineIdAndEndedAtIsNull(machine.getId()).stream()
+                        .noneMatch(other -> !other.getId().equals(record.getId()) && downStatus(other.getCategory()) == down)) {
+            move(machine, Machine.Status.AVAILABLE, null);
+        }
+    }
+
+    private void move(Machine machine, Machine.Status target, String reason) {
+        Machine.Status previous = machine.getStatus();
+        machine.changeStatus(target, reason, Instant.now());
+        machines.saveAndFlush(machine);
+        events.save(new com.qualityos.production.entity.MachineStatusEvent(
+                machine.getId(), previous, target, machine.getStatusReason()));
+        audit.record("MACHINE_STATUS_CHANGED", "Machine", machine.getId(), Map.of("status", previous.name()),
+                Map.of("status", target.name(), "reason", Objects.toString(machine.getStatusReason(), "")));
     }
 
     // Rules
@@ -415,6 +492,36 @@ public class DowntimeService implements AttachmentPolicy {
         if (record.isPlanned() && record.getStartedAt().isAfter(now) && record.getEndedAt() == null) {
             throw new BusinessRuleException("Say when the planned maintenance ends.");
         }
+    }
+
+    /**
+     * A machine, or a work centre stopped as a whole, is down only once at a time: a second stop over the same minutes
+     * would count them twice in every total.
+     */
+    private void requireNoOverlap(DowntimeRecord record, String machineCode) {
+        // An open stop has lasted until now: maintenance planned for later does not stop a breakdown being recorded.
+        Instant now = Instant.now();
+        Instant openEnd = record.getStartedAt().isBefore(now) ? now : record.getStartedAt().plusSeconds(1);
+        Instant end = record.getEndedAt() != null ? record.getEndedAt() : openEnd;
+        records.overlapping(Set.of(record.getFacilityId()), record.getStartedAt(), end).stream()
+                .filter(other -> !other.getId().equals(record.getId()))
+                .filter(other -> Objects.equals(other.getMachineId(), record.getMachineId())
+                        && other.getWorkCenterId().equals(record.getWorkCenterId()))
+                .findFirst()
+                .ifPresent(other -> {
+                    ZoneId zone = calendar.zone();
+                    String from = stopTime(other.getStartedAt(), zone);
+                    String until = other.getEndedAt() == null ? "still down"
+                            : "until " + stopTime(other.getEndedAt(), zone);
+                    throw new BusinessRuleException("%s already has a stop from %s, %s. Change that stop instead."
+                            .formatted(machineCode != null ? machineCode : "This work centre", from, until));
+                });
+    }
+
+    /** As the screens show a time: 26 Nov 2026, 2:00 pm. */
+    private static String stopTime(Instant at, ZoneId zone) {
+        var local = at.atZone(zone);
+        return STOP_TIME.format(local) + (local.getHour() < 12 ? " am" : " pm");
     }
 
     private DowntimeRecord load(UUID id) {

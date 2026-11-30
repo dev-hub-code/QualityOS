@@ -34,12 +34,14 @@ import com.qualityos.traceability.dto.TraceabilityDtos.CorrectionDetail;
 import com.qualityos.traceability.dto.TraceabilityDtos.CorrectionImpact;
 import com.qualityos.traceability.dto.TraceabilityDtos.CorrectionSummary;
 import com.qualityos.traceability.dto.TraceabilityDtos.CreateCorrectionRequest;
+import com.qualityos.traceability.dto.TraceabilityDtos.ProductionBatchView;
 import com.qualityos.traceability.entity.MaterialCorrection;
 import com.qualityos.traceability.entity.MaterialCorrection.Status;
 import com.qualityos.traceability.entity.MaterialCorrection.TargetType;
 import com.qualityos.traceability.entity.MaterialCorrectionApproval;
 import com.qualityos.traceability.entity.MaterialCorrectionItem;
 import com.qualityos.traceability.entity.MaterialCorrectionItem.Field;
+import com.qualityos.traceability.repository.DispatchReversalItemRepository;
 import com.qualityos.traceability.repository.MaterialCorrectionApprovalRepository;
 import com.qualityos.traceability.repository.MaterialCorrectionItemRepository;
 import com.qualityos.traceability.repository.MaterialCorrectionRepository;
@@ -83,6 +85,8 @@ public class MaterialCorrectionService {
     private final DocumentNumberService numbers;
     private final AuditService audit;
     private final FacilityScope scope;
+    private final DispatchReversalItemRepository reversalItems;
+    private final RecallHolds recallHolds;
 
     MaterialCorrectionService(
             MaterialCorrectionRepository corrections,
@@ -99,7 +103,11 @@ public class MaterialCorrectionService {
             NotificationService notifications,
             DocumentNumberService numbers,
             AuditService audit,
-            FacilityScope scope) {
+            FacilityScope scope,
+            DispatchReversalItemRepository reversalItems,
+            RecallHolds recallHolds) {
+        this.reversalItems = reversalItems;
+        this.recallHolds = recallHolds;
         this.scope = scope;
         this.corrections = corrections;
         this.items = items;
@@ -148,8 +156,12 @@ public class MaterialCorrectionService {
 
     @Transactional
     public CorrectionDetail create(CreateCorrectionRequest request) {
-        if ((request.receiptItemId() == null) == (request.consumptionId() == null)) {
-            throw new BusinessRuleException("Choose one lot or one material entry to correct.");
+        if (java.util.stream.Stream.of(request.receiptItemId(), request.consumptionId(), request.productionBatchId())
+                .filter(Objects::nonNull).count() != 1) {
+            throw new BusinessRuleException("Choose one lot, one material entry or one batch to correct.");
+        }
+        if (request.productionBatchId() != null) {
+            return createForSerials(request);
         }
         return request.receiptItemId() != null ? createForLot(request) : createForConsumption(request);
     }
@@ -176,7 +188,7 @@ public class MaterialCorrectionService {
             String batch = request.supplierBatch().trim();
             changes.add(new Change(Field.SUPPLIER_BATCH, lot.supplierBatch(), batch, lot.supplierBatch(), batch));
         }
-        BigDecimal quantity = request.quantity() == null ? null : inUnit(request, lot.uomId());
+        BigDecimal quantity = request.quantity() == null ? null : inUnit(request, lot.uomId(), lot.materialId());
         if (quantity != null && quantity.compareTo(lot.quantity()) != 0) {
             Map<UUID, String> codes = unitCodes();
             changes.add(new Change(Field.QUANTITY, lot.quantity().toPlainString(), quantity.toPlainString(),
@@ -206,7 +218,7 @@ public class MaterialCorrectionService {
         }
         boolean otherUnit = !Objects.equals(unit, sourceUnit);
         // Moved to a lot kept in another unit, the same amount is taken from it, in that lot's unit.
-        BigDecimal quantity = request.quantity() != null ? inUnit(request, unit)
+        BigDecimal quantity = request.quantity() != null ? inUnit(request, unit, null)
                 : otherUnit ? convert(entry.quantity(), sourceUnit, unit) : null;
         if (quantity != null && (otherUnit || quantity.compareTo(entry.quantity()) != 0)) {
             Map<UUID, String> codes = unitCodes();
@@ -218,9 +230,51 @@ public class MaterialCorrectionService {
                 entry.childBatchId(), request.reason().trim()), changes);
     }
 
+    private CorrectionDetail createForSerials(CreateCorrectionRequest request) {
+        ProductionBatchView batch = production.batch(request.productionBatchId());
+        scope.requireAllowed(batch.facilityId(), "Batch", batch.id().toString());
+        List<String> wrong = trimmed(request.serialNumbers());
+        List<String> right = trimmed(request.correctedSerialNumbers());
+        requireCorrectable(batch, wrong, right);
+        return save(batch.facilityId(), new MaterialCorrection(numbers.next("MC"), TargetType.SERIALS, null, null,
+                batch.id(), request.reason().trim()), List.of(new Change(Field.SERIAL_NUMBERS,
+                        String.join("\n", wrong), String.join("\n", right), String.join(", ", wrong),
+                        right.isEmpty() ? "Removed" : String.join(", ", right))));
+    }
+
+    /** Checked when it is requested and again when it is applied. A number that others hold a record of must stay. */
+    private void requireCorrectable(ProductionBatchView batch, List<String> wrong, List<String> right) {
+        production.requireSerialsCorrectable(batch.id(), wrong, right);
+        for (String serial : wrong) {
+            if (!reversalItems.findBySerial(serial).isEmpty()) {
+                throw new BusinessRuleException("%s has come back from a customer, so it cannot be changed."
+                        .formatted(serial));
+            }
+        }
+        List<String> recalls = recallHolds.openRecalls(List.of(batch.id())).getOrDefault(batch.id(), List.of());
+        if (!recalls.isEmpty()) {
+            throw new BusinessRuleException("Batch %s is under recall %s, so its serial numbers cannot be changed."
+                    .formatted(batch.batchNumber(), String.join(", ", recalls)));
+        }
+    }
+
+    private static List<String> trimmed(List<String> serials) {
+        return serials == null ? List.of() : serials.stream().map(String::trim).toList();
+    }
+
+    private static List<String> split(String serials) {
+        return serials.isEmpty() ? List.of() : List.of(serials.split("\n"));
+    }
+
     /** A quantity typed in another unit, converted to the unit it is recorded in. */
-    private BigDecimal inUnit(CreateCorrectionRequest request, UUID unit) {
-        return request.uomId() == null ? request.quantity() : convert(request.quantity(), request.uomId(), unit);
+    private BigDecimal inUnit(CreateCorrectionRequest request, UUID unit, UUID item) {
+        if (request.uomId() == null) {
+            return request.quantity();
+        }
+        if (unit == null) {
+            throw new BusinessRuleException("This record has no unit, so enter the quantity without one.");
+        }
+        return materials.convertEntered(request.quantity(), request.uomId(), unit, item);
     }
 
     private BigDecimal convert(BigDecimal quantity, UUID from, UUID to) {
@@ -335,6 +389,15 @@ public class MaterialCorrectionService {
     private UUID apply(MaterialCorrection correction) {
         Map<Field, MaterialCorrectionItem> changes = items.findByCorrectionIdIn(List.of(correction.getId())).stream()
                 .collect(Collectors.toMap(MaterialCorrectionItem::getFieldName, item -> item));
+        if (correction.getTargetType() == TargetType.SERIALS) {
+            MaterialCorrectionItem change = changes.get(Field.SERIAL_NUMBERS);
+            List<String> wrong = split(change.getOriginalValue());
+            List<String> right = split(change.getCorrectedValue());
+            production.holdBatch(correction.getProductionBatchId());
+            requireCorrectable(production.batch(correction.getProductionBatchId()), wrong, right);
+            production.correctSerials(correction.getProductionBatchId(), wrong, right, correction.getReason());
+            return null;
+        }
         return correction.getTargetType() == TargetType.LOT
                 ? applyToLot(correction, changes)
                 : applyToConsumption(correction, changes);
@@ -394,6 +457,10 @@ public class MaterialCorrectionService {
     }
 
     private CorrectionImpact impactOf(MaterialCorrection correction) {
+        // Only units still on hand are corrected, so nothing has gone further with their numbers.
+        if (correction.getTargetType() == TargetType.SERIALS) {
+            return new CorrectionImpact(false, List.of(), List.of(), List.of());
+        }
         if (correction.getTargetType() == TargetType.LOT) {
             UUID lot = correction.getReceiptItemId();
             return traceability.lotImpact(lot, inspections.hasInspection(lot));

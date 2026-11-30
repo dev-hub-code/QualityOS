@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api";
 import { FACILITY_FIELDS } from "@/lib/record-fields";
+import type { FieldDef } from "@/lib/record-form";
 import { RecordDialog } from "./record-dialog";
 
 const STATES = [
@@ -106,5 +108,126 @@ describe("RecordDialog's state from GSTIN", () => {
     fireEvent.change(screen.getByLabelText("GSTIN"), { target: { value: "27AAPFU0939F1ZV" } });
     expect(await screen.findByText("The GSTIN is registered in Maharashtra.")).toBeInTheDocument();
     expect(state()).toHaveValue("Gujarat");
+  });
+
+  it("refuses a GSTIN whose check character is wrong before sending it", async () => {
+    const onSubmit = show({ code: "P1", name: "Plant" });
+    await states();
+    fireEvent.change(screen.getByLabelText("GSTIN"), { target: { value: "27AAPFU0939F1Z9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Not a valid GSTIN/)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("RecordDialog's form error", () => {
+  it("drops a server error once the form is tried again and fails in the browser", async () => {
+    const onSubmit = vi.fn(async () => {
+      throw new ApiError(422, "BUSINESS_RULE_VIOLATION", "The GSTIN is registered in Maharashtra, not in Tamil Nadu.");
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RecordDialog
+          title="Thing"
+          fields={[{ name: "name", label: "Name", required: true }]}
+          record={{ name: "Hosur" }}
+          onSubmit={onSubmit}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/registered in Maharashtra/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByText(/registered in Maharashtra/)).not.toBeInTheDocument());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RecordDialog's unit of an item", () => {
+  const UNITS = [
+    { id: "pcs", code: "PCS", name: "Pieces" },
+    { id: "ctn", code: "CTN", name: "Carton" },
+    { id: "kg", code: "KG", name: "Kilogram" },
+    { id: "gm", code: "GM", name: "Gram" },
+  ];
+  const ITEMS: Record<string, unknown> = {
+    pump: { stockUnitId: "pcs", enterableUnitIds: ["pcs", "ctn"], conversions: [] },
+    salt: { stockUnitId: "kg", enterableUnitIds: ["gm", "kg"], conversions: [] },
+  };
+
+  function showUnits(more: Partial<FieldDef> = {}, record?: object) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const item = /items\/(\w+)\/units/.exec(String(url))?.[1];
+        return Response.json({ success: true, data: item ? ITEMS[item] : UNITS });
+      }),
+    );
+    const onSubmit = vi.fn(async () => undefined);
+    const fields: FieldDef[] = [
+      {
+        name: "lot",
+        label: "Lot",
+        type: "select",
+        options: [
+          { value: "lot:1", label: "Pump lot" },
+          { value: "lot:2", label: "Salt lot" },
+        ],
+      },
+      {
+        name: "uomId",
+        label: "Unit",
+        type: "select",
+        itemUnits: { from: "lot", itemOf: (value) => (value === "lot:1" ? "pump" : "salt") },
+        ...more,
+      },
+    ];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RecordDialog title="Use" fields={fields} record={record} onSubmit={onSubmit} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    return onSubmit;
+  }
+
+  const unit = () => screen.getByLabelText("Unit") as HTMLSelectElement;
+  const choose = (value: string) => fireEvent.change(screen.getByLabelText("Lot"), { target: { value } });
+  const offered = (...codes: string[]) => waitFor(() => expect(options(unit())).toEqual(codes));
+
+  it("offers only the units of the item chosen", async () => {
+    showUnits();
+    expect(unit()).toBeDisabled();
+    choose("lot:1");
+    await offered("PCS", "CTN");
+    choose("lot:2");
+    await offered("KG", "GM");
+  });
+
+  it("drops a unit that another item does not have", async () => {
+    const onSubmit = showUnits();
+    choose("lot:1");
+    await offered("PCS", "CTN");
+    fireEvent.change(unit(), { target: { value: "ctn" } });
+    choose("lot:2");
+    await offered("KG", "GM");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ lot: "lot:2", uomId: null })));
+  });
+
+  it("keeps the unit a record was typed in", async () => {
+    const onSubmit = showUnits({}, { lot: "lot:1", uomId: "ctn" });
+    await waitFor(() => expect(unit()).toHaveValue("ctn"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ uomId: "ctn" })));
+  });
+
+  it("offers its own options until an item is chosen, when the item may be left out", async () => {
+    showUnits({ options: [{ value: "kg", label: "KG – Kilogram" }] });
+    expect(unit()).toBeEnabled();
+    expect(options(unit())).toEqual(["Select…", "KG – Kilogram"]);
+    choose("lot:1");
+    await offered("PCS", "CTN");
   });
 });

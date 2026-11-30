@@ -7,6 +7,8 @@ import {
   toReturnItems,
   recallBatchNumbers,
   toTransferItems,
+  expiryNote,
+  usableBatches,
 } from "./traceability";
 
 describe("parseSerials", () => {
@@ -149,6 +151,11 @@ describe("recallBatchNumbers", () => {
 });
 
 describe("toTransferItems", () => {
+  it("sends serial numbers and the unit only when given", () => {
+    expect(toTransferItems({ stock1: "BATCH:b-1", quantity1: "2", uomId1: "u-1", serials1: "A1\nA2" }, 1)).toEqual([
+      { lotId: null, batchId: "b-1", quantity: "2", serialNumbers: ["A1", "A2"], uomId: "u-1" },
+    ]);
+  });
   it("sends each line as a lot or a batch, by the kind its choice names", () => {
     expect(
       toTransferItems(
@@ -164,5 +171,25 @@ describe("toTransferItems", () => {
       { lotId: "l-1", batchId: null, quantity: "4" },
       { lotId: null, batchId: "b-1", quantity: "2" },
     ]);
+  });
+});
+
+describe("batches that expire", () => {
+  it("offers unexpired stock, first expiring first and stock that keeps last", () => {
+    const batch = (expiryDate: string | null, expired = false, availableQuantity = "5") => ({
+      expiryDate,
+      expired,
+      availableQuantity,
+    });
+    const keeps = batch(null);
+    const late = batch("2027-01-01");
+    const soon = batch("2026-12-04");
+    expect(usableBatches([keeps, late, batch("2026-11-01", true), batch("2026-12-01", false, "0"), soon])).toEqual([
+      soon,
+      late,
+      keeps,
+    ]);
+    expect(expiryNote(soon)).toBe(", expires 4 Dec 2026");
+    expect(expiryNote(keeps)).toBe("");
   });
 });

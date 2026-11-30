@@ -197,11 +197,17 @@ class ManufacturingIT extends TraceabilityFixture {
 
         line("/boms", bom, "materialId", material, "3", "PCS")
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.error.message").value("A quantity in PCS cannot be converted to KG."));
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString(
+                        "in PCS cannot be converted to KG.")));
         line("/boms", bom, "materialId", material, "250", "GM", Map.of("scrapPercent", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.lines[0].lineNumber").value(1))
                 .andExpect(jsonPath("$.data.lines[0].componentType").value("MATERIAL"));
+        // Listed twice, a component would be needed twice over.
+        line("/boms", bom, "materialId", material, "1", "KG")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message")
+                        .value("This component is already line 1. Change that line's quantity instead."));
         send(owner, "/boms", Map.of("productId", product))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.message").value(containsString("already has a BOM revision in progress")));

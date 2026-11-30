@@ -91,6 +91,7 @@ public class CompletionService {
     private final TenantAccessService access;
     private final AuditService audit;
     private final JsonMapper json;
+    private final com.qualityos.product.service.ProductService products;
 
     @SuppressWarnings("java:S107")
     CompletionService(
@@ -112,7 +113,9 @@ public class CompletionService {
             FacilityScope scope,
             TenantAccessService access,
             AuditService audit,
-            JsonMapper json) {
+            JsonMapper json,
+            com.qualityos.product.service.ProductService products) {
+        this.products = products;
         this.workOrders = workOrders;
         this.operations = operations;
         this.history = history;
@@ -249,7 +252,7 @@ public class CompletionService {
             throw new BusinessRuleException("Only %s of %s were made. Say why it is short.".formatted(
                     plain(quantity), plain(order.getQuantity())));
         }
-        List<MaterialVariance> variances = orderMaterials.variances(order, quantity, rules.materialVariancePercent());
+        List<MaterialVariance> variances = variances(order, quantity, rules);
         List<String> outside = variances.stream().filter(MaterialVariance::outside)
                 .map(variance -> "%s: %s issued against %s needed.".formatted(variance.componentCode(),
                         plain(variance.issued()), plain(variance.expected())))
@@ -268,7 +271,12 @@ public class CompletionService {
             throw new BusinessRuleException("Give one serial number for each of the %s units.".formatted(
                     plain(quantity)));
         }
-        production.completeGuarded(order.getProductionBatchId(), new CompleteBatchRequest(quantity));
+        String yieldReason = blankToNull(request.yieldReason());
+        if (yieldReason == null && quantity.compareTo(order.getQuantity()) < 0) {
+            yieldReason = shortReason;
+        }
+        production.completeGuarded(order.getProductionBatchId(), new CompleteBatchRequest(quantity, null,
+                yieldReason));
         if (!serials.isEmpty()) {
             production.addSerials(order.getProductionBatchId(), new AddSerialsRequest(serials));
         }
@@ -375,6 +383,7 @@ public class CompletionService {
                 .forEach(step -> blockers.add("Operation %d is %s.".formatted(step.getSequence(),
                         WorkOrderOperation.label(step.getStatus()))));
         blockers.addAll(qualityGates.receiveBlockers(order));
+        blockers.addAll(reworks.unordered(order.getId()));
         if (production.activeConsumptions(order.getProductionBatchId()).isEmpty()) {
             blockers.add("No material has been issued to the batch, so it could not be traced.");
         }
@@ -411,10 +420,30 @@ public class CompletionService {
         return quantity.compareTo(floor) < 0;
     }
 
-    /** Serials are taken for discrete products when the organisation tracks them. */
+    /** As the product says; otherwise for discrete products, when the organisation tracks them. */
     private boolean serialsRequired(WorkOrder order, SettingsResponse rules) {
+        String own = products.batchRules(order.getProductId()).serials();
+        if (!"ORGANISATION".equals(own)) {
+            return "ALWAYS".equals(own);
+        }
         return rules.serialTracking()
                 && settings.definitionKind(order.getProductId()).filter(kind -> kind == Bom.Kind.BOM).isPresent();
+    }
+
+    /**
+     * Material use against what the output needed. Within the yield the product expects, a batch uses what was issued
+     * for the whole order, so use that is right for the order is right too.
+     */
+    private List<MaterialVariance> variances(WorkOrder order, BigDecimal quantity, SettingsResponse rules) {
+        List<MaterialVariance> found = orderMaterials.variances(order, quantity, rules.materialVariancePercent());
+        var expected = products.batchRules(order.getProductId());
+        if (found.stream().noneMatch(MaterialVariance::outside) || !expected.hasYield()
+                || !expected.yieldInRange(order.getQuantity(), quantity)) {
+            return found;
+        }
+        List<MaterialVariance> forOrder =
+                orderMaterials.variances(order, order.getQuantity(), rules.materialVariancePercent());
+        return forOrder.stream().anyMatch(MaterialVariance::outside) ? found : forOrder;
     }
 
     private String batchStatus(WorkOrder order) {
@@ -471,7 +500,7 @@ public class CompletionService {
         List<MaterialVariance> variances = receipt.map(this::variancesOf).orElseGet(() -> {
             BigDecimal basis = totals.expected() != null && totals.expected().signum() > 0 ? totals.expected()
                     : order.getQuantity();
-            return started ? orderMaterials.variances(order, basis, rules.materialVariancePercent()) : List.of();
+            return started ? variances(order, basis, rules) : List.of();
         });
         List<String> receiveBlockers = receipt.isPresent() || !started ? List.of() : receiveBlockers(order);
         boolean running = order.getStatus() == WorkOrder.Status.IN_PROGRESS;
@@ -484,7 +513,8 @@ public class CompletionService {
                 totals.reworked(), serialsRequired(order, rules), variances, receiveBlockers,
                 receipt.map(found -> receipt(found, members)).orElse(null), closeBlockers, closesAs,
                 order.getCompletedAt(), order.getCompletedBy() == null ? null
-                        : members.getOrDefault(order.getCompletedBy(), "Former member"));
+                        : members.getOrDefault(order.getCompletedBy(), "Former member"),
+                products.batchRules(order.getProductId()).yieldMin(), products.batchRules(order.getProductId()).yieldMax());
     }
 
     private List<MaterialVariance> variancesOf(FinishedGoodsReceipt receipt) {

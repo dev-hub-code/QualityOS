@@ -35,6 +35,7 @@ class ProductionCompletionIT extends TraceabilityFixture {
     private String facility;
     private String material;
     private String product;
+    private String centre;
 
     /** A shaft takes 1 kg of bar, and is turned, then ground. */
     @BeforeEach
@@ -51,7 +52,7 @@ class ProductionCompletionIT extends TraceabilityFixture {
         send(owner, "/boms/" + bom + "/lines", Map.of("materialId", material, "quantity", "1",
                 "uomId", unitId(owner, "KG"))).andExpect(status().isOk());
         approve("/boms", bom);
-        String centre = idOf(body(send(owner, "/work-centers", Map.of("code", "WC-" + code(), "name", "Turning",
+        centre = idOf(body(send(owner, "/work-centers", Map.of("code", "WC-" + code(), "name", "Turning",
                 "facilityId", facility)).andExpect(status().isCreated())));
         String routing = JsonPath.read(body(send(owner, "/routings", Map.of("productId", product))
                 .andExpect(status().isCreated())), "$.data.revision.id");
@@ -198,6 +199,12 @@ class ProductionCompletionIT extends TraceabilityFixture {
         String received = body(sendWithKey(supervisor, path + "/receipt", request, "fg-1").andExpect(status().isOk()));
         String receipt = JsonPath.read(received, "$.data.receipt.id");
         assertThat(number(received, "$.data.receipt.quantity")).isEqualByComparingTo("9");
+        // What an operation rejects now could not join the goods received.
+        String grind = JsonPath.read(body(as(owner, get(API + path))), "$.data.operations[1].id");
+        send(supervisor, "/rework-orders", Map.of("workOrderId", order, "operationId", grind, "quantity", "1",
+                        "reason", "Found late", "steps", List.of(Map.of("description", "Regrind", "workCenterId", centre))))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString("are received already")));
         assertThat(JsonPath.<Integer>read(received, "$.data.receipt.serialCount")).isEqualTo(9);
         assertThat(JsonPath.<String>read(received, "$.data.closesAs")).isEqualTo("PARTIALLY_COMPLETED");
 
@@ -283,6 +290,35 @@ class ProductionCompletionIT extends TraceabilityFixture {
         String byHand = releasedBatch(releasedLot("5").id(), "5", "5");
         as(owner, get(API + "/work-orders/production-record?batchId=" + byHand)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    /** D18: what a normal loss wasted is not an unusual use of material. */
+    @Test
+    void withinTheExpectedYieldMaterialIssuedForTheOrderNeedsNoReason() throws Exception {
+        settings(Map.of("materialVariancePercent", "5", "completionRequiresFinalInspection", false));
+        asDatabaseSuperuser().update(
+                "UPDATE products SET yield_min_percent = 85, yield_max_percent = 105 WHERE id = ?::uuid", product);
+        for (String good : List.of("9", "8")) {
+            String lot = lotIn("20");
+            String order = started("10");
+            String path = "/work-orders/" + order;
+            send(supervisor, path + "/issues", Map.of("lineNumber", 1, "lotId", lot, "quantity", "10"))
+                    .andExpect(status().isOk());
+            run(order, 0, "10", good, String.valueOf(10 - Integer.parseInt(good)));
+            run(order, 1, good, good, "0");
+            boolean usual = "9".equals(good);
+            assertThat(JsonPath.<Boolean>read(completion(owner, order), "$.data.materials[0].outside")).isEqualTo(!usual);
+            Map<String, Object> request = new HashMap<>(Map.of("shortReason", "Turning loss"));
+            send(supervisor, path + "/receipt", request)
+                    .andExpect(usual ? status().isOk() : status().isUnprocessableContent());
+            if (!usual) {
+                request.put("varianceReason", "Bar for the scrapped shafts");
+                send(supervisor, path + "/receipt", request).andExpect(status().isOk());
+                // The reason it is short explains its low yield too.
+                as(owner, get("/api/v1/production-batches/" + batchOf(order)))
+                        .andExpect(jsonPath("$.data.batch.yieldReason").value("Turning loss"));
+            }
+        }
     }
 
     /** Found in human testing: started from the batch page, the final inspection left the order unable to close. */

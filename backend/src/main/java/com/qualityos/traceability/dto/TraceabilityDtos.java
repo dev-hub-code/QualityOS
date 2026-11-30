@@ -47,7 +47,9 @@ public final class TraceabilityDtos {
     public record CreateBatchRequest(
             @NotNull UUID productId,
             @NotNull UUID facilityId,
-            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal plannedQuantity) {
+            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal plannedQuantity,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     /** Names one source: a received lot or an earlier production batch. */
@@ -60,10 +62,12 @@ public final class TraceabilityDtos {
     }
 
     public record CompleteBatchRequest(
-            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal producedQuantity) {
+            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal producedQuantity,
+            UUID uomId,
+            @Size(max = 1000) String yieldReason) {
     }
 
-    public record AddSerialsRequest(@NotEmpty @Size(max = 1000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
+    public record AddSerialsRequest(@NotEmpty @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
     }
 
     public record ConsumptionRef(UUID id, UUID childBatchId, UUID lotId, UUID parentBatchId, BigDecimal quantity) {
@@ -80,7 +84,12 @@ public final class TraceabilityDtos {
             @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
             UUID correctedLotId,
             /* The unit the quantity is in. Left out, it is the lot's or batch's own: the corrected lot's, when there is one. */
-            UUID uomId) {
+            UUID uomId,
+            /* To correct a batch's serial numbers: the batch, and those that are wrong. */
+            UUID productionBatchId,
+            @Size(max = 500) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* What each should have been, in the same order. Left out, the numbers are removed. */
+            @Size(max = 500) List<@NotBlank @Size(max = 100) String> correctedSerialNumbers) {
     }
 
     /** @param impactAcknowledged required when the material has gone further than the lot itself */
@@ -88,6 +97,13 @@ public final class TraceabilityDtos {
     }
 
     public record CorrectionNoteRequest(@NotBlank @Size(max = 1000) String note) {
+    }
+
+    /** Records made before a rule existed that do not meet it. {@code total} may be more than are listed. */
+    public record DataCheck(String code, long total, List<DataCheckRecord> records) {
+    }
+
+    public record DataCheckRecord(String reference, String detail, String link) {
     }
 
     public record CorrectionChange(String field, String originalValue, String correctedValue) {
@@ -154,7 +170,14 @@ public final class TraceabilityDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal producedQuantity,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal availableQuantity,
             Instant createdAt,
-            Instant completedAt) {
+            Instant completedAt,
+            java.time.LocalDate expiryDate,
+            boolean expired,
+            String yieldReason) {
+    }
+
+    public record ExpiryRequest(@jakarta.validation.constraints.NotNull java.time.LocalDate expiryDate,
+            @NotBlank @Size(max = 500) String reason) {
     }
 
     public record ReverseRequest(@NotBlank @Size(max = 500) String reason) {
@@ -175,13 +198,16 @@ public final class TraceabilityDtos {
             String reversalReason) {
     }
 
-    public record BatchDetail(ProductionBatchView batch, List<Consumption> consumptions, List<String> serialNumbers) {
+    public record BatchDetail(ProductionBatchView batch, List<Consumption> consumptions, List<String> serialNumbers,
+            boolean takesSerials) {
     }
 
     public record DispatchItemRequest(
             @NotNull UUID productionBatchId,
             @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
-            @Size(max = 1000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
+            @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     /**
@@ -203,13 +229,21 @@ public final class TraceabilityDtos {
             String productName,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal returnedQuantity,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal expectedQuantity) {
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal expectedQuantity,
+            /* The unit the batch is counted in, such as LTR or PCS. */
+            String unit,
+            UUID batchId,
+            UUID productId,
+            /* As typed in another unit, such as "5 CTN"; else null. */
+            String entered) {
     }
 
     public record ReturnLineRequest(
             @NotNull UUID dispatchItemId,
             @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
-            @Size(max = 1000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
+            @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     public record ConfirmShipmentRequest(
@@ -251,7 +285,10 @@ public final class TraceabilityDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
             List<String> serialNumbers,
             String status,
-            String disposition) {
+            String disposition,
+            String unit,
+            /* As typed in another unit, such as "5 CTN"; else null. */
+            String entered) {
     }
 
     public record ReversalView(
@@ -296,7 +333,12 @@ public final class TraceabilityDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal expectedQuantity,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal pendingQuantity,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal acceptedQuantity,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal rejectedQuantity) {
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal rejectedQuantity,
+            /* The same quantities by unit, such as "400 LTR · 5 PCS": the numbers above add up lines of any unit. */
+            Labels labels) {
+
+        public record Labels(String dispatched, String reversed, String pending, String remaining) {
+        }
     }
 
     public record DispatchResponse(
@@ -353,9 +395,11 @@ public final class TraceabilityDtos {
      * for anyone who could not open them directly.
      */
     /**
-     * One dispatch that reached, or may have reached, a customer. A customer stays listed after returning everything.
+     * What one dispatch sent, in one unit, to a customer it reached or may have reached. A customer stays listed after
+     * returning everything.
      *
      * @param outstandingQuantity what the customer still holds, as far as anyone has recorded
+     * @param unit the unit of the batches it sent, or null when they have none
      */
     public record RecallLine(
             UUID dispatchId,
@@ -366,18 +410,19 @@ public final class TraceabilityDtos {
             LocalDate shippedOn,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal returnedQuantity,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal outstandingQuantity) {
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal outstandingQuantity,
+            String unit) {
 
         public String quantityLabel() {
-            return quantity.stripTrailingZeros().toPlainString();
+            return com.qualityos.common.util.Quantities.label(quantity, unit);
         }
 
         public String returnedLabel() {
-            return returnedQuantity.stripTrailingZeros().toPlainString();
+            return com.qualityos.common.util.Quantities.label(returnedQuantity, unit);
         }
 
         public String outstandingLabel() {
-            return outstandingQuantity.stripTrailingZeros().toPlainString();
+            return com.qualityos.common.util.Quantities.label(outstandingQuantity, unit);
         }
     }
 
@@ -467,7 +512,10 @@ public final class TraceabilityDtos {
     public record TransferLineRequest(
             UUID lotId,
             UUID batchId,
-            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity) {
+            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
+            @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     public record ReceiveTransferRequest(@NotNull LocalDate receivedOn) {
@@ -486,7 +534,10 @@ public final class TraceabilityDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
             UUID uomId,
             UUID receivedId,
-            String receivedNumber) {
+            String receivedNumber,
+            String unit,
+            /* As typed in another unit, such as "5 CTN"; else null. */
+            String entered) {
     }
 
     public record TransferResponse(

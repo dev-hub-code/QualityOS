@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decimalProblem, formatQuantity, recordSchema, toFormValues, toPayload, type FieldDef } from "./record-form";
+import { asTyped, decimalProblem, formatQuantity, recordSchema, toFormValues, toPayload, type FieldDef } from "./record-form";
 
 const fields: FieldDef[] = [
   { name: "name", label: "Name", required: true },
@@ -56,5 +56,33 @@ describe("decimal field messages", () => {
     expect(result.error?.issues[0].message).toBe("Cannot be negative");
     expect(schema.safeParse({ quantity: "2.5" }).success).toBe(true);
     expect(schema.safeParse({ quantity: "" }).success).toBe(true);
+  });
+
+  it("edits a number from the server as text, so a material with a shelf life can be saved", () => {
+    const shelfLife: FieldDef[] = [{ name: "shelfLifeDays", label: "Shelf life in days", type: "decimal" }];
+    const values = toFormValues(shelfLife, { shelfLifeDays: 730 });
+    expect(values).toEqual({ shelfLifeDays: "730" });
+    expect(recordSchema(shelfLife).safeParse(values).success).toBe(true);
+  });
+
+  it("edits a decimal without the zeros it is stored with", () => {
+    const fields: FieldDef[] = [{ name: "yieldMinPercent", label: "Lowest yield", type: "decimal" }];
+    expect(toFormValues(fields, { yieldMinPercent: "85.000" })).toEqual({ yieldMinPercent: "85" });
+  });
+});
+
+describe("asTyped", () => {
+  it("edits a quantity in the unit it was typed in", () => {
+    expect(asTyped({ quantity: "20.000000", enteredQuantity: "4.000000", enteredUomId: "carton" })).toMatchObject({
+      quantity: "4",
+      uomId: "carton",
+    });
+  });
+
+  it("edits a quantity typed in the item's own unit as it is, with no unit to choose", () => {
+    expect(asTyped({ quantity: "20.000000", enteredQuantity: null, enteredUomId: null })).toMatchObject({
+      quantity: "20",
+      uomId: "",
+    });
   });
 });

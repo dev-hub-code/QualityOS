@@ -20,7 +20,7 @@ import lombok.Setter;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MaterialCorrection extends TenantOwnedEntity {
 
-    public enum TargetType { LOT, CONSUMPTION }
+    public enum TargetType { LOT, CONSUMPTION, SERIALS }
 
     public enum Status { DRAFT, PENDING_APPROVAL, APPROVED, APPLIED, REJECTED, CANCELLED }
 

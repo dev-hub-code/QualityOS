@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useMe, usePermission } from "@/hooks/use-me";
 import { useSelfReviewInEffect } from "@/hooks/use-organization-settings";
 import { api } from "@/lib/api";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
+import { type FieldDef } from "@/lib/record-form";
 import type {
   RecallContact,
   RecallDashboard,
@@ -52,6 +52,12 @@ const CLOSURE_FIELDS: FieldDef[] = [
     type: "checkbox",
   },
 ];
+/** Asked only while recalled stock is still on hand: closing frees it for dispatch. */
+const RELEASE_STOCK_FIELD: FieldDef = {
+  name: "releaseStock",
+  label: "I confirm the recalled stock still on hand is cleared for sale, as explained in the note",
+  type: "checkbox",
+};
 const SEND_BACK_FIELDS: FieldDef[] = [
   {
     name: "reason",
@@ -126,7 +132,7 @@ function Regulator({ recall, path }: { recall: RecallDetail; path: string }) {
           ],
           ["Regulator", recall.regulator],
           ["Their reference", recall.regulatorReference],
-          ["Told on", recall.regulatorNotifiedOn],
+          ["Told on", formatCalendarDay(recall.regulatorNotifiedOn)],
           [
             "Customers must acknowledge within",
             `${recall.responseDays} days of ${formatCalendarDay(recall.recallDate)}`,
@@ -180,9 +186,13 @@ function Closure({ recall, path }: { recall: RecallDetail; path: string }) {
             `${review.acknowledged} of ${review.customers}`,
           ],
           ["Exceptions", review.exceptions],
-          ["Dispatched", formatQuantity(review.dispatchedQuantity)],
-          ["Returned", formatQuantity(review.returnedQuantity)],
-          ["Still with customers", formatQuantity(review.outstandingQuantity)],
+          ["Dispatched", review.totals.dispatched],
+          ["Returned", review.totals.returned],
+          ["Still with customers", review.totals.outstanding],
+          [
+            "Still in your plants",
+            review.stockOnHand.length > 0 ? review.stockOnHand.join(", ") : "None",
+          ],
           ...(review.capaStatus
             ? [["Linked CAPA", review.capaStatus] as [string, string]]
             : []),
@@ -272,7 +282,11 @@ function Closure({ recall, path }: { recall: RecallDetail; path: string }) {
       {dialog === "request" && (
         <RecordDialog
           title="Request closure"
-          fields={CLOSURE_FIELDS}
+          fields={
+            review.stockOnHand.length > 0
+              ? [...CLOSURE_FIELDS, RELEASE_STOCK_FIELD]
+              : CLOSURE_FIELDS
+          }
           onClose={() => setDialog(null)}
           onSubmit={async (values) => {
             await api.post(`${path}/request-closure`, values);
@@ -342,7 +356,7 @@ export default function RecallPage() {
       <Section title="Recall">
         <Details
           items={[
-            ["Date", recall.recallDate],
+            ["Date", formatCalendarDay(recall.recallDate)],
             ["Reason", recall.reason],
             ["What customers must do", recall.instructions],
             ...(recall.capaId
@@ -417,7 +431,7 @@ export default function RecallPage() {
             {history.map((entry) => (
               <li key={entry.id} className="py-2">
                 <p>
-                  {entry.on} · {entry.customerName} · {entry.kindLabel}
+                  {formatCalendarDay(entry.on)} · {entry.customerName} · {entry.kindLabel}
                   {entry.outcomeLabel && ` · ${entry.outcomeLabel}`}
                 </p>
                 {entry.customerResponse && (

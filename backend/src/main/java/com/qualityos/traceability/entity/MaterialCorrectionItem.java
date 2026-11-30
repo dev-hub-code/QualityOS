@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MaterialCorrectionItem extends TenantOwnedEntity {
 
-    public enum Field { MATERIAL, SUPPLIER, SUPPLIER_BATCH, QUANTITY, SOURCE_LOT }
+    public enum Field { MATERIAL, SUPPLIER, SUPPLIER_BATCH, QUANTITY, SOURCE_LOT, SERIAL_NUMBERS }
 
     private UUID correctionId;
 

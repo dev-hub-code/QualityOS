@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Certificate of analysis {{batch.batchNumber}}</title>
+<meta name="author" content="{{organizationName}}"/>
+<meta name="subject" content="Certificate of analysis"/>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 12mm 16mm 12mm;
+  @top-left { content: "{{batch.batchNumber}}"; font: 8pt "Report Sans"; color: #555; }
+  @top-right { content: "Generated {{generated}}"; font: 8pt "Report Sans"; color: #555; }
+  @bottom-left { content: "{{footerName}}"; font: 8pt "Report Sans"; color: #555; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt "Report Sans"; color: #555; }
+}
+body { font-family: "Report Sans", sans-serif; font-size: 9pt; color: #111; line-height: 1.35; }
+h1 { font-size: 17pt; margin: 0 0 2pt 0; }
+h2 { font-size: 11pt; margin: 14pt 0 5pt 0; border-bottom: 0.75pt solid #333; padding-bottom: 2pt;
+     page-break-after: avoid; -fs-page-break-min-height: 32mm; }
+p { margin: 0 0 5pt 0; }
+.muted { color: #555; }
+table { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; table-layout: fixed; }
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+th { background: #e8e8e8; text-align: left; font-weight: 700; font-size: 7.5pt; }
+th, td { border: 0.5pt solid #888; padding: 2.5pt 4pt; vertical-align: top; }
+td { font-size: 8.5pt; overflow-wrap: break-word; word-wrap: break-word; }
+.meta td { border: none; padding: 1pt 8pt 1pt 0; }
+.meta .label { width: 30mm; color: #555; }
+  .organisation-logo { height: 12mm; margin-bottom: 3mm; }
+  .expired { border: 1.5pt solid #000; padding: 4pt; }
+</style>
+</head>
+<body>
+<!--organisation-logo-->
+<h1>Certificate of analysis</h1>
+<p class="muted">{{organizationName}}</p>
+{{#expired}}<p class="expired"><strong>EXPIRED. This batch expired on {{expiry}}. It may no longer be used or dispatched. The results are those found at release.</strong></p>{{/expired}}
+
+<table class="meta">
+<tr><td class="label">Product</td><td>{{batch.productCode}} – {{batch.productName}}</td></tr>
+<tr><td class="label">Batch</td><td>{{batch.batchNumber}}{{#transferred}} (made as {{madeAs}}){{/transferred}}, {{quantity}}</td></tr>
+<tr><td class="label">Made on</td><td>{{made}}</td></tr>
+{{#expires}}<tr><td class="label">{{#expired}}Expired on{{/expired}}{{^expired}}Use by{{/expired}}</td><td>{{expiry}}</td></tr>{{/expires}}
+{{#hasDispatch}}<tr><td class="label">Customer</td><td>{{customer}}</td></tr>
+<tr><td class="label">Dispatch</td><td>{{dispatch}}, {{sent}}</td></tr>{{/hasDispatch}}
+<tr><td class="label">Inspection</td><td>{{inspection.inspectionNumber}}, {{inspection.specification.templateName}} v{{inspection.specification.versionNumber}}</td></tr>
+</table>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th style="width:28%">Test</th><th style="width:23%">Requirement</th><th style="width:9%">Samples</th><th style="width:23%">Result</th><th style="width:17%">Verdict</th></tr></thead>
+<tbody>
+{{#rows}}<tr><td>{{parameter}}</td><td>{{requirement}}</td><td>{{samples}}</td><td>{{result}}</td><td>{{verdict}}</td></tr>
+{{/rows}}
+</tbody>
+</table>
+
+<h2>Release</h2>
+{{#conditional}}<p><strong>Released by conditional acceptance: not every result met its requirement.</strong></p>{{/conditional}}
+<p>Inspection approved by {{approvedBy}} on {{approved}}.</p>
+<p class="muted">Produced from the inspection record. It carries no electronic signature.</p>
+</body>
+</html>

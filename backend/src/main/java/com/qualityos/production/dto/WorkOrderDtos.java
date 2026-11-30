@@ -35,7 +35,9 @@ public final class WorkOrderDtos {
             @NotNull UUID productId,
             @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
             @NotNull LocalDate dueDate,
-            @Size(max = 1000) String notes) {
+            @Size(max = 1000) String notes,
+            /* The unit the quantity is in, when not the product's own. */
+            UUID uomId) {
     }
 
     public record ReasonRequest(@NotBlank @Size(max = 1000) String reason) {
@@ -97,7 +99,11 @@ public final class WorkOrderDtos {
             @NotNull LocalDate plannedEnd,
             WorkOrder.Priority priority,
             @Size(max = 2000) String notes,
-            UUID planLineId) {
+            UUID planLineId,
+            /* The unit the quantity is in, when not the product's own. */
+            UUID uomId,
+            /* Why it takes its plan line above what was planned. Needed when it does. */
+            @Size(max = 1000) String overPlanReason) {
     }
 
     public record NoteRequest(@Size(max = 1000) String note) {
@@ -141,7 +147,16 @@ public final class WorkOrderDtos {
             Instant releasedAt,
             Instant startedAt,
             Instant completedAt,
-            Instant createdAt) {
+            Instant createdAt,
+            /* The quantity as typed in another unit, such as "5 CTN"; else null. */
+            String entered,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal enteredQuantity,
+            UUID enteredUomId,
+            String overPlanReason,
+            /* What was planned and ordered on the plan line when going above it was approved. */
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal overPlanPlanned,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal overPlanOrdered,
+            UUID createdBy) {
     }
 
     /** One component a released order needs, in the component's own unit. */

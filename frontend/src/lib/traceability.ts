@@ -1,3 +1,4 @@
+import { formatCalendarDay } from "@/lib/dates";
 import type { ProductionBatch } from "@/lib/types";
 
 /** Serial numbers are typed or pasted, separated by lines or commas. */
@@ -31,6 +32,24 @@ export function inspectionTypeFor(
   return null;
 }
 
+/** Batches that can be shipped, moved or used: unexpired, with stock left, first expiring first. */
+export function usableBatches<
+  B extends Pick<ProductionBatch, "availableQuantity" | "expiryDate" | "expired">,
+>(batches: B[]): B[] {
+  return batches
+    .filter((batch) => !batch.expired && Number(batch.availableQuantity) > 0)
+    .sort((a, b) =>
+      (a.expiryDate ?? "9999").localeCompare(b.expiryDate ?? "9999"),
+    );
+}
+
+/** What a picker says after a batch that expires, such as ", expires 4 Dec 2026". */
+export function expiryNote(batch: Pick<ProductionBatch, "expiryDate">): string {
+  return batch.expiryDate
+    ? `, expires ${formatCalendarDay(batch.expiryDate)}`
+    : "";
+}
+
 /**
  * The consume dialog offers lots and batches in one list, so each option carries its kind. Without a unit, the
  * quantity is in the lot's or batch's own.
@@ -47,6 +66,12 @@ export function toConsumeRequest(
     : { parentBatchId: id, quantity, ...unit };
 }
 
+/** The unit a line's quantity was typed in, when it was not the item's own. */
+function unitOf(values: Record<string, unknown>, line: number) {
+  const uomId = values[`uomId${line}`];
+  return uomId ? { uomId } : {};
+}
+
 /** The dispatch form numbers its lines: productionBatchId1, quantity1, serials1, and so on. */
 export function toDispatchItems(
   values: Record<string, unknown>,
@@ -58,6 +83,7 @@ export function toDispatchItems(
       productionBatchId: values[`productionBatchId${line}`],
       quantity: values[`quantity${line}`],
       serialNumbers: parseSerials(String(values[`serials${line}`] ?? "")),
+      ...unitOf(values, line),
     };
   });
 }
@@ -79,6 +105,7 @@ export function toReturnItems(
         dispatchItemId,
         quantity,
         serialNumbers: parseSerials(String(values[`serials${line}`] ?? "")),
+        ...unitOf(values, line),
       },
     ];
   });
@@ -99,10 +126,13 @@ export function toTransferItems(
   return Array.from({ length: lines }, (_, index) => {
     const line = index + 1;
     const [kind, id] = String(values[`stock${line}`] ?? "").split(":");
+    const serials = parseSerials(String(values[`serials${line}`] ?? ""));
     return {
       lotId: kind === "LOT" ? id : null,
       batchId: kind === "BATCH" ? id : null,
       quantity: values[`quantity${line}`],
+      ...(serials.length > 0 ? { serialNumbers: serials } : {}),
+      ...unitOf(values, line),
     };
   });
 }

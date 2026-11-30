@@ -27,7 +27,7 @@ import { Label } from "@/components/ui/label";
 import { SelfReviewNotice } from "@/components/app/review-policy";
 import { useMe, usePermission } from "@/hooks/use-me";
 import { useSelfReviewInEffect } from "@/hooks/use-organization-settings";
-import { api, type PageResponse } from "@/lib/api";
+import { api, ApiError, type PageResponse } from "@/lib/api";
 import {
   requirement,
   sampleKey,
@@ -43,7 +43,8 @@ import {
   queuedFor,
   type QueuedEntry,
 } from "@/lib/offline-results";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
+import { enteredLabel } from "@/components/records/item-units";
+import type { FieldDef } from "@/lib/record-form";
 import type {
   Attachment,
   Inspection,
@@ -273,7 +274,8 @@ function Execution({
           title={parameter.name}
           action={
             parameter.criticality === "CRITICAL" ? (
-              <StatusBadge status="HOLD" />
+              // What a failure here does, not a state: the parameter itself may well pass.
+              <StatusBadge status="HOLD" label="critical: a failure holds the batch" />
             ) : undefined
           }
         >
@@ -432,6 +434,9 @@ function Review({ inspection }: { inspection: Inspection }) {
   const { data: me } = useMe();
   const canApprove = usePermission("INSPECTION_APPROVE");
   const canDispose = usePermission("DISPOSITION_RECORD");
+  const canRelease = usePermission("RECALL_MANAGE");
+  // Set once the server refuses goods that left before their recall closed, so that a reason can be given.
+  const [recallClosed, setRecallClosed] = useState(false);
   const refresh = useRefresh();
   const selfReviewInEffect = useSelfReviewInEffect();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -530,10 +535,26 @@ function Review({ inspection }: { inspection: Inspection }) {
               options: dispositions,
             },
             { ...NOTE_FIELD, label: "Justification" },
+            ...(recallClosed && canRelease
+              ? [
+                  {
+                    name: "recallReleaseReason",
+                    label: "Reason to put goods back in stock after their recall",
+                    type: "textarea",
+                  } as const,
+                ]
+              : []),
           ]}
           onClose={() => setDialog(null)}
           onSubmit={(values) =>
-            api.post(`${path}/disposition`, values).then(refresh)
+            api
+              .post(`${path}/disposition`, values)
+              .then(refresh)
+              .catch((error: unknown) => {
+                if (error instanceof ApiError && error.code === "RECALL_HOLD")
+                  setRecallClosed(true);
+                throw error;
+              })
           }
         />
       )}
@@ -568,6 +589,7 @@ export default function InspectionPage() {
   const { message } = useAction();
   const [cancelling, setCancelling] = useState(false);
   const queryClient = useQueryClient();
+  const units = useUnits();
   const { data: inspection, error } = useQuery({
     queryKey: [path],
     queryFn: () => api.get<Inspection>(path),
@@ -629,7 +651,13 @@ export default function InspectionPage() {
             ],
             [inspection.productionBatchId ? "Batch" : "Lot", inspection.batchNumber],
             ["Supplier", inspection.supplierName],
-            ["Quantity", formatQuantity(inspection.quantity)],
+            [
+              "Quantity",
+              enteredLabel(inspection.quantity, units.label(inspection.uomId), {
+                quantity: inspection.enteredQuantity,
+                unitCode: inspection.enteredUomId ? units.label(inspection.enteredUomId) : null,
+              }),
+            ],
             ["Samples", inspection.sampleSize],
             [
               "Template",

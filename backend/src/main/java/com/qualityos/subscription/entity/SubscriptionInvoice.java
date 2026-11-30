@@ -61,6 +61,14 @@ public class SubscriptionInvoice extends TenantOwnedEntity {
     private BigDecimal prorationCredit;
     private String prorationNote;
     private int extraDays;
+    /** When its credit was worked out. */
+    private Instant quotedAt;
+    /** Credit used up between the quote and the payment, taken off the period instead. */
+    private BigDecimal prorationLapsed = BigDecimal.ZERO;
+    /** When what was left of it went to another plan, or its access was ended. It is never credited again. */
+    private Instant creditedAt;
+    /** How much of it went to another plan, before GST, and so cannot be refunded as well. */
+    private BigDecimal creditedAmount = BigDecimal.ZERO;
     /** The end of the period this invoice was raised on its own to renew. */
     private Instant renewsPeriodEnding;
 

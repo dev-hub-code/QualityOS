@@ -42,6 +42,14 @@ public class PaymentTransaction extends TenantOwnedEntity {
     @Setter
     private String notes;
 
+    /** A bank can let a payment through after first reporting that it failed. */
+    public void succeeded(BigDecimal received) {
+        this.amount = received;
+        this.status = Status.SUCCEEDED;
+        this.failureReason = null;
+        this.occurredAt = Instant.now();
+    }
+
     public PaymentTransaction(
             UUID invoiceId, String provider, String reference, BigDecimal amount, Status status, String failureReason) {
         this.invoiceId = invoiceId;

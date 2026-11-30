@@ -305,6 +305,205 @@ class RazorpayPaymentsIT extends AbstractIntegrationTest {
         assertThat(payments("SUCCEEDED")).isEqualTo(1);
     }
 
+    private RazorpayClient.Payment again(RazorpayClient.Payment payment, String status) {
+        return new RazorpayClient.Payment(payment.id(), status, total, "INR", "upi", null);
+    }
+
+    @Test
+    void aFailedPaymentThatGoesThroughAfterAllPaysTheInvoice() throws Exception {
+        String order = checkout();
+        RazorpayClient.Payment payment = payment("FAILED", total);
+        razorpayHolds(order, payment);
+        webhook(order, "test-secret").andExpect(status().isOk());
+        razorpayHolds(order, again(payment, "SUCCESS"));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(invoiceStatus()).isEqualTo("PAID");
+        assertThat(orderStatus(order)).isEqualTo("PAID");
+        assertThat(payments("FAILED")).isZero();
+        assertThat(payments("SUCCEEDED")).isEqualTo(1);
+    }
+
+    @Test
+    void aSecondPaymentOnAnOrderWaitsOnceForAPersonAndItsRefundNamesIt() throws Exception {
+        String order = checkout();
+        RazorpayClient.Payment first = payment("SUCCESS", total);
+        RazorpayClient.Payment second = payment("SUCCESS", total);
+        razorpayHolds(order, first);
+        webhook(order, "test-secret").andExpect(status().isOk());
+        // Razorpay lists the latest first.
+        razorpayHolds(order, second, first);
+        webhook(order, "test-secret").andExpect(status().isOk());
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("PAID");
+        String extra = order + "#" + second.id();
+        assertThat(orderStatus(extra)).isEqualTo("NEEDS_REVIEW");
+        assertThat(orderStatuses()).hasSize(2);
+        assertThat(audited("PAYMENT_NEEDS_REVIEW")).isEqualTo(1);
+        assertThat(payments("SUCCEEDED")).isEqualTo(1);
+
+        doAnswer(call -> new RazorpayClient.GatewayRefund(call.getArgument(1), "rf", "SUCCESS", null))
+                .when(razorpay).refund(anyString(), anyString(), any(), anyString());
+        Session admin = operator();
+        List<Map<String, Object>> rows = listed(admin, extra);
+        as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/gateway-orders/"
+                + rows.getFirst().get("orderId") + "/refund", Map.of("reason", "Paid twice"))).andExpect(status().isOk());
+        assertThat(orderStatus(extra)).isEqualTo("REFUNDED");
+        verify(razorpay).refund(eq(extra), anyString(), any(), anyString());
+        // A refund of the invoice itself names the payment that paid it, not whichever Razorpay lists first.
+        as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/invoices/" + invoice
+                + "/credit-notes", Map.of("amount", "100", "reason", "Goodwill", "refundBy", "GATEWAY",
+                "endAccess", false))).andExpect(status().isCreated());
+        verify(razorpay).refund(eq(order + "#" + first.id()), anyString(), any(), anyString());
+        assertThat(orderStatus(order)).isEqualTo("PAID");
+    }
+
+    @Test
+    void twoPaymentsFoundTogetherPayOnceAndKeepTheOther() throws Exception {
+        String order = checkout();
+        RazorpayClient.Payment second = payment("SUCCESS", total);
+        razorpayHolds(order, payment("SUCCESS", total), second);
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("PAID");
+        assertThat(orderStatus(order + "#" + second.id())).isEqualTo("NEEDS_REVIEW");
+    }
+
+    @Test
+    void twoPaymentsNoInvoiceCouldTakeAreEachKeptAndRefundedByName() throws Exception {
+        String order = checkout();
+        asDatabaseSuperuser().update("UPDATE subscription_invoices SET status = 'PAID', paid_at = now(), "
+                + "period_starts_at = now(), period_ends_at = now() + interval '30 days' WHERE id = ?::uuid", invoice);
+        RazorpayClient.Payment first = payment("SUCCESS", total);
+        RazorpayClient.Payment second = payment("SUCCESS", total);
+        razorpayHolds(order, first, second);
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
+        assertThat(orderStatuses()).containsExactly("NEEDS_REVIEW", "NEEDS_REVIEW");
+        doAnswer(call -> new RazorpayClient.GatewayRefund(call.getArgument(1), "rf", "SUCCESS", null))
+                .when(razorpay).refund(anyString(), anyString(), any(), anyString());
+        Session admin = operator();
+        for (String reference : List.of(order, order + "#" + second.id())) {
+            as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/gateway-orders/"
+                    + listed(admin, reference).getFirst().get("orderId") + "/refund", Map.of("reason", "Paid twice")))
+                    .andExpect(status().isOk());
+        }
+        verify(razorpay).refund(eq(order + "#" + first.id()), anyString(), any(), anyString());
+        verify(razorpay).refund(eq(order + "#" + second.id()), anyString(), any(), anyString());
+    }
+
+    @Test
+    void onlyOneAuthorisedPaymentIsCapturedAndNoneOnceTheOrderIsPaid() throws Exception {
+        String order = checkout();
+        RazorpayClient.Payment first = payment("AUTHORIZED", total);
+        RazorpayClient.Payment second = payment("AUTHORIZED", total);
+        doReturn(true).when(razorpay).capture(anyString(), any());
+        doReturn(List.of(first, second)).doReturn(List.of(again(first, "SUCCESS"), second))
+                .when(razorpay).payments(order);
+        webhook(order, "test-secret").andExpect(status().isOk());
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("PAID");
+        verify(razorpay, times(1)).capture(anyString(), any());
+        verify(razorpay, never()).capture(eq(second.id()), any());
+    }
+
+    @Test
+    void anAuthorisedPaymentIsNotCapturedBesideOneAlreadyTaken() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("AUTHORIZED", total), payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(invoiceStatus()).isEqualTo("PAID");
+        verify(razorpay, never()).capture(anyString(), any());
+    }
+
+    @Test
+    void aPaymentAuthorisedForAnInvoiceAlreadyPaidIsNotCaptured() throws Exception {
+        String order = checkout();
+        asDatabaseSuperuser().update("UPDATE subscription_invoices SET status = 'PAID', paid_at = now(), "
+                + "period_starts_at = now(), period_ends_at = now() + interval '30 days' WHERE id = ?::uuid", invoice);
+        razorpayHolds(order, payment("AUTHORIZED", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        verify(razorpay, never()).capture(anyString(), any());
+    }
+
+    @Test
+    void anInvoiceWhoseCreditChangedIsReplacedBeforeCheckout() throws Exception {
+        asDatabaseSuperuser().update("UPDATE subscription_invoices SET proration_credit = 500, "
+                + "proration_note = 'Unused time', list_price = amount + 500, issued_on = "
+                + "current_date - 9, due_on = current_date - 2 WHERE id = ?::uuid", invoice);
+        String first = invoice;
+        as(owner, postJson(BASE + "/invoices/" + invoice + "/checkout", PHONE)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString("new invoice")));
+        assertThat(invoiceStatus()).isEqualTo("VOID");
+        invoice = asDatabaseSuperuser().queryForObject("SELECT id::text FROM subscription_invoices WHERE tenant_id = ? "
+                + "AND status = 'ISSUED'", String.class, owner.tenantId());
+        assertThat(invoice).isNotEqualTo(first);
+        assertThat(orderStatus(checkout())).isEqualTo("ACTIVE");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.qualityos.subscription.service.RazorpayPayments gatewayPayments;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.qualityos.common.job.JobRunner jobs;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactions;
+
+    private void runPaymentJob() throws Exception {
+        Class<?> type = Class.forName("com.qualityos.subscription.service.PaymentJob");
+        var constructor = type.getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        Object job = constructor.newInstance(gatewayPayments, jobs, jdbc, transactions, java.time.Duration.ZERO);
+        var reconcile = type.getDeclaredMethod("reconcile");
+        reconcile.setAccessible(true);
+        reconcile.invoke(job);
+    }
+
+    private void opened(String order, String ago) {
+        asDatabaseSuperuser().update("UPDATE gateway_orders SET created_at = now() - ?::interval "
+                + "WHERE gateway_order_id = ?", ago, order);
+    }
+
+    @Test
+    void aPaymentNobodyToldUsOfIsFoundByTheJob() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total));
+        runPaymentJob();
+        assertThat(orderStatus(order)).as("too soon").isEqualTo("ACTIVE");
+        opened(order, "6 days");
+        // A recent order beside it has the organisation looked at.
+        String recent = order + "-recent";
+        asDatabaseSuperuser().update("INSERT INTO gateway_orders (id, tenant_id, invoice_id, provider, gateway_order_id, "
+                + "amount, status, expires_at, created_at) SELECT gen_random_uuid(), tenant_id, invoice_id, provider, ?, "
+                + "amount, 'ABANDONED', now(), now() - interval '10 minutes' FROM gateway_orders "
+                + "WHERE gateway_order_id = ?", recent, order);
+        razorpayHolds(recent);
+        runPaymentJob();
+        verify(razorpay).payments(recent);
+        assertThat(orderStatus(order)).as("too late").isEqualTo("ACTIVE");
+        opened(order, "10 minutes");
+        runPaymentJob();
+        assertThat(orderStatus(order)).isEqualTo("PAID");
+        assertThat(invoiceStatus()).isEqualTo("PAID");
+    }
+
+    @Test
+    void theJobFindsMoneyOnAnAbandonedOrderAndASecondPaymentOnAPaidOne() throws Exception {
+        String order = checkout();
+        RazorpayClient.Payment first = payment("SUCCESS", total);
+        RazorpayClient.Payment second = payment("SUCCESS", total);
+        asDatabaseSuperuser().update("UPDATE gateway_orders SET status = 'ABANDONED' WHERE gateway_order_id = ?", order);
+        opened(order, "10 minutes");
+        razorpayHolds(order, first);
+        runPaymentJob();
+        assertThat(invoiceStatus()).isEqualTo("PAID");
+        razorpayHolds(order, first, second);
+        runPaymentJob();
+        assertThat(orderStatus(order + "#" + second.id())).isEqualTo("NEEDS_REVIEW");
+    }
+
     private String checkoutBody() throws Exception {
         return as(owner, postJson(BASE + "/invoices/" + invoice + "/checkout", PHONE))
                 .andReturn().getResponse().getContentAsString();

@@ -77,6 +77,15 @@ export default function ProductPage() {
           items={[
             ["Type", product.productType === "FINISHED" ? "Finished" : "Semi-finished"],
             ["Unit", units.label(product.uomId)],
+            [
+              "Shelf life",
+              [
+                product.shelfLifeDays ? `${product.shelfLifeDays} days from completion` : "",
+                product.expiresWithContents ? "No later than what it is made from" : "",
+              ]
+                .filter(Boolean)
+                .join(". ") || "Batches do not expire",
+            ],
             ["Description", product.description],
           ]}
         />

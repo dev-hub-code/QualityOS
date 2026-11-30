@@ -89,6 +89,8 @@ public class ProductionService {
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
 
+    private final com.qualityos.organization.service.OrganizationClock clock;
+
     ProductionService(
             ProductionBatchRepository batches,
             BatchRelationshipRepository relationships,
@@ -102,7 +104,9 @@ public class ProductionService {
             AuditService audit,
             FacilityScope scope,
             NamedParameterJdbcTemplate jdbc,
-            List<BatchCompletionGuard> guards) {
+            List<BatchCompletionGuard> guards,
+            com.qualityos.organization.service.OrganizationClock clock) {
+        this.clock = clock;
         this.jdbc = jdbc;
         this.guards = guards;
         this.batches = batches;
@@ -200,6 +204,7 @@ public class ProductionService {
             }
             ProductionBatch parent = lock(request.parentBatchId());
             quantity = inUnit(request, unitOf(parent), parent.getProductId());
+            parent.requireNotExpired(clock.today());
             parent.use(quantity);
         }
         BatchRelationship edge = relationships.save(new BatchRelationship(request.receiptItemId(),
@@ -276,15 +281,18 @@ public class ProductionService {
         return remainder;
     }
 
-    /** Released batches of the products, in the facility, with stock left to use. */
+    /** Released, unexpired batches of the products, in the facility, with stock left to use, first expiring first. */
     @Transactional(readOnly = true)
     public List<ProductionBatchView> availableBatches(Collection<UUID> productIds, UUID facilityId) {
         if (productIds.isEmpty()) {
             return List.of();
         }
+        java.time.LocalDate today = clock.today();
         List<ProductionBatch> found = batches.findByProductIdInAndFacilityIdAndStatusOrderByCompletedAt(
                         productIds, facilityId, ProductionBatch.Status.RELEASED).stream()
-                .filter(batch -> batch.availableQuantity().signum() > 0)
+                .filter(batch -> batch.availableQuantity().signum() > 0 && !batch.isExpiredOn(today))
+                .sorted(java.util.Comparator.comparing(ProductionBatch::getExpiryDate,
+                        java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                 .toList();
         Map<UUID, ProductReference> referenced = products.references(productIds);
         return found.stream().map(batch -> toView(batch, referenced.get(batch.getProductId()))).toList();
@@ -378,6 +386,55 @@ public class ProductionService {
         return completeBatch(id, request);
     }
 
+    /** The product's shelf life from today, and for a repacked product no later than anything it was made from. */
+    private java.time.LocalDate expiryOf(ProductionBatch batch) {
+        var rule = products.expiryRule(batch.getProductId());
+        java.util.stream.Stream<java.time.LocalDate> dates = rule.shelfLifeDays() == null
+                ? java.util.stream.Stream.empty()
+                : java.util.stream.Stream.of(clock.today().plusDays(rule.shelfLifeDays()));
+        if (rule.withContents()) {
+            List<BatchRelationship> used = relationships.findActiveByChildBatchIdIn(List.of(batch.getId()));
+            List<UUID> lots = used.stream().map(BatchRelationship::getParentLotId).filter(java.util.Objects::nonNull)
+                    .distinct().toList();
+            List<UUID> made = used.stream().map(BatchRelationship::getParentBatchId).filter(java.util.Objects::nonNull)
+                    .distinct().toList();
+            dates = java.util.stream.Stream.of(dates,
+                            receipts.lots(lots).stream().map(lot -> lot.expiryDate()),
+                            batches.findAllById(made).stream().map(ProductionBatch::getExpiryDate))
+                    .flatMap(Function.identity());
+        }
+        return dates.filter(java.util.Objects::nonNull).min(java.util.Comparator.naturalOrder()).orElse(null);
+    }
+
+    /**
+     * Gives a batch made before its product had a shelf life an expiry, or brings one forward. What was sent on to
+     * other plants is the same goods, so it follows, except where it already expires sooner.
+     */
+    @Transactional
+    public BatchDetail bringExpiryForward(UUID id, java.time.LocalDate date, String reason) {
+        ProductionBatch batch = lock(id);
+        scope.require(Set.of(batch.getFacilityId()), "Batch", id.toString());
+        java.time.LocalDate before = batch.getExpiryDate();
+        batch.bringExpiryForward(date);
+        audit.record("BATCH_EXPIRY_CHANGED", ENTITY, id, Map.of("expiryDate", String.valueOf(before)),
+                Map.of("expiryDate", date.toString(), "reason", reason.trim()));
+        followTransfers(id, date, reason);
+        batches.flush();
+        return detail(id);
+    }
+
+    private void followTransfers(UUID source, java.time.LocalDate date, String reason) {
+        for (ProductionBatch sent : batches.findByTransferredFromId(source)) {
+            ProductionBatch there = lock(sent.getId());
+            if (there.getExpiryDate() == null || date.isBefore(there.getExpiryDate())) {
+                there.bringExpiryForward(date);
+                audit.record("BATCH_EXPIRY_CHANGED", ENTITY, there.getId(), null,
+                        Map.of("expiryDate", date.toString(), "reason", reason.trim()));
+            }
+            followTransfers(there.getId(), date, reason);
+        }
+    }
+
     private BatchDetail completeBatch(UUID id, CompleteBatchRequest request) {
         ProductionBatch batch = lock(id);
         if (relationships.findActiveByChildBatchIdIn(List.of(id)).isEmpty()) {
@@ -385,6 +442,7 @@ public class ProductionService {
         }
         requireWholeOfProduct(batch.getProductId(), request.producedQuantity());
         batch.complete(request.producedQuantity(), Instant.now());
+        batch.expiresOn(expiryOf(batch));
         audit.record("PRODUCTION_BATCH_COMPLETED", ENTITY, id, null, Map.of("produced", request.producedQuantity()));
         return detail(id);
     }
@@ -503,7 +561,7 @@ public class ProductionService {
         return toView(batch, products.references(Set.of(batch.getProductId())).get(batch.getProductId()));
     }
 
-    private static ProductionBatchView toView(ProductionBatch batch, ProductReference product) {
+    private ProductionBatchView toView(ProductionBatch batch, ProductReference product) {
         return new ProductionBatchView(
                 batch.getId(),
                 batch.getBatchNumber(),
@@ -517,7 +575,9 @@ public class ProductionService {
                 batch.getProducedQuantity(),
                 batch.availableQuantity(),
                 batch.getCreatedAt(),
-                batch.getCompletedAt());
+                batch.getCompletedAt(),
+                batch.getExpiryDate(),
+                batch.isExpiredOn(clock.today()));
     }
 
     private ProductionBatch load(UUID id) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCalendarDay } from "@/lib/dates";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -21,7 +22,7 @@ import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { freeQuantity } from "@/lib/manufacturing";
 import { formatQuantity, type FieldDef } from "@/lib/record-form";
-import { inspectionTypeFor, parseSerials, toConsumeRequest } from "@/lib/traceability";
+import { expiryNote, inspectionTypeFor, parseSerials, toConsumeRequest, usableBatches } from "@/lib/traceability";
 import { lookupAll } from "@/components/records/parts";
 import type {
   BatchDetail,
@@ -51,11 +52,11 @@ function ConsumeDialog({ path, batchId, onClose }: { path: string; batchId: stri
       value: `lot:${lot.itemId}`,
       label: `${lot.internalBatch} – ${lot.materialCode} (${withUnit(freeQuantity(lot), units.label(lot.uomId))} free)`,
     })),
-    ...(batches ?? [])
-      .filter((batch) => batch.id !== batchId && Number(batch.availableQuantity) > 0)
+    ...usableBatches(batches ?? [])
+      .filter((batch) => batch.id !== batchId)
       .map((batch) => ({
         value: `batch:${batch.id}`,
-        label: `${batch.batchNumber} – ${batch.productCode} (${withUnit(batch.availableQuantity, units.label(batch.uomId))} left)`,
+        label: `${batch.batchNumber} – ${batch.productCode} (${withUnit(batch.availableQuantity, units.label(batch.uomId))} left${expiryNote(batch)})`,
       })),
   ];
   const fields: FieldDef[] = [
@@ -118,7 +119,7 @@ export default function ProductionBatchPage() {
   const refresh = useRefresh();
   const canManage = usePermission("TRACEABILITY_MANAGE");
   const canInspect = usePermission("INSPECTION_CREATE");
-  const [open, setOpen] = useState<"consume" | "complete" | "serials" | "inspect" | null>(null);
+  const [open, setOpen] = useState<"consume" | "complete" | "serials" | "inspect" | "expiry" | null>(null);
   const canCorrect = usePermission("MATERIAL_CORRECTION_REQUEST");
   const [reversing, setReversing] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState<string | null>(null);
@@ -158,6 +159,11 @@ export default function ProductionBatchPage() {
             Add serial numbers
           </Button>
         )}
+        {canManage && batch.producedQuantity !== null && (
+          <Button variant="outline" onClick={() => setOpen("expiry")}>
+            {batch.expiryDate ? "Bring expiry forward" : "Set expiry date"}
+          </Button>
+        )}
         {canInspect && inspectionType && <Button onClick={() => setOpen("inspect")}>Inspect</Button>}
       </PageHeader>
       <Section title="Details">
@@ -166,6 +172,7 @@ export default function ProductionBatchPage() {
             ["Planned", withUnit(batch.plannedQuantity, units.label(batch.uomId))],
             ["Produced", batch.producedQuantity && withUnit(batch.producedQuantity, units.label(batch.uomId))],
             ["Available", withUnit(batch.availableQuantity, units.label(batch.uomId))],
+            [batch.expired ? "Expired on" : "Expires on", batch.expiryDate && formatCalendarDay(batch.expiryDate)],
           ]}
         />
       </Section>
@@ -232,6 +239,17 @@ export default function ProductionBatchPage() {
           fields={[{ name: "producedQuantity", label: "Produced quantity", type: "decimal", required: true }]}
           onClose={close}
           onSubmit={(values) => api.post(`${path}/complete`, values).then(refresh)}
+        />
+      )}
+      {open === "expiry" && (
+        <RecordDialog
+          title={batch.expiryDate ? "Bring expiry forward" : "Set expiry date"}
+          fields={[
+            { name: "expiryDate", label: "Last day of use", type: "date", required: true },
+            { name: "reason", label: "Reason", type: "textarea", required: true },
+          ]}
+          onClose={close}
+          onSubmit={(values) => api.post(`${path}/expiry`, values).then(refresh)}
         />
       )}
       {open === "serials" && (

@@ -154,7 +154,13 @@ public final class TraceabilityDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal producedQuantity,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal availableQuantity,
             Instant createdAt,
-            Instant completedAt) {
+            Instant completedAt,
+            java.time.LocalDate expiryDate,
+            boolean expired) {
+    }
+
+    public record ExpiryRequest(@jakarta.validation.constraints.NotNull java.time.LocalDate expiryDate,
+            @NotBlank @Size(max = 500) String reason) {
     }
 
     public record ReverseRequest(@NotBlank @Size(max = 500) String reason) {

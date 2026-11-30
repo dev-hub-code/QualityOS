@@ -1,3 +1,4 @@
+import { formatCalendarDay } from "@/lib/dates";
 import type { ProductionBatch } from "@/lib/types";
 
 /** Serial numbers are typed or pasted, separated by lines or commas. */
@@ -29,6 +30,24 @@ export function inspectionTypeFor(
   if (batch.status === "RELEASED" && Number(batch.availableQuantity) > 0)
     return "OQC";
   return null;
+}
+
+/** Batches that can be shipped, moved or used: unexpired, with stock left, first expiring first. */
+export function usableBatches<
+  B extends Pick<ProductionBatch, "availableQuantity" | "expiryDate" | "expired">,
+>(batches: B[]): B[] {
+  return batches
+    .filter((batch) => !batch.expired && Number(batch.availableQuantity) > 0)
+    .sort((a, b) =>
+      (a.expiryDate ?? "9999").localeCompare(b.expiryDate ?? "9999"),
+    );
+}
+
+/** What a picker says after a batch that expires, such as ", expires 4 Dec 2026". */
+export function expiryNote(batch: Pick<ProductionBatch, "expiryDate">): string {
+  return batch.expiryDate
+    ? `, expires ${formatCalendarDay(batch.expiryDate)}`
+    : "";
 }
 
 /**

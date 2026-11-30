@@ -51,6 +51,8 @@ export const productFields = (units: FieldOption[], categories: FieldOption[]): 
   },
   { name: "uomId", label: "Unit", type: "select", required: true, options: units },
   { name: "categoryId", label: "Category", type: "select", options: categories, addPath: "/product-categories" },
+  { name: "shelfLifeDays", label: "Shelf life in days, if batches expire", type: "decimal" },
+  { name: "expiresWithContents", label: "Repacked: expires no later than what it is made from", type: "checkbox" },
 ];
 
 export const INSPECTION_TYPES: FieldOption[] = [

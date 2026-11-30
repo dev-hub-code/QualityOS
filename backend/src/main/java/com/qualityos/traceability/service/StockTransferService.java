@@ -165,6 +165,7 @@ public class StockTransferService {
                                     "Batch " + batch.getBatchNumber() + " is not at the plant it is sent from.");
                         }
                         production.requireWholeOfProduct(batch.getProductId(), line.quantity());
+                        batch.requireNotExpired(today());
                         batch.transferOut(line.quantity());
                         lines.save(StockTransferItem.ofBatch(transfer.getId(), line.batchId(), line.quantity()));
                     }

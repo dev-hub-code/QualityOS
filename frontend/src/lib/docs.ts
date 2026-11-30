@@ -211,6 +211,8 @@ export const DOC_PAGES: DocPage[] = [
         list: [
           "A material that requires no inspection is released as soon as it is received.",
           "Give a material a shelf life in days if its lots expire. Each lot received then expires that many days after its receipt date, unless another expiry date is entered when receiving.",
+          "Give a product a shelf life if its batches expire. A batch then expires that many days after it is completed, and cannot be shipped, moved or used after that. Tick Repacked for a product that must expire no later than what it is made from.",
+          "A batch's expiry date can be set when it has none, or brought forward with a reason. It cannot be extended.",
           "Material used can be entered in any unit of the same kind as its lot or batch, such as grams from a lot kept in kilograms. It is converted to the lot's unit.",
         ],
       },

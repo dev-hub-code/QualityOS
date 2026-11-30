@@ -27,7 +27,7 @@ import { Label } from "@/components/ui/label";
 import { SelfReviewNotice } from "@/components/app/review-policy";
 import { useMe, usePermission } from "@/hooks/use-me";
 import { useSelfReviewInEffect } from "@/hooks/use-organization-settings";
-import { api, type PageResponse } from "@/lib/api";
+import { api, ApiError, type PageResponse } from "@/lib/api";
 import {
   requirement,
   sampleKey,
@@ -434,6 +434,9 @@ function Review({ inspection }: { inspection: Inspection }) {
   const { data: me } = useMe();
   const canApprove = usePermission("INSPECTION_APPROVE");
   const canDispose = usePermission("DISPOSITION_RECORD");
+  const canRelease = usePermission("RECALL_MANAGE");
+  // Set once the server refuses goods that left before their recall closed, so that a reason can be given.
+  const [recallClosed, setRecallClosed] = useState(false);
   const refresh = useRefresh();
   const selfReviewInEffect = useSelfReviewInEffect();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -532,10 +535,26 @@ function Review({ inspection }: { inspection: Inspection }) {
               options: dispositions,
             },
             { ...NOTE_FIELD, label: "Justification" },
+            ...(recallClosed && canRelease
+              ? [
+                  {
+                    name: "recallReleaseReason",
+                    label: "Reason to put goods back in stock after their recall",
+                    type: "textarea",
+                  } as const,
+                ]
+              : []),
           ]}
           onClose={() => setDialog(null)}
           onSubmit={(values) =>
-            api.post(`${path}/disposition`, values).then(refresh)
+            api
+              .post(`${path}/disposition`, values)
+              .then(refresh)
+              .catch((error: unknown) => {
+                if (error instanceof ApiError && error.code === "RECALL_HOLD")
+                  setRecallClosed(true);
+                throw error;
+              })
           }
         />
       )}

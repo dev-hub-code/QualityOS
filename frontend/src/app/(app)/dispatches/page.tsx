@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api, ApiError } from "@/lib/api";
 import { formatQuantityIn, type FieldDef } from "@/lib/record-form";
-import { toDispatchItems } from "@/lib/traceability";
+import { expiryNote, toDispatchItems, usableBatches } from "@/lib/traceability";
 import type { Customer, Dispatch, ProductionBatch } from "@/lib/types";
 import { lookupAll, useUnits } from "@/components/records/parts";
 import { formatCalendarDay, today } from "@/lib/dates";
@@ -59,11 +59,10 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
   // Set once the server refuses goods under an open recall, so that someone allowed to may give a reason.
   const [heldByRecall, setHeldByRecall] = useState(false);
   const unit = useUnits().label;
-  const options = (batches ?? [])
-    .filter((batch) => Number(batch.availableQuantity) > 0)
+  const options = usableBatches(batches ?? [])
     .map((batch) => ({
       value: batch.id,
-      label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available)`,
+      label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available${expiryNote(batch)})`,
     }));
   const fields: FieldDef[] = [
     {

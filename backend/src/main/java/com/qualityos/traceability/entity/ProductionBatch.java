@@ -39,6 +39,9 @@ public class ProductionBatch extends TenantOwnedEntity {
     private BigDecimal dispatchedQuantity = BigDecimal.ZERO;
     private Instant completedAt;
 
+    /** The last day the batch may be used or shipped, or null when it does not expire. */
+    private java.time.LocalDate expiryDate;
+
     /** Sent to another plant, in transit or received there as a batch of its own. */
     private BigDecimal transferredQuantity = BigDecimal.ZERO;
 
@@ -63,6 +66,7 @@ public class ProductionBatch extends TenantOwnedEntity {
         batch.completedAt = now;
         batch.status = Status.RELEASED;
         batch.transferredFromId = source.getId();
+        batch.expiryDate = source.expiryDate;
         return batch;
     }
 
@@ -88,6 +92,35 @@ public class ProductionBatch extends TenantOwnedEntity {
         producedQuantity = produced;
         completedAt = now;
         status = Status.COMPLETED;
+    }
+
+    /** Null when nothing the batch is made of, nor the product, gives it an expiry. */
+    public void expiresOn(java.time.LocalDate date) {
+        expiryDate = date;
+    }
+
+    /** An expiry can be set on a batch without one, or brought forward. It is never put back. */
+    public void bringExpiryForward(java.time.LocalDate date) {
+        if (producedQuantity == null) {
+            throw new BusinessRuleException("Batch " + batchNumber + " gets its expiry date when it is completed.");
+        }
+        if (expiryDate != null && !date.isBefore(expiryDate)) {
+            throw new BusinessRuleException("Batch %s expires on %s. An expiry date can only be brought forward."
+                    .formatted(batchNumber, com.qualityos.common.util.DayLabels.label(expiryDate)));
+        }
+        expiryDate = date;
+    }
+
+    public boolean isExpiredOn(java.time.LocalDate day) {
+        return expiryDate != null && expiryDate.isBefore(day);
+    }
+
+    /** Expired goods are not shipped, moved or used, whoever asks. */
+    public void requireNotExpired(java.time.LocalDate day) {
+        if (isExpiredOn(day)) {
+            throw new BusinessRuleException("Batch " + batchNumber + " expired on "
+                    + com.qualityos.common.util.DayLabels.label(expiryDate) + ".");
+        }
     }
 
     /**

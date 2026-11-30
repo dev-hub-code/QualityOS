@@ -215,7 +215,7 @@ public final class SubscriptionDtos {
             long closingCustomers, long newCustomers, long registered, long converted, BigDecimal trialConversion,
             long lostCustomers, BigDecimal customerChurn, BigDecimal revenueLost, BigDecimal revenueChurn,
             BigDecimal averageRevenue, List<RevenueByPlan> revenueByPlan, List<PlanShare> plans, BigDecimal outstanding,
-            BigDecimal collected, BigDecimal collectionRate, List<DashboardMonth> months) {
+            BigDecimal collected, BigDecimal refunded, BigDecimal netCollected, BigDecimal collectionRate, List<DashboardMonth> months) {
     }
 
     public record PlatformDashboard(
@@ -232,6 +232,8 @@ public final class SubscriptionDtos {
             BigDecimal outstanding,
             long outstandingInvoices,
             BigDecimal collected,
+            BigDecimal refunded,
+            BigDecimal netCollected,
             BigDecimal collectionRate,
             BigDecimal churnRate,
             List<PlanShare> plans,

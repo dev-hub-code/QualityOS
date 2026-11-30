@@ -1,5 +1,6 @@
 package com.qualityos.traceability.service;
 
+import com.qualityos.common.tenant.TenantContext;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
@@ -282,8 +283,7 @@ public class DispatchService {
                 .forEach(line -> batches.findForUpdate(line.getProductionBatchId())
                         .orElseThrow(() -> new ResourceNotFoundException("Production batch", line.getProductionBatchId()))
                         .returnDispatched(line.getQuantity()));
-        finishedProducts.findByDispatchItemIdIn(lines.stream().map(DispatchItem::getId).toList())
-                .forEach(unit -> unit.setDispatchItemId(null));
+        finishedProducts.undispatch(lines.stream().map(DispatchItem::getId).toList(), TenantContext.getCurrentUserId());
         corrections.saveAndFlush(TraceCorrection.ofDispatch(id, reason.trim()));
         audit.record("DISPATCH_REVERSED", "DispatchRecord", id, null, Map.of("reason", reason.trim()));
         if (!closed.isEmpty()) {
@@ -321,7 +321,10 @@ public class DispatchService {
         List<FinishedProduct> units = production.takeSerials(batch, quantity, line.serialNumbers());
         DispatchItem item = items.saveAndFlush(new DispatchItem(dispatch.getId(), batch.getId(), quantity)
                 .enteredAs(line.quantity(), line.uomId()));
-        units.forEach(unit -> unit.setDispatchItemId(item.getId()));
+        if (!units.isEmpty()) {
+            ProductionService.requireAllTaken(finishedProducts.dispatch(units.stream().map(FinishedProduct::getId).toList(),
+                    item.getId(), TenantContext.getCurrentUserId()), units);
+        }
     }
 
     /**

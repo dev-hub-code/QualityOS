@@ -717,6 +717,42 @@ class RazorpayPaymentsIT extends AbstractIntegrationTest {
         verify(razorpay, never()).refund(anyString(), anyString(), any(), anyString());
     }
 
+    private BigDecimal today(Session admin, String name) throws Exception {
+        String day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString();
+        return new BigDecimal(JsonPath.read(as(admin, org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/v1/platform/dashboard?from=" + day + "&to=" + day)).andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString(), "$.data." + name).toString());
+    }
+
+    @Test
+    void moneySentBackFromReviewWasNeverCollectedSoItIsNotTakenOff() throws Exception {
+        Session admin = operator();
+        BigDecimal net = today(admin, "netCollected");
+        BigDecimal refunded = today(admin, "refunded");
+        String order = inReviewFor(new BigDecimal("1000.00"));
+        razorpayRefunds("SUCCESS");
+        refundOrder(admin, order, Map.of("reason", "x")).andExpect(status().isOk());
+        assertThat(today(admin, "netCollected")).isEqualByComparingTo(net);
+        assertThat(today(admin, "refunded")).isEqualByComparingTo(refunded);
+    }
+
+    @Test
+    void aGatewayRefundComesOffOnceItGoesThrough() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        Session admin = operator();
+        BigDecimal refunded = today(admin, "refunded");
+        String path = "/api/v1/platform/organisations/" + owner.tenantId();
+        for (String outcome : List.of("PENDING", "FAILED", "SUCCESS")) {
+            razorpayRefunds(outcome);
+            as(admin, postJson(path + "/invoices/" + invoice + "/credit-notes", Map.of("amount", "100", "reason", "x",
+                    "refundBy", "GATEWAY", "endAccess", false))).andExpect(status().isCreated());
+            assertThat(today(admin, "refunded").subtract(refunded))
+                    .isEqualByComparingTo("SUCCESS".equals(outcome) ? "118" : "0");
+        }
+    }
+
     @Test
     void aPaymentInAnotherCurrencySaysSo() throws Exception {
         String order = checkout();

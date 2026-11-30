@@ -43,7 +43,7 @@ export default function PlatformDashboardPage() {
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_31rem]">
         <HeroHeading badge="Control Center" lead="Platform" accent="dashboard">
           <p className="max-w-lg text-base text-slate-600 sm:text-lg">
-            Recurring revenue is what is under contract. Collected is money received.
+            Recurring revenue is what is under contract. Net collected is money received less refunds.
           </p>
           {controls}
           {data && (
@@ -66,9 +66,9 @@ export default function PlatformDashboardPage() {
               <>
                 <FloatCard
                   icon={ReceiptIndianRupee}
-                  label="Collected"
-                  value={formatMoney(data.collected)}
-                  note="in this period"
+                  label="Net collected"
+                  value={formatMoney(data.netCollected)}
+                  note={`${formatMoney(data.collected)} gross, ${formatMoney(data.refunded)} refunded`}
                   href="/platform/payments"
                 />
                 <FloatCard
@@ -113,7 +113,7 @@ export default function PlatformDashboardPage() {
                 data={data.months}
                 series={[
                   { key: "mrr", label: "Recurring revenue" },
-                  { key: "collected", label: "Collected" },
+                  { key: "collected", label: "Gross collected" },
                 ]}
               />
             </Panel>

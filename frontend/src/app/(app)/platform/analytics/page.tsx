@@ -11,6 +11,7 @@ import {
   TrendingUp,
   UserMinus,
   UserPlus,
+  Undo2,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -36,7 +37,9 @@ function tiles(data: PlatformAnalytics): [string, string | number, LucideIcon][]
     ["Revenue churn", `${rate(data.revenueChurn)} (${formatMoney(data.revenueLost)} a month)`, TrendingDown],
     ["Trial conversion", `${rate(data.trialConversion)} (${data.converted} of ${data.registered})`, Hourglass],
     ["Outstanding receivables", formatMoney(data.outstanding), FileText],
-    ["Collected in period", formatMoney(data.collected), Wallet],
+    ["Gross collected in period, with GST", formatMoney(data.collected), Wallet],
+    ["Refunded in period, with GST", formatMoney(data.refunded), Undo2],
+    ["Net collected in period, with GST", formatMoney(data.netCollected), Wallet],
     ["Payment collection rate", rate(data.collectionRate), Percent],
   ];
 }
@@ -52,7 +55,7 @@ export default function PlatformAnalyticsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Analytics"
-        subtitle="All amounts are in rupees, without GST. Recurring figures are as they stood at the end of the period."
+        subtitle="All amounts are in rupees. Recurring figures are without GST. Recurring figures are as they stood at the end of the period."
       >
         <a className={buttonVariants({ variant: "outline" })} href={`/api/v1/platform/analytics/export?${query}`}>
           Export CSV
@@ -75,7 +78,7 @@ export default function PlatformAnalyticsPage() {
                 data={data.months}
                 series={[
                   { key: "mrr", label: "Recurring revenue" },
-                  { key: "collected", label: "Collected" },
+                  { key: "collected", label: "Gross collected" },
                 ]}
               />
             </Section>

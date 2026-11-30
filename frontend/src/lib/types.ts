@@ -732,6 +732,7 @@ export interface Customer {
 
 export interface ReleasedLot {
   itemId: string;
+  materialId: string;
   materialCode: string;
   materialName: string;
   internalBatch: string;
@@ -762,6 +763,8 @@ export interface ProductionBatch {
 
 export interface BatchDetail {
   batch: ProductionBatch;
+  /** Its units may have serial numbers. */
+  takesSerials: boolean;
   consumptions: {
     id: string;
     sourceBatch: string;
@@ -798,6 +801,7 @@ export interface Dispatch {
     /** The unit the batch is counted in, such as LTR or PCS. */
     unit: string | null;
     batchId: string;
+    productId: string;
     /** As typed in another unit, such as "5 CTN". */
     entered: string | null;
   }[];
@@ -2209,6 +2213,8 @@ export interface WorkOrder {
   uomId: string;
   /** The quantity as typed in another unit, such as "5 CTN". */
   entered?: string | null;
+  enteredQuantity?: string | null;
+  enteredUomId?: string | null;
   plannedStart: string;
   plannedEnd: string;
   priority: WorkOrderPriority;

@@ -1,5 +1,6 @@
 "use client";
 
+import { CertificateButton } from "@/components/traceability/certificate-button";
 import { formatCalendarDay } from "@/lib/dates";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -155,7 +156,7 @@ export default function ProductionBatchPage() {
             {!record && <Button onClick={() => setOpen("complete")}>Complete batch</Button>}
           </>
         )}
-        {canManage && batch.producedQuantity !== null && (
+        {canManage && batch.producedQuantity !== null && data.takesSerials && (
           <Button variant="outline" onClick={() => setOpen("serials")}>
             Add serial numbers
           </Button>
@@ -166,9 +167,7 @@ export default function ProductionBatchPage() {
           </Button>
         )}
         {batch.status === "RELEASED" && canCertify && (
-          <a className="text-sm underline" href={`/api/v1/inspections/certificate.pdf?batchId=${batch.id}`}>
-            Certificate of analysis
-          </a>
+          <CertificateButton batchId={batch.id} />
         )}
         {canInspect && inspectionType && <Button onClick={() => setOpen("inspect")}>Inspect</Button>}
       </PageHeader>
@@ -245,7 +244,7 @@ export default function ProductionBatchPage() {
           title="Complete batch"
           fields={[
             { name: "producedQuantity", label: "Produced quantity", type: "decimal", required: true },
-            { name: "uomId", label: "Unit, if not the product's own", type: "select", options: units.options },
+            { name: "uomId", label: "Unit", type: "select", itemUnits: { itemId: batch.productId } },
             { name: "yieldReason", label: "Why the yield is unusual (needed when it is outside what is expected)", type: "textarea" },
           ]}
           onClose={close}

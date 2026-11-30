@@ -1,5 +1,6 @@
 "use client";
 
+import { CertificateButton } from "@/components/traceability/certificate-button";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -123,12 +124,7 @@ export default function DispatchPage() {
                 {canCertify && !dispatch.reversalReason && (
                   <>
                     {" · "}
-                    <a
-                      className="underline"
-                      href={`/api/v1/inspections/certificate.pdf?batchId=${line.batchId}&dispatchId=${dispatch.id}`}
-                    >
-                      Certificate of analysis
-                    </a>
+                    <CertificateButton batchId={line.batchId} dispatchId={dispatch.id} />
                   </>
                 )}
               </span>

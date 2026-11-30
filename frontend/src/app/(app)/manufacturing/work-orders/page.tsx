@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { workOrderFields } from "@/components/manufacturing/work-order-fields";
 import { DataTable } from "@/components/records/data-table";
-import { PageHeader, RecordLink, StatusBadge, useFacilities, useProducts, useUnits } from "@/components/records/parts";
+import { PageHeader, RecordLink, StatusBadge, useFacilities, useProducts } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
@@ -34,7 +34,6 @@ export default function WorkOrdersPage() {
   const canManage = usePermission("WORK_ORDER_MANAGE");
   const products = useProducts();
   const facilities = useFacilities();
-  const units = useUnits();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   return (
@@ -51,7 +50,7 @@ export default function WorkOrdersPage() {
       {adding && (
         <RecordDialog
           title="New work order"
-          fields={workOrderFields(products, facilities, false, units.options)}
+          fields={workOrderFields(products, facilities)}
           record={{ priority: "NORMAL" }}
           onClose={() => setAdding(false)}
           onSubmit={(values) =>

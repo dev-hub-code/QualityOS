@@ -147,7 +147,9 @@ public final class WorkOrderDtos {
             Instant completedAt,
             Instant createdAt,
             /* The quantity as typed in another unit, such as "5 CTN"; else null. */
-            String entered) {
+            String entered,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal enteredQuantity,
+            UUID enteredUomId) {
     }
 
     /** One component a released order needs, in the component's own unit. */

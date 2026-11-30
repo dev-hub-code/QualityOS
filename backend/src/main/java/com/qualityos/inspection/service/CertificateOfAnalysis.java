@@ -148,16 +148,21 @@ public class CertificateOfAnalysis {
                 .collect(Collectors.toMap(UnitResponse::id, UnitResponse::code, (a, b) -> a));
         Map<String, List<ResultResponse>> measured = inspection.results().stream()
                 .collect(Collectors.groupingBy(ResultResponse::parameterCode));
+        // The reviewer passes or fails the inspection as a whole. Where a rule failed something else, that says nothing
+        // of a result no rule could judge.
+        boolean ruleFailed = inspection.results().stream().anyMatch(result -> "FAIL".equals(result.evaluation()));
+        String reviewed = "PASS".equals(inspection.finalResult()) ? "Accepted on review"
+                : ruleFailed ? "No pass or fail rule" : "Not accepted on review";
         return inspection.specification().parameters().stream()
                 .filter(parameter -> measured.containsKey(parameter.code()))
                 .map(parameter -> row(parameter, measured.get(parameter.code()),
                         parameter.uomId() == null ? "" : units.getOrDefault(parameter.uomId(), ""),
-                        "PASS".equals(inspection.finalResult())))
+                        reviewed))
                 .toList();
     }
 
     private static Map<String, Object> row(ParameterSpec parameter, List<ResultResponse> results, String unit,
-            boolean passed) {
+            String reviewed) {
         boolean failed = results.stream().anyMatch(result -> "FAIL".equals(result.evaluation()));
         return Map.of("parameter", parameter.name(),
                 "requirement", (InspectionPdf.requirement(parameter) + " " + unit).trim(),
@@ -165,7 +170,7 @@ public class CertificateOfAnalysis {
                 "result", (summary(results) + " " + (isNumeric(results) ? unit : "")).trim(),
                 "verdict", failed ? "Does not conform"
                         : results.stream().allMatch(result -> "PASS".equals(result.evaluation())) ? "Conforms"
-                                : passed ? "Accepted on review" : "Not accepted on review");
+                                : reviewed);
     }
 
     private static boolean isNumeric(List<ResultResponse> results) {

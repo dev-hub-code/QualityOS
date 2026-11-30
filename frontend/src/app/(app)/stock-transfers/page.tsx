@@ -180,6 +180,12 @@ function SendDialog({ onClose }: { onClose: () => void }) {
         label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available${expiryNote(batch)}) at ${plant(batch.facilityId)}`,
       })),
   ];
+  const itemOf = (value: string) => {
+    const [kind, id] = value.split(":");
+    return kind === "LOT"
+      ? lots.find((lot) => lot.itemId === id)?.materialId
+      : batches.find((batch) => batch.id === id)?.productId;
+  };
   const fields: FieldDef[] = [
     {
       name: "fromFacilityId",
@@ -212,9 +218,9 @@ function SendDialog({ onClose }: { onClose: () => void }) {
       },
       {
         name: `uomId${index + 1}`,
-        label: `Unit ${index + 1}, if not its own`,
+        label: `Unit ${index + 1}`,
         type: "select",
-        options: units.options,
+        itemUnits: { from: `stock${index + 1}`, itemOf },
       },
       {
         name: `serials${index + 1}`,

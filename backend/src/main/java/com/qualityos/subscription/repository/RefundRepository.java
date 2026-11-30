@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.Lock;
 
 public interface RefundRepository extends JpaRepository<Refund, UUID> {
 
+    /** Oldest first: a refund that failed and was made again has one after it. */
+    @org.springframework.data.jpa.repository.Query(
+            "select r from Refund r where r.creditNoteId in ?1 order by r.createdAt, r.id")
     List<Refund> findByCreditNoteIdIn(Collection<UUID> creditNoteIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

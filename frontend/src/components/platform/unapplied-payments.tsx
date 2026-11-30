@@ -6,12 +6,20 @@ import {
   formatDate,
   formatMoney,
 } from "@/components/billing/subscription-banner";
-import { ReasonDialog } from "@/components/platform/billing-dialogs";
+import { RefundDialog } from "@/components/platform/billing-dialogs";
 import { Section } from "@/components/records/parts";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { UnappliedPayment } from "@/lib/types";
+
+/** What came in, which need not be what the invoice was for. */
+function received({ amount, currency }: UnappliedPayment): string {
+  if (amount === null) return "an amount Razorpay has not told us";
+  return currency === null || currency === "INR"
+    ? formatMoney(amount)
+    : `${amount.toFixed(2)} ${currency}`;
+}
 
 const PATH = "/platform/unapplied-payments";
 
@@ -37,10 +45,22 @@ export function UnappliedPayments() {
             className="flex flex-wrap items-center gap-2 py-2"
           >
             <span>
-              {payment.organisation}: {formatMoney(payment.amount)} on order{" "}
+              {payment.organisation}: {received(payment)} on order{" "}
               {payment.gatewayOrderId} for {payment.invoiceNumber}, since{" "}
               {formatDate(payment.since)}
             </span>
+            {payment.reason && (
+              <span className="w-full text-muted-foreground">
+                Why: {payment.reason}
+              </span>
+            )}
+            {payment.paidByHand && (
+              <span className="w-full text-destructive">
+                A payment was recorded by hand on this invoice (
+                {payment.paidByHand}). Refund this one only if that was
+                different money.
+              </span>
+            )}
             {payment.status === "REFUND_PENDING" && (
               <span className="text-muted-foreground">
                 Refund sent, waiting for Razorpay to confirm it
@@ -66,8 +86,8 @@ export function UnappliedPayments() {
         ))}
       </ul>
       {refunding && (
-        <ReasonDialog
-          title={`Refund order ${refunding.gatewayOrderId} in full`}
+        <RefundDialog
+          title={`Refund ${received(refunding)} on order ${refunding.gatewayOrderId}`}
           path={`/platform/organisations/${refunding.tenantId}/gateway-orders/${refunding.orderId}/refund`}
           onClose={() => setRefunding(null)}
         />

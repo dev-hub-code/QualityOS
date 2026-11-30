@@ -15,6 +15,7 @@ import {
 import {
   EXTEND_FIELDS,
   ReasonDialog,
+  RaiseInvoiceDialog,
   RecordPaymentDialog,
 } from "@/components/platform/billing-dialogs";
 import { SupportSessionControl } from "@/components/platform/support-session";
@@ -51,6 +52,7 @@ export default function PlatformOrganisationPage() {
   const refresh = useRefresh();
   const [action, setAction] = useState<[string, string] | null>(null);
   const [extending, setExtending] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
   const [paying, setPaying] = useState<Invoice | null>(null);
   const [crediting, setCrediting] = useState<Invoice | null>(null);
   const { data, error } = useQuery({
@@ -72,6 +74,11 @@ export default function PlatformOrganisationPage() {
         {(billing || support) && (
           <Button variant="outline" onClick={() => setExtending(true)}>
             Extend
+          </Button>
+        )}
+        {billing && (
+          <Button variant="outline" onClick={() => setInvoicing(true)}>
+            Raise invoice
           </Button>
         )}
         {(billing || support) && trialRunning && (
@@ -220,7 +227,9 @@ export default function PlatformOrganisationPage() {
                 <TableHead>Status</TableHead>
                 <TableHead>Due</TableHead>
                 <TableHead className="text-right">Total</TableHead>
-                <TableHead />
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -305,6 +314,12 @@ export default function PlatformOrganisationPage() {
             await api.post(`${path}/extend`, values);
             await refresh();
           }}
+        />
+      )}
+      {invoicing && (
+        <RaiseInvoiceDialog
+          tenantId={organisationId}
+          onClose={() => setInvoicing(false)}
         />
       )}
       {crediting && (

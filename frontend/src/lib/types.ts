@@ -3064,6 +3064,19 @@ export interface CreditNote {
   refund: RefundView | null;
 }
 
+/** What an invoice would be, before it is raised. */
+export interface InvoicePreview {
+  listPrice: number;
+  credit: number;
+  creditNote: string | null;
+  extraDays: number;
+  amount: number;
+  taxAmount: number;
+  total: number;
+  /** The open invoice it would replace. */
+  replaces: string | null;
+}
+
 /** A payment the gateway took that no invoice could take. */
 export interface UnappliedPayment {
   tenantId: string;
@@ -3071,11 +3084,17 @@ export interface UnappliedPayment {
   orderId: string;
   gatewayOrderId: string;
   invoiceNumber: string;
-  amount: number;
+  /** What Razorpay said came in, or null when it has not said. */
+  amount: number | null;
+  currency: string | null;
   since: string;
   /** Waiting for a decision, or refunded and waiting for Razorpay to confirm it. */
   status: "NEEDS_REVIEW" | "REFUND_PENDING";
   /** How its latest refund stands, if it has one. A failed one leaves it to review again. */
+  /** Why it is waiting. */
+  reason: string | null;
+  /** References of payments recorded by hand on the invoice it was for. */
+  paidByHand: string | null;
   refundStatus: "PENDING" | "SUCCEEDED" | "FAILED" | null;
   refundFailure: string | null;
 }

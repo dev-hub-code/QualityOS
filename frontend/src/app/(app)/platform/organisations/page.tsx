@@ -6,14 +6,13 @@ import { useState } from "react";
 import { formatDate, formatMoney } from "@/components/billing/subscription-banner";
 import { PageHeader, QueryState, useAction, useRefresh } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
-import { EXTEND_FIELDS, RecordPaymentDialog, REASON_FIELD } from "@/components/platform/billing-dialogs";
+import { EXTEND_FIELDS, RaiseInvoiceDialog, RecordPaymentDialog } from "@/components/platform/billing-dialogs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import type { FieldDef } from "@/lib/record-form";
 import type { Invoice, OrganisationList, Plan } from "@/lib/types";
 
 
@@ -28,6 +27,7 @@ interface Paying {
 
 export default function PlatformOrganisationsPage() {
   const billing = usePermission("PLATFORM_BILLING_MANAGE");
+  const support = usePermission("PLATFORM_CUSTOMER_MANAGE");
   const refresh = useRefresh();
   const { pending, message } = useAction();
   const [paying, setPaying] = useState<Paying | null>(null);
@@ -49,27 +49,6 @@ export default function PlatformOrganisationsPage() {
   };
   const plans = useQuery({ queryKey: ["/platform/plans"], queryFn: () => api.get<Plan[]>("/platform/plans") });
   if (!data) return <QueryState error={error} />;
-  const invoiceFields: FieldDef[] = [
-    {
-      name: "planId",
-      label: "Plan",
-      type: "select",
-      required: true,
-      options: (plans.data ?? []).map((plan) => ({ value: plan.id, label: plan.name })),
-    },
-    {
-      name: "cycle",
-      label: "Billing period",
-      type: "select",
-      required: true,
-      options: [
-        { value: "MONTHLY", label: "Monthly" },
-        { value: "ANNUAL", label: "Annual" },
-      ],
-    },
-    { name: "amount", label: "Amount before GST (blank for list price)", type: "decimal" },
-    REASON_FIELD,
-  ];
   return (
     <div className="space-y-6">
       <PageHeader title="Organisations" subtitle="Everything done here shows in that organisation's audit log.">
@@ -171,7 +150,9 @@ export default function PlatformOrganisationsPage() {
               <TableHead>State</TableHead>
               <TableHead>Ends</TableHead>
               <TableHead>Open invoice</TableHead>
-              <TableHead />
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -198,12 +179,16 @@ export default function PlatformOrganisationsPage() {
                   ))}
                 </TableCell>
                 <TableCell className="min-w-36 whitespace-normal [&>*]:m-0.5">
-                  <Button size="sm" variant="outline" disabled={pending} onClick={() => setExtending(tenantId)}>
-                    Extend
-                  </Button>
-                  <Button size="sm" variant="outline" disabled={pending} onClick={() => setInvoicing(tenantId)}>
-                    Raise invoice
-                  </Button>
+                  {(billing || support) && (
+                    <Button size="sm" variant="outline" disabled={pending} onClick={() => setExtending(tenantId)}>
+                      Extend
+                    </Button>
+                  )}
+                  {billing && (
+                    <Button size="sm" variant="outline" disabled={pending} onClick={() => setInvoicing(tenantId)}>
+                      Raise invoice
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -239,18 +224,7 @@ export default function PlatformOrganisationsPage() {
           }}
         />
       )}
-      {invoicing && (
-        <RecordDialog
-          title="Raise invoice"
-          fields={invoiceFields}
-          onClose={() => setInvoicing(null)}
-          onSubmit={async (values) => {
-            await api.post(`${path}/${invoicing}/invoices`, values);
-            setInvoicing(null);
-            await refresh();
-          }}
-        />
-      )}
+      {invoicing && <RaiseInvoiceDialog tenantId={invoicing} onClose={() => setInvoicing(null)} />}
     </div>
   );
 }

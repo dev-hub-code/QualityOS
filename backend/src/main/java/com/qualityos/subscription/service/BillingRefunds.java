@@ -123,12 +123,14 @@ public class BillingRefunds {
         List<CreditNote> earlier = creditNotes.findByInvoiceId(invoiceId);
         BigDecimal creditedAmount = earlier.stream().map(CreditNote::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal creditedTax = earlier.stream().map(CreditNote::getTaxAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal left = invoice.getAmount().subtract(creditedAmount);
+        // What went to another plan when the plan was changed is being used there, so it is not refunded as well.
+        BigDecimal left = invoice.getAmount().subtract(creditedAmount).subtract(invoice.getCreditedAmount())
+                .max(BigDecimal.ZERO);
         BigDecimal amount = request.amount().setScale(2, RoundingMode.HALF_UP);
         if (amount.compareTo(left) > 0) {
             throw new BusinessRuleException("Only ₹" + left.toPlainString() + " of this invoice is left to credit, before GST.");
         }
-        BigDecimal tax = amount.compareTo(left) == 0
+        BigDecimal tax = amount.compareTo(left) == 0 && invoice.getCreditedAmount().signum() == 0
                 ? invoice.getTaxAmount().subtract(creditedTax)
                 : amount.multiply(invoice.getTaxPercent()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
         BigDecimal cgst = null;
@@ -161,9 +163,13 @@ public class BillingRefunds {
         // A gateway refund is sent once this commits, outside any transaction: see send.
         save(refund);
         if (request.endAccess()) {
-            subscription.endPaidPeriod(Instant.now());
+            Instant now = Instant.now();
+            billing.closePaidPeriods(now, Map.of());
+            subscription.endPaidPeriod(now);
             subscriptions.saveAndFlush(subscription);
         }
+        // An open upgrade was priced with what has just been refunded.
+        billing.replaceIfCreditChanged();
         audit.record("CREDIT_NOTE_ISSUED", "CreditNote", note.getId(), null, Map.of(
                 "number", note.getCreditNoteNumber(), "invoice", invoice.getInvoiceNumber(),
                 "total", note.getTotal().toPlainString(), "refundBy", refund.getProvider(),
@@ -259,7 +265,14 @@ public class BillingRefunds {
         String note = refund.getCreditNoteId() != null
                 ? "Credit note " + creditNote(refund.getCreditNoteId()).getCreditNoteNumber()
                 : "Refund of a payment no invoice could take";
-        return new Sending(order.getGatewayOrderId(), refund.getRefundReference(), refund.getAmount(), note);
+        String reference = order.getGatewayOrderId();
+        // With a second payment on the order, Razorpay is told which one this money came in with.
+        if (order.getPaymentId() != null && !reference.contains(GatewayOrder.PAYMENT)
+                && orders.existsByProviderAndGatewayOrderIdStartingWith(order.getProvider(),
+                        reference + GatewayOrder.PAYMENT)) {
+            reference += GatewayOrder.PAYMENT + order.getPaymentId();
+        }
+        return new Sending(reference, refund.getRefundReference(), refund.getAmount(), note);
     }
 
     private Refund refund(UUID refundId) {

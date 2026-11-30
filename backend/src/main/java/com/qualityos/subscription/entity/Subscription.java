@@ -53,7 +53,6 @@ public class Subscription extends TenantOwnedEntity {
         cancelledAt = null;
     }
 
-    /** The grace period starts now, as if the trial had run out by itself. */
     /** A refund of the period being paid for ends it now. */
     public void endPaidPeriod(Instant at) {
         currentPeriodEndsAt = at;
@@ -61,13 +60,16 @@ public class Subscription extends TenantOwnedEntity {
         lastNoticeDays = null;
     }
 
+    /** The grace period starts now, as if the trial had run out by itself. */
     public void endTrial(Instant at) {
         currentPeriodEndsAt = at;
         lastNoticeDays = null;
     }
 
+    /** More time, counted from now when it has already run out. */
     public void extend(Duration by) {
-        currentPeriodEndsAt = currentPeriodEndsAt.plus(by);
+        Instant now = Instant.now();
+        currentPeriodEndsAt = (currentPeriodEndsAt.isAfter(now) ? currentPeriodEndsAt : now).plus(by);
         lastNoticeDays = null;
     }
 

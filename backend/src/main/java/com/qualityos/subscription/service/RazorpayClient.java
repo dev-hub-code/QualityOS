@@ -1,5 +1,6 @@
 package com.qualityos.subscription.service;
 
+import com.qualityos.subscription.entity.GatewayOrder;
 import com.qualityos.common.exception.ErrorCode;
 import com.qualityos.common.exception.QualityOsException;
 import java.math.BigDecimal;
@@ -186,7 +187,7 @@ public class RazorpayClient {
             return new GatewayRefund(refundId, null, "FAILED", "Razorpay has no captured payment on this order.");
         }
         Map<String, Object> notes = new LinkedHashMap<>();
-        notes.put("order", reference);
+        notes.put("order", reference.split(GatewayOrder.PAYMENT)[0]);
         notes.put("note", note.length() > 250 ? note.substring(0, 250) : note);
         Map<String, Object> body = Map.of("amount", paise(amount), "receipt", refundId, "notes", notes);
         try {
@@ -233,6 +234,10 @@ public class RazorpayClient {
 
     /** The payment our order took, which is what a refund is made against. */
     private Optional<String> capturedPayment(String reference) {
+        int named = reference.indexOf(GatewayOrder.PAYMENT);
+        if (named >= 0) {
+            return Optional.of(reference.substring(named + 1));
+        }
         return payments(reference).stream()
                 .filter(payment -> "SUCCESS".equals(payment.status()) || "REFUNDED".equals(payment.status()))
                 .map(Payment::id).findFirst();

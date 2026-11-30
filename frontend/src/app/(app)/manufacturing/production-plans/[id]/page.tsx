@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { planActions } from "@/lib/manufacturing";
-import { formatQuantity } from "@/lib/record-form";
+import { formatQuantity, asTyped } from "@/lib/record-form";
 import type { PlanDetail, PlanLine, WorkOrderDetail } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatCalendarDay, formatDateTime, today } from "@/lib/dates";
@@ -204,7 +204,7 @@ export default function ProductionPlanPage() {
       {dialog?.kind === "line" && (
         <RecordDialog
           title="Add line"
-          fields={planLineFields(products, units.options)}
+          fields={planLineFields(products)}
           onClose={close}
           onSubmit={(values) => api.post(`${path}/lines`, values).then(refresh)}
         />
@@ -212,8 +212,8 @@ export default function ProductionPlanPage() {
       {dialog?.kind === "editLine" && (
         <RecordDialog
           title="Edit line"
-          fields={planLineFields(products, units.options)}
-          record={dialog.line}
+          fields={planLineFields(products)}
+          record={asTyped(dialog.line)}
           onClose={close}
           onSubmit={(values) => api.put(`${path}/lines/${dialog.line.id}`, values).then(refresh)}
         />
@@ -221,7 +221,7 @@ export default function ProductionPlanPage() {
       {dialog?.kind === "order" && (
         <RecordDialog
           title={`Work order for ${dialog.line.productCode}`}
-          fields={workOrderFields(products, facilities, true, units.options)}
+          fields={workOrderFields(products, facilities, true, dialog.line.productId)}
           record={{
             quantity: Number(dialog.line.remainingQuantity) === 0 ? "" : formatQuantity(dialog.line.remainingQuantity),
             // Today, or the due date when that is already past, so start never falls after end.

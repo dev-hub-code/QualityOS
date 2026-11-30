@@ -235,6 +235,19 @@ public class ProductService implements AttachmentPolicy {
         return new ProductReference(product.getId(), product.getCode(), product.getName(), product.getUomId());
     }
 
+    /** Whether units of the product may have serial numbers: not what is weighed or poured, nor what is set to none. */
+    @Transactional(readOnly = true)
+    public boolean takesSerials(UUID id) {
+        Product product = load(id);
+        return product.getSerialTracking() != Product.SerialTracking.NEVER && counted(product.getUomId());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean counted(UUID uomId) {
+        return materials.listUnits().stream().anyMatch(unit ->
+                unit.id().equals(uomId) && "Count".equalsIgnoreCase(unit.dimension()));
+    }
+
     @Transactional(readOnly = true)
     public ProductDtos.BatchRules batchRules(UUID id) {
         Product product = load(id);
@@ -297,8 +310,7 @@ public class ProductService implements AttachmentPolicy {
         product.setShelfLifeDays(request.shelfLifeDays());
         Product.SerialTracking serials = request.serialTracking() == null ? Product.SerialTracking.ORGANISATION
                 : request.serialTracking();
-        if (serials == Product.SerialTracking.ALWAYS && materials.listUnits().stream().noneMatch(unit ->
-                unit.id().equals(request.uomId()) && "Count".equalsIgnoreCase(unit.dimension()))) {
+        if (serials == Product.SerialTracking.ALWAYS && !counted(request.uomId())) {
             throw new BusinessRuleException("Only a product counted in pieces can have serial numbers.");
         }
         product.setSerialTracking(serials);

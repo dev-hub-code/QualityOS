@@ -391,7 +391,8 @@ public class DispatchService {
                     return new DispatchLine(line.getId(), batch.batchNumber(), batch.productCode(), batch.productName(),
                             line.getQuantity(), returned.getOrDefault(line.getId(), BigDecimal.ZERO),
                             expected.getOrDefault(line.getId(), BigDecimal.ZERO), units.get(batch.uomId()),
-                            batch.id(), production.entered(line.getEnteredQuantity(), line.getEnteredUomId()));
+                            batch.id(), batch.productId(),
+                            production.entered(line.getEnteredQuantity(), line.getEnteredUomId()));
                 }).toList(),
                 record.getCreatedAt(),
                 voided.containsKey(record.getId()) ? voided.get(record.getId()).getReason() : null,

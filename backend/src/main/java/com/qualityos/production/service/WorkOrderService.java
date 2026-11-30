@@ -685,7 +685,8 @@ public class WorkOrderService {
                     order.getApprovedBy(), members.get(order.getApprovedBy()), order.getApprovedAt(),
                     order.getReleasedBy(), members.get(order.getReleasedBy()), order.getReleasedAt(),
                     order.getStartedAt(), order.getCompletedAt(), order.getCreatedAt(),
-                    production.entered(order.getEnteredQuantity(), order.getEnteredUomId()));
+                    production.entered(order.getEnteredQuantity(), order.getEnteredUomId()),
+                    order.getEnteredQuantity(), order.getEnteredUomId());
         };
     }
 }

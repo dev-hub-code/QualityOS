@@ -186,7 +186,8 @@ public final class TraceabilityDtos {
             String reversalReason) {
     }
 
-    public record BatchDetail(ProductionBatchView batch, List<Consumption> consumptions, List<String> serialNumbers) {
+    public record BatchDetail(ProductionBatchView batch, List<Consumption> consumptions, List<String> serialNumbers,
+            boolean takesSerials) {
     }
 
     public record DispatchItemRequest(
@@ -220,6 +221,7 @@ public final class TraceabilityDtos {
             /* The unit the batch is counted in, such as LTR or PCS. */
             String unit,
             UUID batchId,
+            UUID productId,
             /* As typed in another unit, such as "5 CTN"; else null. */
             String entered) {
     }

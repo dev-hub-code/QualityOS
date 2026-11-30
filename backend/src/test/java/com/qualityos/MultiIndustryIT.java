@@ -2,6 +2,7 @@ package com.qualityos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -115,6 +116,33 @@ class MultiIndustryIT extends TraceabilityFixture {
         dispatch(customer(), batch, "1", serials.subList(0, 1)).andExpect(status().isCreated());
     }
 
+    /** One number would make every unit need one, and the rest of the batch could never leave. */
+    @Test
+    void aProductWithoutSerialNumbersIsNeverGivenOne() throws Exception {
+        String batch = made(product(Map.of("serialTracking", "NEVER")), List.of());
+        addSerials(batch, serials(1)).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString("do not have serial numbers")));
+        as(owner, get("/api/v1/production-batches/" + batch)).andExpect(jsonPath("$.data.takesSerials").value(false));
+        dispatch(customer(), batch, "10", List.of()).andExpect(status().isCreated());
+    }
+
+    @Test
+    void weighedGoodsTakeNoSerialNumbersAndLeaveByWeight() throws Exception {
+        String batch = made(product(Map.of("uomId", unitId(owner, "KG"))), List.of());
+        addSerials(batch, serials(1)).andExpect(status().isUnprocessableContent());
+        // As one given a number before that was refused.
+        asDatabaseSuperuser().update("INSERT INTO finished_products (id, tenant_id, serial_number, production_batch_id, created_at) "
+                + "SELECT gen_random_uuid(), tenant_id, ?, id, now() FROM production_batches WHERE id = ?::uuid",
+                serials(1).getFirst(), batch);
+        dispatch(customer(), batch, "2.5", List.of()).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aCountedProductTakesSerialNumbers() throws Exception {
+        as(owner, get("/api/v1/production-batches/" + made(product(Map.of()), List.of())))
+                .andExpect(jsonPath("$.data.takesSerials").value(true));
+    }
+
     @Test
     void onlyCountedProductsHaveSerialNumbers() throws Exception {
         saveProduct(Map.of("serialTracking", "ALWAYS", "uomId", unitId(owner, "KG")))
@@ -223,6 +251,30 @@ class MultiIndustryIT extends TraceabilityFixture {
                         "plannedEnd", TODAY))).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.workOrder.quantity").value(containsString("20")))
                 .andExpect(jsonPath("$.data.workOrder.entered").value(containsString("4 C")));
+    }
+
+    /** An order is edited as it was typed, so its carton keeps its meaning for as long as the order can change. */
+    @Test
+    void anOrderBeingEditedKeepsThePackItWasTypedIn() throws Exception {
+        String product = product();
+        String carton = cartonOf(product);
+        Map<String, Object> order = Map.of("productId", product, "facilityId", facility(owner), "quantity", "4",
+                "uomId", carton, "plannedStart", TODAY, "plannedEnd", TODAY);
+        String created = body(as(owner, postJson("/api/v1/manufacturing/work-orders", order))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.workOrder.enteredQuantity").value(containsString("4")))
+                .andExpect(jsonPath("$.data.workOrder.enteredUomId").value(carton)));
+        String path = "/api/v1/manufacturing/work-orders/" + JsonPath.read(created, "$.data.workOrder.id");
+        as(owner, put(path).contentType("application/json").content(json.writeValueAsString(order)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.workOrder.entered").value(containsString("4 C")));
+        String rule = JsonPath.read(body(as(owner, get("/api/v1/items/" + product + "/units"))),
+                "$.data.conversions[0].id");
+        String conversion = "/api/v1/items/" + product + "/unit-conversions/" + rule;
+        as(owner, delete(conversion)).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString("work orders not yet approved")));
+        as(owner, postJson(path + "/cancel", Map.of("reason", "Not needed", "note", "Not needed")))
+                .andExpect(status().isOk());
+        as(owner, delete(conversion)).andExpect(status().isOk());
     }
 
     @Test
@@ -338,15 +390,20 @@ class MultiIndustryIT extends TraceabilityFixture {
 
     /** A final template whose one parameter has no rule to pass or fail it. */
     private String reviewerDecides() throws Exception {
+        return reviewerDecides(List.of());
+    }
+
+    private String reviewerDecides(List<Map<String, Object>> more) throws Exception {
+        List<Map<String, Object>> parameters = new java.util.ArrayList<>(more);
+        parameters.add(Map.of("code", "DIA", "name", "Finish", "dataType", "TEXT", "criticality", "MAJOR",
+                "mandatory", true, "perSample", true, "evidenceRequired", false));
         String template = JsonPath.read(body(as(owner, postJson("/api/v1/inspection-templates", Map.of("code", code(),
                 "name", "Look", "inspectionType", "FQC"))).andExpect(status().isCreated())), "$.data.template.id");
         String path = "/api/v1/inspection-templates/" + template;
         List<String> drafts = JsonPath.read(body(as(owner, get(path))), "$.data.versions[?(@.status == 'DRAFT')].id");
         as(owner, put(path + "/versions/" + drafts.getFirst()).contentType("application/json")
                 .content(json.writeValueAsString(Map.of("samplingType", "FIXED", "sampleSize", 1, "acceptanceNumber", 0,
-                        "parameters", List.of(Map.of("code", "DIA", "name", "Finish", "dataType", "TEXT",
-                                "criticality", "MAJOR", "mandatory", true, "perSample", true,
-                                "evidenceRequired", false)))))).andExpect(status().isOk());
+                        "parameters", parameters)))).andExpect(status().isOk());
         as(owner, postJson(path + "/publish", Map.of("effectiveFrom", TODAY))).andExpect(status().isOk());
         return template;
     }
@@ -371,5 +428,27 @@ class MultiIndustryIT extends TraceabilityFixture {
             String text = text(certificate(owner, "batchId=" + batch)).replaceAll("\\s+", " ");
             assertThat(text).contains("Dull", accepted ? "Accepted on review" : "Not accepted on review");
         }
+    }
+
+    /** The reviewer fails the inspection as a whole: that a measurement failed says nothing of the finish. */
+    @Test
+    void aResultWithNoRuleIsNotBlamedForAnothersFailure() throws Exception {
+        String batch = startBatch(product());
+        consumeLot(batch, releasedLot("50").id(), "50").andExpect(status().isOk());
+        complete(batch, "50").andExpect(status().isOk());
+        String template = reviewerDecides(List.of(Map.of("code", "DOSE", "name", "Dose", "dataType", "NUMERIC",
+                "minValue", "0.9", "maxValue", "1.1", "criticality", "MAJOR", "mandatory", true,
+                "perSample", true, "evidenceRequired", false)));
+        String path = "/api/v1/inspections/" + idOf(body(as(owner, postJson("/api/v1/inspections",
+                Map.of("productionBatchId", batch, "templateId", template))).andExpect(status().isCreated())));
+        as(owner, postJson(path + "/execute", Map.of("results", List.of(
+                Map.of("parameterCode", "DOSE", "sampleNumber", 1, "valueNumeric", "1.3"),
+                Map.of("parameterCode", "DIA", "sampleNumber", 1, "valueText", "Dull"))))).andExpect(status().isOk());
+        as(owner, postJson(path + "/submit", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/approve", Map.of("result", "FAIL"))).andExpect(status().isOk());
+        as(manager, postJson(path + "/disposition", Map.of("note", "Agreed", "disposition", "CONDITIONAL_ACCEPTANCE")))
+                .andExpect(status().isOk());
+        String text = text(certificate(owner, "batchId=" + batch)).replaceAll("\\s+", " ");
+        assertThat(text).contains("Does not conform", "No pass or fail rule").doesNotContain("Not accepted on review");
     }
 }

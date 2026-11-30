@@ -160,7 +160,8 @@ public class ProductionService {
     public BatchDetail detail(UUID id) {
         ProductionBatch batch = load(id);
         scope.require(Set.of(batch.getFacilityId()), "Batch", id.toString());
-        return new BatchDetail(view(batch), consumptions(batch.getId()), serials(batch.getId()));
+        return new BatchDetail(view(batch), consumptions(batch.getId()), serials(batch.getId()),
+                products.takesSerials(batch.getProductId()));
     }
 
     @Transactional
@@ -338,6 +339,10 @@ public class ProductionService {
     public List<FinishedProduct> takeSerials(ProductionBatch batch, BigDecimal quantity, List<String> given) {
         List<String> serials = given == null ? List.of() : given.stream().map(String::trim).toList();
         if (serials.isEmpty()) {
+            // Weighed goods that were given a number, before that was refused, still leave by weight.
+            if (!products.counted(unitOf(batch))) {
+                return List.of();
+            }
             if (products.batchRules(batch.getProductId()).alwaysSerial()
                     || finishedProducts.countByProductionBatchIdAndDispatchItemIdIsNullAndTransferItemIdIsNull(
                             batch.getId()) > 0) {
@@ -515,6 +520,11 @@ public class ProductionService {
         ProductionBatch batch = lock(id);
         if (batch.getProducedQuantity() == null) {
             throw new BusinessRuleException("Register serial numbers once the batch is complete.");
+        }
+        // One would make every unit need one to leave, and the rest would be stuck.
+        if (!products.takesSerials(batch.getProductId())) {
+            throw new BusinessRuleException("Units of %s do not have serial numbers.".formatted(
+                    products.references(Set.of(batch.getProductId())).get(batch.getProductId()).code()));
         }
         Set<String> serials = new HashSet<>(request.serialNumbers().stream().map(String::trim).toList());
         // What was sent to another plant took its serial numbers with it.

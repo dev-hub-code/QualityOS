@@ -65,6 +65,7 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
       value: batch.id,
       label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available${expiryNote(batch)})`,
     }));
+  const productOf = (id: string) => batches?.find((batch) => batch.id === id)?.productId;
   const fields: FieldDef[] = [
     {
       name: "customerId",
@@ -80,7 +81,7 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
       return [
         { name: `productionBatchId${line}`, label: `Released batch ${line}`, type: "select", required: true, options },
         { name: `quantity${line}`, label: `Quantity ${line}`, type: "decimal", required: true },
-        { name: `uomId${line}`, label: `Unit ${line}, if not the batch's own`, type: "select", options: units.options },
+        { name: `uomId${line}`, label: `Unit ${line}`, type: "select", itemUnits: { from: `productionBatchId${line}`, itemOf: productOf } },
         { name: `serials${line}`, label: `Serial numbers ${line}, if tracked (one per line)`, type: "textarea" },
       ];
     }).flat(),

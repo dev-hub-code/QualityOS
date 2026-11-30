@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { RecordDialog } from "@/components/records/record-dialog";
-import { StatusBadge, useRefresh, useUnits } from "@/components/records/parts";
+import { StatusBadge, useRefresh } from "@/components/records/parts";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api, ApiError } from "@/lib/api";
@@ -16,7 +16,6 @@ import type { Dispatch, ReversalSummary } from "@/lib/types";
 export function DispatchActions({ dispatch }: { dispatch: Dispatch }) {
   const canManage = usePermission("TRACEABILITY_MANAGE");
   const refresh = useRefresh();
-  const units = useUnits();
   const [reversing, setReversing] = useState(false);
   const [returning, setReturning] = useState(false);
   const [shipping, setShipping] = useState(false);
@@ -42,7 +41,7 @@ export function DispatchActions({ dispatch }: { dispatch: Dispatch }) {
       const upTo = formatQuantityIn(String(Number(left.toFixed(6))), line.unit);
       return [
         { name: `quantity${index + 1}`, label: `Returned from ${name} (up to ${upTo})`, type: "decimal" },
-        { name: `uomId${index + 1}`, label: `Unit for ${name}, if not ${line.unit ?? "its own"}`, type: "select", options: units.options },
+        { name: `uomId${index + 1}`, label: `Unit for ${name}`, type: "select", itemUnits: { itemId: line.productId } },
         { name: `serials${index + 1}`, label: `Serial numbers from ${name}, if tracked (one per line)`, type: "textarea" },
       ];
     }),

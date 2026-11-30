@@ -64,6 +64,9 @@ public class UnitChangeGuard {
                         + "AND uom_id = ANY (?::uuid[]))"),
                 new Use("work orders", "SELECT EXISTS (SELECT 1 FROM work_order_materials WHERE (material_id = ? "
                         + "OR component_product_id = ?) AND uom_id = ANY (?::uuid[]))"),
+                // Orders still editable: their quantity is read again in this unit when they are saved.
+                new Use("work orders not yet approved", "SELECT EXISTS (SELECT 1 FROM work_orders WHERE product_id = ? "
+                        + "AND status IN ('DRAFT', 'SUBMITTED') AND entered_uom_id = ANY (?::uuid[]))"),
                 new Use("purchase orders", "SELECT EXISTS (SELECT 1 FROM purchase_order_items WHERE material_id = ? "
                         + "AND entered_uom_id = ANY (?::uuid[]))"));
         for (Use use : uses) {

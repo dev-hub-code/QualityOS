@@ -124,11 +124,12 @@ function CorrectConsumptionDialog({ consumptionId, onClose }: { consumptionId: s
 export default function ProductionBatchPage() {
   const { id } = useParams<{ id: string }>();
   const path = `/production-batches/${id}`;
+  const router = useRouter();
   const refresh = useRefresh();
   const canManage = usePermission("TRACEABILITY_MANAGE");
   const canInspect = usePermission("INSPECTION_CREATE");
   const canCertify = usePermission("INSPECTION_VIEW");
-  const [open, setOpen] = useState<"consume" | "complete" | "serials" | "inspect" | "expiry" | null>(null);
+  const [open, setOpen] = useState<"consume" | "complete" | "serials" | "inspect" | "expiry" | "correctSerials" | null>(null);
   const canCorrect = usePermission("MATERIAL_CORRECTION_REQUEST");
   const [reversing, setReversing] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState<string | null>(null);
@@ -225,7 +226,16 @@ export default function ProductionBatchPage() {
       </Section>
       {record && <ProductionRecordPanel record={record} />}
       {serialNumbers.length > 0 && (
-        <Section title="Serial numbers">
+        <Section
+          title="Serial numbers"
+          action={
+            canCorrect && (
+              <Button variant="ghost" size="sm" onClick={() => setOpen("correctSerials")}>
+                Request correction
+              </Button>
+            )
+          }
+        >
           <p className="text-sm break-words">{serialNumbers.join(", ")}</p>
         </Section>
       )}
@@ -267,6 +277,30 @@ export default function ProductionBatchPage() {
           ]}
           onClose={close}
           onSubmit={(values) => api.post(`${path}/expiry`, values).then(refresh)}
+        />
+      )}
+      {open === "correctSerials" && (
+        <RecordDialog
+          title="Request serial number correction"
+          fields={[
+            { name: "wrong", label: "Wrong serial numbers (one per line)", type: "textarea", required: true },
+            {
+              name: "corrected",
+              label: "What each should have been, in the same order (leave blank to remove them)",
+              type: "textarea",
+            },
+            { name: "reason", label: "Why they are wrong", type: "textarea", required: true },
+          ]}
+          onClose={close}
+          onSubmit={async (values) => {
+            const created = await api.post<CorrectionDetail>("/material-corrections", {
+              productionBatchId: id,
+              serialNumbers: parseSerials(String(values.wrong)),
+              correctedSerialNumbers: parseSerials(String(values.corrected ?? "")),
+              reason: values.reason,
+            });
+            router.push(`/material-corrections/${created.id}`);
+          }}
         />
       )}
       {open === "serials" && (

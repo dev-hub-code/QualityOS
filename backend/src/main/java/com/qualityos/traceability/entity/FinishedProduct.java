@@ -15,6 +15,7 @@ import lombok.Setter;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FinishedProduct extends TenantOwnedEntity {
 
+    @Setter
     private String serialNumber;
     private UUID productionBatchId;
 

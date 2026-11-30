@@ -891,11 +891,17 @@ export interface TraceReport {
 export interface CorrectionSummary {
   id: string;
   correctionNumber: string;
-  targetType: "LOT" | "CONSUMPTION";
+  targetType: "LOT" | "CONSUMPTION" | "SERIALS";
   status: string;
   subject: string;
   reason: string;
   requestedByName: string | null;
+}
+
+export interface DataCheck {
+  code: string;
+  total: number;
+  records: { reference: string; detail: string; link: string }[];
 }
 
 export interface CorrectionDetail extends CorrectionSummary {
@@ -2225,6 +2231,11 @@ export interface WorkOrder {
   planId: string | null;
   planNumber: string | null;
   planLineId: string | null;
+  createdBy: string | null;
+  overPlanReason: string | null;
+  /** What was planned and ordered on the plan line when going above it was approved. */
+  overPlanPlanned: string | null;
+  overPlanOrdered: string | null;
   productionBatchId: string | null;
   productionBatchNumber: string | null;
   submittedBy: string | null;

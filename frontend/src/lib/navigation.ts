@@ -351,6 +351,13 @@ export const NAV_ITEMS: NavItem[] = [
     group: "Traceability",
   },
   {
+    label: "Data checks",
+    href: "/data-checks",
+    icon: ListTodo,
+    anyPermission: ["TRACEABILITY_MANAGE"],
+    group: "Traceability",
+  },
+  {
     label: "Calibration",
     href: "/calibration",
     icon: Gauge,

@@ -242,6 +242,7 @@ describe("menu order", () => {
       "Serial search",
       "Recalls",
       "Corrections",
+      "Data checks",
     ]);
   });
 

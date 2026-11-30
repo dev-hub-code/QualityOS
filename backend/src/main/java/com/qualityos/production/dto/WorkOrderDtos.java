@@ -101,7 +101,9 @@ public final class WorkOrderDtos {
             @Size(max = 2000) String notes,
             UUID planLineId,
             /* The unit the quantity is in, when not the product's own. */
-            UUID uomId) {
+            UUID uomId,
+            /* Why it takes its plan line above what was planned. Needed when it does. */
+            @Size(max = 1000) String overPlanReason) {
     }
 
     public record NoteRequest(@Size(max = 1000) String note) {
@@ -149,7 +151,12 @@ public final class WorkOrderDtos {
             /* The quantity as typed in another unit, such as "5 CTN"; else null. */
             String entered,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal enteredQuantity,
-            UUID enteredUomId) {
+            UUID enteredUomId,
+            String overPlanReason,
+            /* What was planned and ordered on the plan line when going above it was approved. */
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal overPlanPlanned,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal overPlanOrdered,
+            UUID createdBy) {
     }
 
     /** One component a released order needs, in the component's own unit. */

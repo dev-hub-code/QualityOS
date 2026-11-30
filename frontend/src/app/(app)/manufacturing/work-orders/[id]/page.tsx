@@ -26,7 +26,8 @@ import {
 } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
-import { usePermission } from "@/hooks/use-me";
+import { useMe, usePermission } from "@/hooks/use-me";
+import { useSelfReviewInEffect } from "@/hooks/use-organization-settings";
 import { api } from "@/lib/api";
 import { useOwnApprovalRefused } from "@/hooks/use-own-approval";
 import { PRIORITY_LABELS, describeLimits, reschedulable, workOrderActions } from "@/lib/manufacturing";
@@ -67,10 +68,17 @@ export default function WorkOrderPage() {
   const [warnings, setWarnings] = useState<string[] | null>(null);
   const { data, error } = useQuery({ queryKey: [path], queryFn: () => api.get<WorkOrderDetail>(path) });
   const ownRefused = useOwnApprovalRefused(data?.workOrder.submittedBy ?? null);
+  const { data: me } = useMe();
+  const selfReview = useSelfReviewInEffect();
   if (!data) return <QueryState error={error} />;
 
   const { workOrder: order, definition, materials, operations, history } = data;
-  const actions = workOrderActions(order, can).filter((action) => action !== "approve" || !ownRefused);
+  // Going above the plan is approved by someone who neither raised nor submitted it, whatever the organisation's rule.
+  const overPlanRefused =
+    order.overPlanReason !== null && !selfReview && [order.createdBy, order.submittedBy].includes(me?.user.id ?? "");
+  const actions = workOrderActions(order, can).filter(
+    (action) => action !== "approve" || (!ownRefused && !overPlanRefused),
+  );
   const unit = units.label(order.uomId);
   const close = () => setDialog(null);
   const released = order.releasedAt !== null;
@@ -160,7 +168,20 @@ export default function WorkOrderPage() {
       {order.status === "SUBMITTED" && can.approve && ownRefused && (
         <p className="text-sm text-muted-foreground">You submitted this work order, so someone else must approve it.</p>
       )}
+      {order.status === "SUBMITTED" && can.approve && overPlanRefused && !ownRefused && (
+        <p className="text-sm text-muted-foreground">
+          This order is more than planned, so someone who neither raised nor submitted it must approve it.
+        </p>
+      )}
       <FormError message={message} />
+      {order.overPlanReason && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+          More than planned: {order.overPlanReason}
+          {order.overPlanPlanned &&
+            order.overPlanOrdered &&
+            ` (approved at ${formatQuantity(order.overPlanOrdered)} ordered for ${formatQuantity(order.overPlanPlanned)} planned)`}
+        </p>
+      )}
       {warnings && (
         <div role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
           {warnings.length === 0 ? (

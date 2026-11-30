@@ -22,7 +22,7 @@ export default function MaterialCorrectionsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Material corrections"
-        subtitle="Start a correction from a lot's trace, or from a production batch's material used."
+        subtitle="Start a correction from a lot's trace, or from a production batch's material used or serial numbers."
       />
       <DataTable
         path="/material-corrections"

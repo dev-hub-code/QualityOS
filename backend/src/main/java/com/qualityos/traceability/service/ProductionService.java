@@ -546,6 +546,55 @@ public class ProductionService {
         return detail(id);
     }
 
+    /** Nothing else moves the batch or its units until this transaction ends. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdBatch(UUID id) {
+        lock(id);
+    }
+
+    /** @param right what each number should have been, in the same order; empty to remove them */
+    @Transactional(readOnly = true)
+    public void requireSerialsCorrectable(UUID batchId, List<String> wrong, List<String> right) {
+        if (wrong.isEmpty() || new HashSet<>(wrong).size() != wrong.size()
+                || new HashSet<>(right).size() != right.size()) {
+            throw new BusinessRuleException("Give each serial number once.");
+        }
+        if (!right.isEmpty() && right.size() != wrong.size()) {
+            throw new BusinessRuleException("Give one corrected number for each wrong one, or none to remove them.");
+        }
+        List<FinishedProduct> units = finishedProducts.findBySerialNumberIn(wrong);
+        if (units.size() != wrong.size()
+                || !units.stream().allMatch(unit -> unit.getProductionBatchId().equals(batchId) && unit.isOnHand())) {
+            throw new BusinessRuleException("A serial number is unknown, has left, or is from another batch.");
+        }
+        if (right.isEmpty()) {
+            return;
+        }
+        if (!products.takesSerials(batches.findById(batchId).orElseThrow().getProductId())) {
+            throw new BusinessRuleException("Its units do not have serial numbers, so these can only be removed.");
+        }
+        if (!finishedProducts.findBySerialNumberIn(right).isEmpty()) {
+            throw new ConflictException("A corrected serial number is already registered.");
+        }
+    }
+
+    /** Applies an approved correction. The correction keeps the numbers as they were. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void correctSerials(UUID batchId, List<String> wrong, List<String> right, String reason) {
+        Map<String, FinishedProduct> units = finishedProducts.findBySerialNumberIn(wrong).stream()
+                .collect(Collectors.toMap(FinishedProduct::getSerialNumber, unit -> unit));
+        if (right.isEmpty()) {
+            finishedProducts.deleteAll(units.values());
+        } else {
+            for (int i = 0; i < wrong.size(); i++) {
+                units.get(wrong.get(i)).setSerialNumber(right.get(i));
+            }
+        }
+        finishedProducts.flush();
+        audit.record("SERIALS_CORRECTED", ENTITY, batchId, Map.of("serialNumbers", wrong),
+                Map.of("serialNumbers", right, "reason", reason));
+    }
+
     /** @return IPQC, FQC or OQC, whichever the batch is ready for, or empty when it takes no inspection now */
     @Transactional(readOnly = true)
     public Optional<String> dueInspection(UUID id) {

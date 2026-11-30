@@ -68,6 +68,9 @@ public class RazorpayPayments {
 
     private static final String CURRENCY = "INR";
 
+    private static final String IN_REVIEW = "We received a payment that could not be applied. Please contact support."
+            + " You do not need to pay again.";
+
     /**
      * @param order the order reserved by this request when {@code reserved}, else one already open or being created
      */
@@ -109,7 +112,8 @@ public class RazorpayPayments {
     }
 
     public PaymentGateway gateway() {
-        return new PaymentGateway(properties.configured(), properties.configured() ? properties.mode() : null);
+        return new PaymentGateway(properties.configured(), properties.configured() ? properties.mode() : null,
+                Boolean.TRUE.equals(tx.execute(status -> orders.existsUnusedPayment())));
     }
 
     /**
@@ -121,10 +125,12 @@ public class RazorpayPayments {
      */
     public CheckoutResponse checkout(UUID invoiceId) {
         requireConfigured();
+        // Before the invoice is replaced: the money may be for the one that would go.
+        tx.executeWithoutResult(status -> requireNothingInReview());
         if (Boolean.TRUE.equals(tx.execute(status -> subscriptions.invoice(invoiceId).getStatus()
                 == SubscriptionInvoice.Status.ISSUED && subscriptions.replaceIfCreditChanged()))) {
             throw new ConflictException("The credit on this invoice has changed, so a new invoice has replaced it."
-                    + " Reload the page to see it.");
+                    + " It is shown on the billing page.");
         }
         // Twice at most: once more after setting aside an order Razorpay never created.
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -137,8 +143,8 @@ public class RazorpayPayments {
             Optional<RazorpayClient.Order> found = razorpay.findOrder(reference);
             if (found.isPresent() && "paid".equals(found.get().status())) {
                 opened(reference);
-                reconcile(reference);
-                throw new ConflictException("This invoice has just been paid.");
+                throw new ConflictException(reconcile(reference) == GatewayOrder.Status.NEEDS_REVIEW
+                        ? IN_REVIEW : "This invoice has just been paid.");
             }
             if (found.isPresent()) {
                 opened(reference);
@@ -409,6 +415,7 @@ public class RazorpayPayments {
         if (invoice.getStatus() != SubscriptionInvoice.Status.ISSUED) {
             throw new ConflictException("This invoice is not open for payment.");
         }
+        requireNothingInReview();
         Payer payer = jdbc.queryForObject(PAYER, (rows, row) -> new Payer(rows.getString(1), rows.getString(2)),
                 TenantContext.getCurrentUserId());
         Instant now = Instant.now();
@@ -424,6 +431,12 @@ public class RazorpayPayments {
         GatewayOrder reserved = orders.saveAndFlush(
                 new GatewayOrder(invoiceId, PROVIDER, reference, invoice.getTotal(), now.plus(ORDER_LIFETIME)));
         return new Prepared(invoice, payer, reserved, true);
+    }
+
+    private void requireNothingInReview() {
+        if (orders.existsUnusedPayment()) {
+            throw new ConflictException(IN_REVIEW);
+        }
     }
 
     private void requireConfigured() {

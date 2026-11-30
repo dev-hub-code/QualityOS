@@ -6,6 +6,8 @@ export interface OrganizationSummary {
 export interface PaymentGateway {
   available: boolean;
   mode: "sandbox" | "production" | null;
+  /** Money was taken that no invoice could use: nothing more is to be paid until it is dealt with. */
+  paymentInReview: boolean;
 }
 
 /** What Razorpay's checkout needs. The key id is public; the secret stays on the server. */

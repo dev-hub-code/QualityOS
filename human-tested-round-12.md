@@ -1,0 +1,80 @@
+# Human testing report, round 12: QualityOS
+
+**Date:** 30 Nov 2026
+**Build:** Docker images built from `dev` at 994a2af (PR #193, migration V81). The backend image was rebuilt with the H1 and H2 fixes from the working tree after they were found. Recall RCL-2 and stages 20 to 26 ran on the rebuilt image; everything before ran on 994a2af.
+**How it was tested:** In headless Chromium, through the UI, by scripted flows. Each user had their own browser profile and login. The database was used only to check the migration.
+
+**What this round is for:** recall closure and its approval (PR #192 and #193), which had no browser test since #193. The company is new (Sahyadri Herbals, Ayurvedic powders), but the products, recipe, plan and quality gates follow round 11's shape. It is a regression run outside the recall, not new coverage.
+
+---
+
+## 1. Summary
+
+| | |
+|---|---|
+| Result | 2 defects, both in recall closure, both fixed and re-tested in the browser |
+| Passed | Every stage from signup to conversions after use, apart from H1 and H2 |
+| Users | 23 in 11 roles |
+| Accessibility | axe on 8 pages, no violations |
+| Not covered | Rework orders, offline inspections, payments, serial-tracked products, single-plant users approving a recall |
+
+## 2. Issues
+
+### H1 (high, fixed): goods sent to a customer after the closure request could be hidden by a return
+
+- **What happened:** closure of RCL-1 was requested and accepted 1556 PCS still with customers. Then 30 PCS came back from Deccan Ayur Stores, and 30 recalled PCS went to Godavari Pharmacy by override. The total was still 1556, so the second QM's approval closed the recall. Nobody had confirmed the new shipment.
+- **Cause:** PR #193 compared what was accepted by unit, as one total. A settled customer is not reopened by a new dispatch, so nothing else stopped it.
+- **Fix:** what is accepted is recorded by dispatch, and any dispatch with more out than was accepted refuses approval.
+
+### H2 (high, fixed): returned goods and goods in transit were not counted, and became sellable after closure
+
+- **What happened:** RCL-1 closed while 30 returned PCS awaited inspection. They were then inspected and accepted, and PB-2 went from 94 to 124 PCS for sale.
+- **Cause:** such goods are neither with a customer nor in stock, so the closure review saw neither. A transfer in transit has the same gap (found in the code, then confirmed by a test).
+- **Fix:** closure and approval are refused while a return of a recalled batch is undecided or a transfer of it is not received. The message names each, such as "RET-2026-00004 (PB-2026-00002): 30 PCS". There is no box to tick past it.
+
+### Observations
+
+- **O10: goods returned after the recall closes can be accepted into stock** by an ordinary inspection, with no mention of the recall. Goods accepted as staying with customers can still come back. Needs a product decision.
+- **O11: closure waits for returns that are only expected.** If the goods never arrive, someone must cancel the return first. This is a consequence of the H2 fix.
+- **Requests made before the H1 fix** hold confirmations by unit. If goods are still with customers, approval asks for them to be sent back and made again.
+- **Still open from earlier rounds:** O4 (product conversions only on BOM lines), O5 (FFS-01 has an open breakdown and is listed as available), O6 to O9.
+
+## 3. Test data
+
+Sahyadri Herbals, GSTIN 27AAQCS4471M1ZK. Plants NSK-1 Nashik and HBL-1 Hubballi, depot HYD-1 Hyderabad. Products TRIBULK (recipe, KG) and TRI100 (BOM, PCS). Passwords are those of the test harness; mail is caught by Mailpit.
+
+RCL-1 (on PB-1) was closed through H1, so it stays closed. RCL-2 (on PB-2) is the re-test.
+
+## 4. Recall scenarios
+
+| Scenario | Result |
+|---|---|
+| Dispatch of a recalled batch, and of one transferred to Hyderabad | Refused, naming the recall |
+| Request with unresolved customers, or with stock on hand | Refused, naming each customer and batch |
+| Requester approves their own request | Not offered |
+| Stock grows after the request (30 returned and accepted) | Approval refused. The message was not captured in this run. |
+| Goods with customers grow after the request (override dispatch of 10) | Approval refused. The message was not captured in this run. |
+| 30 back from one customer, 30 out to another | **Closed (H1).** After the fix: "Goods remain with customers… Send the request back so it can be." |
+| Transfer of 20 in transit | After the H2 fix: refused, "STR-2026-00002 (PB-2026-00002): 20 PCS" |
+| Return awaiting inspection | **Closed, then sellable (H2).** After the fix: refused, at request and at approval |
+| Part of the stock rejected | Refused, naming only the batches left |
+| All stock rejected at both plants | Closed by the second QM. None of the rejected batches is offered for dispatch. |
+
+## 5. Other workflows
+
+All passed: signup and invitations, facilities and shifts, suppliers, units and conversions, purchasing and receiving (over-receipt, expired lot and fractions refused), IQC with AQL, recipe, BOM and routing, production plan, work orders, quality gates, dispatch and returns, transfer, traceability, calibration, downtime, NCR to CAPA, process audit, 12 reports, analytics, and conversions after use. Pages opened by URL as six roles showed no unexpected access.
+
+Work order WO-2026-00004 could not be released because TRI500 has no approved recipe. That is the rule, and the flow expects it.
+
+## 6. Fix status
+
+The fixes are in the working tree, not committed.
+
+| ID | Where | Tests |
+|---|---|---|
+| H1 | `RecallService.outstandingByDispatch` | `RecallIT.goodsReturnedByOneCustomerDoNotHideGoodsSentToAnother` |
+| H2 | `TraceabilityService.undecided`, `RecallService.review` | `RecallIT.aReturnNotYetDecidedStopsClosure`, `aTransferNotYetReceivedStopsClosureAndApproval` |
+
+With both fixes taken out, exactly these three tests fail. Two older tests closed a recall with an undecided return; they now reject the return first.
+
+Backend: `mvn verify`, 209 unit and 815 integration tests. The frontend was not changed, and its tests were not run.

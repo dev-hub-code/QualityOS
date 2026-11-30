@@ -40,7 +40,7 @@ public class Recall extends TenantOwnedEntity {
     private UUID closureRequestedBy;
     private Instant closureRequestedAt;
     private String closureNote;
-    /** Goods still with customers that the closure request accepted, by unit code. */
+    /** Goods still with customers that the closure request accepted, by dispatch and unit. */
     @JdbcTypeCode(SqlTypes.JSON)
     private Map<String, BigDecimal> closureAcceptedOutstanding;
     /** Recalled stock in the organisation's plants that the closure request cleared for sale, by batch id. */
@@ -89,7 +89,7 @@ public class Recall extends TenantOwnedEntity {
     }
 
     /**
-     * @param acceptedOutstanding goods still with customers that the requester accepted, by unit code
+     * @param acceptedOutstanding goods still with customers that the requester accepted, by dispatch and unit
      * @param releasedStock recalled stock still on hand that the requester cleared for sale, by batch id
      */
     public void requestClosure(UUID requester, String note, Instant now, Map<String, BigDecimal> acceptedOutstanding,

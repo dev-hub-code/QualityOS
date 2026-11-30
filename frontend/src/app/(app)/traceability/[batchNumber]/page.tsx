@@ -85,7 +85,7 @@ function CorrectLotDialog({ lot, onClose }: { lot: TraceNode; onClose: () => voi
     { name: "supplierId", label: "Correct supplier (changes the whole receipt)", type: "select", options: suppliers },
     { name: "supplierBatch", label: "Correct supplier batch" },
     { name: "quantity", label: "Correct quantity", type: "decimal" },
-    { name: "uomId", label: "Unit, if not the lot's own", type: "select", options: units.options },
+    { name: "uomId", label: "Unit, if not the lot's own", type: "select", options: units.options, itemUnits: { from: "materialId" } },
     { name: "reason", label: "Why this record is wrong", type: "textarea", required: true },
   ];
   return (

@@ -253,6 +253,18 @@ class MultiIndustryIT extends TraceabilityFixture {
                 .andExpect(jsonPath("$.data.workOrder.entered").value(containsString("4 C")));
     }
 
+    @Test
+    void theUnitsOfAnItemAreInTheSameOrderAsEveryUnit() throws Exception {
+        String product = product();
+        for (int i = 0; i < 8; i++) {
+            cartonOf(product);
+        }
+        List<String> all = JsonPath.read(body(as(owner, get("/api/v1/units"))), "$.data[*].id");
+        List<String> own = JsonPath.read(body(as(owner, get("/api/v1/items/" + product + "/units"))),
+                "$.data.enterableUnitIds");
+        assertThat(own).hasSizeGreaterThan(8).isEqualTo(all.stream().filter(own::contains).toList());
+    }
+
     /** An order is edited as it was typed, so its carton keeps its meaning for as long as the order can change. */
     @Test
     void anOrderBeingEditedKeepsThePackItWasTypedIn() throws Exception {

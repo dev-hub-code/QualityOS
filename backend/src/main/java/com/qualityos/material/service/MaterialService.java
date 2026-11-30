@@ -420,7 +420,8 @@ public class MaterialService implements AttachmentPolicy {
 
     private Map<UUID, UnitOfMeasure> visibleUnits() {
         return units.findVisible(TenantContext.getCurrentTenantId()).stream()
-                .collect(java.util.stream.Collectors.toMap(UnitOfMeasure::getId, java.util.function.Function.identity()));
+                .collect(java.util.stream.Collectors.toMap(UnitOfMeasure::getId, java.util.function.Function.identity(),
+                        (a, b) -> a, java.util.LinkedHashMap::new));
     }
 
     /**

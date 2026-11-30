@@ -78,3 +78,20 @@ The fixes are in the working tree, not committed.
 With both fixes taken out, exactly these three tests fail. Two older tests closed a recall with an undecided return; they now reject the return first.
 
 Backend: `mvn verify`, 209 unit and 815 integration tests. The frontend was not changed, and its tests were not run.
+
+## After round 12: safety gaps from the multi-industry review (30 Nov 2026)
+
+Built on branch `feat/industry-safety`, and checked in the browser on this round's organisation.
+
+| Gap | What changed | Checked in the browser |
+|---|---|---|
+| Finished batches had no expiry date | A product has a shelf life. A batch gets its expiry when completed, transfers keep it, and expired goods are refused at dispatch, shipment, use and transfer. A repacked product expires no later than its contents. An expiry can be brought forward with a reason, never extended. | TRI500 given 365 days. PB-2026-00001 set to 20 Dec; moving it to 20 Jan was refused; brought forward to 29 Nov it read "Expired on" and was not offered for dispatch. |
+| Goods returned after a recall closed went back on sale (O10) | For goods that left before the recall closed, accepting them needs recall permission and a reason. The same permission is needed to reverse an unshipped dispatch. | Plant manager refused. Quality manager refused without a reason, then accepted with one; the audit log has it. |
+| An open breakdown entered by hand left the machine available (O5) | The stop takes the machine down and ending it puts it back. Setting the machine back by hand ends the stop. | PUL-01: available, breakdown, available. |
+| **Found while testing:** a breakdown could not be recorded while any maintenance was planned for later | An open stop now counts as lasting until now, not forever. | Integration test only. |
+
+**Limits**
+- Batches made before a product had a shelf life have no expiry until someone sets one.
+- A breakdown already open before this change (FFS-01) does not move its machine until the stop is edited or the machine is set by hand.
+- A shipment is checked against its shipping date, so that a real past shipment can still be recorded.
+- Scripts only; not tried by a factory user.

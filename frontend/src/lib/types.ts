@@ -295,6 +295,8 @@ export interface Product {
   uomId: string;
   currentRevision: string;
   version: number;
+  shelfLifeDays: number | null;
+  expiresWithContents: boolean;
 }
 
 export interface ProductRevision {
@@ -750,6 +752,8 @@ export interface ProductionBatch {
   plannedQuantity: string;
   producedQuantity: string | null;
   availableQuantity: string;
+  expiryDate: string | null;
+  expired: boolean;
 }
 
 export interface BatchDetail {

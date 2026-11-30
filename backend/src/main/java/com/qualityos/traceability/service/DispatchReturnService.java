@@ -5,6 +5,8 @@ import com.qualityos.quality.dto.QualityDtos.NcrOutcome;
 import com.qualityos.quality.service.NcrService;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
+import com.qualityos.common.exception.ErrorCode;
+import com.qualityos.common.exception.QualityOsException;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.util.Quantities;
@@ -80,6 +82,7 @@ public class DispatchReturnService {
     private final DocumentNumberService numbers;
     private final AuditService audit;
     private final FacilityScope scope;
+    private final RecallHolds recallHolds;
     private final NcrService ncrs;
     private final com.qualityos.material.service.MaterialService materials;
 
@@ -99,9 +102,11 @@ public class DispatchReturnService {
             DocumentNumberService numbers,
             AuditService audit,
             FacilityScope scope,
+            RecallHolds recallHolds,
             NcrService ncrs,
             com.qualityos.material.service.MaterialService materials) {
         this.materials = materials;
+        this.recallHolds = recallHolds;
         this.ncrs = ncrs;
         this.scope = scope;
         this.reversals = reversals;
@@ -403,6 +408,33 @@ public class DispatchReturnService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void inspectionCancelled(UUID itemId) {
         lockItem(itemId).inspectionCancelled();
+    }
+
+    /**
+     * Goods that left before their recall closed, and come back after it, go back on sale only when someone who can
+     * manage recalls says why. Nothing else would stop them: a closed recall no longer holds its batch.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireRecallRelease(UUID itemId, String reason, Set<String> permissions) {
+        DispatchReversalItem item = lockItem(itemId);
+        DispatchReversal reversal = reversals.findById(item.getReversalId()).orElseThrow();
+        DispatchRecord dispatch = dispatches.findById(reversal.getDispatchId()).orElseThrow();
+        List<String> closed = recallHolds.recallsClosedSince(
+                Set.of(item.getProductionBatchId()), dispatch.getCreatedAt());
+        if (closed.isEmpty()) {
+            return;
+        }
+        String recalls = String.join(", ", closed);
+        if (!permissions.contains(com.qualityos.common.security.Permissions.RECALL_MANAGE)) {
+            throw new QualityOsException(ErrorCode.RECALL_HOLD, "These goods left before recall " + recalls
+                    + " closed. Only someone who can manage recalls may accept them back into stock.");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new QualityOsException(ErrorCode.RECALL_HOLD, "These goods left before recall " + recalls
+                    + " closed. Say why they may go back into stock.");
+        }
+        audit.record("RECALL_STOCK_RESTORED", ENTITY, reversal.getId(), null,
+                Map.of("recalls", closed, "reason", reason.trim(), "quantity", item.getQuantity()));
     }
 
     /**

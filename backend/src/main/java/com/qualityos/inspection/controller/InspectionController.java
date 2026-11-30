@@ -139,7 +139,10 @@ public class InspectionController {
     @PostMapping("/{id}/disposition")
     @PreAuthorize(Require.DISPOSITION_RECORD)
     public ApiResponse<InspectionDetail> disposition(
-            @PathVariable UUID id, @Valid @RequestBody DispositionRequest request) {
-        return ApiResponse.ok(inspections.dispose(id, request));
+            @PathVariable UUID id, @Valid @RequestBody DispositionRequest request,
+            org.springframework.security.core.Authentication caller) {
+        return ApiResponse.ok(inspections.dispose(id, request, caller.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .collect(java.util.stream.Collectors.toSet())));
     }
 }

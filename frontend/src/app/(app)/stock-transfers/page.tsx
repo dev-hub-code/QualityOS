@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { formatQuantityIn, type FieldDef } from "@/lib/record-form";
-import { toTransferItems } from "@/lib/traceability";
+import { expiryNote, toTransferItems, usableBatches } from "@/lib/traceability";
 import type { ProductionBatch, ReleasedLot, StockTransfer } from "@/lib/types";
 import { formatCalendarDay, today } from "@/lib/dates";
 
@@ -173,11 +173,10 @@ function SendDialog({ onClose }: { onClose: () => void }) {
         value: `LOT:${lot.itemId}`,
         label: `${lot.internalBatch} – ${lot.materialCode} (${formatQuantityIn(String(Number(lot.remainingQuantity) - Number(lot.reservedQuantity)), unit(lot.uomId))} free) at ${plant(lot.facilityId)}`,
       })),
-    ...batches
-      .filter((batch) => Number(batch.availableQuantity) > 0)
+    ...usableBatches(batches)
       .map((batch) => ({
         value: `BATCH:${batch.id}`,
-        label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available) at ${plant(batch.facilityId)}`,
+        label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available${expiryNote(batch)}) at ${plant(batch.facilityId)}`,
       })),
   ];
   const fields: FieldDef[] = [

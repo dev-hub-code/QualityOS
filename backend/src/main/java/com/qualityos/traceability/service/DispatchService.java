@@ -250,6 +250,9 @@ public class DispatchService {
         if (request.shippedOn().isAfter(today) || request.shippedOn().isBefore(dispatch.getDispatchedOn())) {
             throw new BusinessRuleException("The shipping date must fall between the dispatch and today.");
         }
+        // A dispatch can wait long enough for its goods to expire before they leave.
+        batches.findAllById(items.findByDispatchIdIn(List.of(id)).stream().map(DispatchItem::getProductionBatchId)
+                .collect(Collectors.toSet())).forEach(batch -> batch.requireNotExpired(request.shippedOn()));
         String carrier = request.carrierReference() == null ? null : request.carrierReference().trim();
         shipments.saveAndFlush(new DispatchShipment(id, request.shippedOn(), carrier));
         audit.record("DISPATCH_SHIPPED", "DispatchRecord", id);
@@ -258,7 +261,7 @@ public class DispatchService {
 
     /** Only for a dispatch that never physically happened. Goods a customer held come back through a return instead. */
     @Transactional
-    public DispatchResponse reverse(UUID id, String reason) {
+    public DispatchResponse reverse(UUID id, String reason, Set<String> permissions) {
         DispatchRecord dispatch = lock(id);
         if (corrections.existsByDispatchId(id)) {
             throw new BusinessRuleException("This dispatch was already reversed.");
@@ -267,6 +270,13 @@ public class DispatchService {
             throw new BusinessRuleException("These goods physically shipped. Record a customer return instead.");
         }
         List<DispatchItem> lines = items.findByDispatchIdIn(List.of(id));
+        // Goods that were out when their recall closed were not counted as stock then, and must not just reappear.
+        List<String> closed = recallHolds.recallsClosedSince(lines.stream().map(DispatchItem::getProductionBatchId)
+                .collect(Collectors.toSet()), dispatch.getCreatedAt());
+        if (!closed.isEmpty() && !permissions.contains(Permissions.RECALL_MANAGE)) {
+            throw new QualityOsException(ErrorCode.RECALL_HOLD, "These goods were dispatched before recall "
+                    + String.join(", ", closed) + " closed. Only someone who can manage recalls may put them back in stock.");
+        }
         lines.stream()
                 .sorted(Comparator.comparing(DispatchItem::getProductionBatchId))
                 .forEach(line -> batches.findForUpdate(line.getProductionBatchId())
@@ -276,6 +286,10 @@ public class DispatchService {
                 .forEach(unit -> unit.setDispatchItemId(null));
         corrections.saveAndFlush(TraceCorrection.ofDispatch(id, reason.trim()));
         audit.record("DISPATCH_REVERSED", "DispatchRecord", id, null, Map.of("reason", reason.trim()));
+        if (!closed.isEmpty()) {
+            audit.record("RECALL_STOCK_RESTORED", "DispatchRecord", id, null,
+                    Map.of("recalls", closed, "reason", reason.trim()));
+        }
         return responses(List.of(dispatch)).get(dispatch);
     }
 
@@ -302,6 +316,7 @@ public class DispatchService {
         scope.requireAllowed(batch.getFacilityId(), "Batch", batch.getId().toString());
         requireNoOutgoingInspection(batch);
         production.requireWholeOfProduct(batch.getProductId(), line.quantity());
+        batch.requireNotExpired(LocalDate.now(ZoneId.of(organizations.getCurrent().timezone())));
         batch.dispatch(line.quantity());
         DispatchItem item = items.saveAndFlush(new DispatchItem(dispatch.getId(), batch.getId(), line.quantity()));
         List<String> serials = line.serialNumbers() == null ? List.of() : line.serialNumbers();

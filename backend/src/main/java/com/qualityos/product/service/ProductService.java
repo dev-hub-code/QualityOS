@@ -13,6 +13,7 @@ import com.qualityos.material.dto.MaterialDtos.MaterialReference;
 import com.qualityos.material.dto.MaterialDtos.SaveSpecificationRequest;
 import com.qualityos.material.dto.MaterialDtos.SpecificationResponse;
 import com.qualityos.material.service.MaterialService;
+import com.qualityos.product.dto.ProductDtos;
 import com.qualityos.product.dto.ProductDtos.AddMaterialRequest;
 import com.qualityos.product.dto.ProductDtos.AddRevisionRequest;
 import com.qualityos.product.dto.ProductDtos.BillOfMaterialResponse;
@@ -235,6 +236,12 @@ public class ProductService implements AttachmentPolicy {
     }
 
     @Transactional(readOnly = true)
+    public ProductDtos.ExpiryRule expiryRule(UUID id) {
+        Product product = load(id);
+        return new ProductDtos.ExpiryRule(product.getShelfLifeDays(), product.isExpiresWithContents());
+    }
+
+    @Transactional(readOnly = true)
     public void requireExists(UUID id) {
         load(id);
     }
@@ -286,6 +293,8 @@ public class ProductService implements AttachmentPolicy {
         product.setProductType(parseType(request.productType()));
         product.setCategoryId(request.categoryId());
         product.setUomId(request.uomId());
+        product.setShelfLifeDays(request.shelfLifeDays());
+        product.setExpiresWithContents(Boolean.TRUE.equals(request.expiresWithContents()));
     }
 
     private static Product.Type parseType(String value) {

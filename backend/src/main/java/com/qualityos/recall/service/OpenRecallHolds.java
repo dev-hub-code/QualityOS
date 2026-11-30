@@ -44,4 +44,12 @@ class OpenRecallHolds implements RecallHolds {
                 .filter(entry -> !entry.getValue().isEmpty())
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> recallsClosedSince(Collection<UUID> batchIds, java.time.Instant since) {
+        Set<UUID> all = production.madeFrom(batchIds).values().stream().flatMap(Set::stream)
+                .collect(Collectors.toSet());
+        return all.isEmpty() ? List.of() : batches.findNumbersClosedSince(all, since);
+    }
 }

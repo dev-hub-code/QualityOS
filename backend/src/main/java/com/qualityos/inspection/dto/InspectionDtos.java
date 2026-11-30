@@ -62,7 +62,8 @@ public final class InspectionDtos {
     public record SendBackRequest(@NotBlank @Size(max = 1000) String note) {
     }
 
-    public record DispositionRequest(@NotNull Inspection.Disposition disposition, @Size(max = 1000) String note) {
+    public record DispositionRequest(@NotNull Inspection.Disposition disposition, @Size(max = 1000) String note,
+            @Size(max = 500) String recallReleaseReason) {
     }
 
     public record InspectionSummary(

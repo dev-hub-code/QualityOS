@@ -18,6 +18,8 @@ public interface DowntimeRecordRepository
 
     Optional<DowntimeRecord> findByMachineIdAndSourceAndEndedAtIsNull(UUID machineId, DowntimeRecord.Source source);
 
+    List<DowntimeRecord> findByMachineIdAndEndedAtIsNull(UUID machineId);
+
     List<DowntimeRecord> findByWorkOrderIdOrderByStartedAtAsc(UUID workOrderId);
 
     /** Stops that overlap [from, to), open ones included, in the given facilities. */

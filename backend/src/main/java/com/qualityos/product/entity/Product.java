@@ -33,6 +33,12 @@ public class Product extends TenantOwnedEntity {
     private String currentRevision = "A";
     private Instant archivedAt;
 
+    /** Days a batch keeps after it is completed, or null when it does not expire. */
+    private Integer shelfLifeDays;
+
+    /** For a repacked product: a batch expires no later than the lots and batches it was made from. */
+    private boolean expiresWithContents;
+
     public Product(String code) {
         this.code = code;
     }

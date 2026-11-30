@@ -659,13 +659,17 @@ public class InspectionService implements AttachmentPolicy {
 
     /** A conditional release of failed material is an exception, so it must state why. */
     @Transactional
-    public InspectionDetail dispose(UUID id, DispositionRequest request) {
+    public InspectionDetail dispose(UUID id, DispositionRequest request, java.util.Set<String> permissions) {
         Inspection inspection = lock(id);
         Disposition decision = request.disposition();
         if (decision == Disposition.CONDITIONAL_ACCEPTANCE && (request.note() == null || request.note().isBlank())) {
             throw new BusinessRuleException("Conditional acceptance needs a justification.");
         }
         Disposition previous = inspection.getDisposition();
+        boolean accepted = decision == Disposition.ACCEPT || decision == Disposition.CONDITIONAL_ACCEPTANCE;
+        if (accepted && inspection.getReturnItemId() != null) {
+            returns.requireRecallRelease(inspection.getReturnItemId(), request.recallReleaseReason(), permissions);
+        }
         inspection.dispose(decision);
         inspections.saveAndFlush(inspection);
         recordOutcome(inspection, decision.name(), decision.isFinal());

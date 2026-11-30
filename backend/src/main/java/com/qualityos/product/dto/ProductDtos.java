@@ -24,7 +24,9 @@ public final class ProductDtos {
             @NotBlank @Size(max = 20) String productType,
             UUID categoryId,
             @NotNull UUID uomId,
-            Long version) {
+            Long version,
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(36500) Integer shelfLifeDays,
+            Boolean expiresWithContents) {
     }
 
     public record ProductResponse(
@@ -36,7 +38,9 @@ public final class ProductDtos {
             UUID categoryId,
             UUID uomId,
             String currentRevision,
-            long version) {
+            long version,
+            Integer shelfLifeDays,
+            boolean expiresWithContents) {
     }
 
     public record ProductDetail(
@@ -68,6 +72,9 @@ public final class ProductDtos {
             String materialName,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantityPerUnit,
             UUID uomId) {
+    }
+
+    public record ExpiryRule(Integer shelfLifeDays, boolean withContents) {
     }
 
     public record ProductReference(UUID id, String code, String name, UUID uomId) {

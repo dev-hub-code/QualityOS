@@ -7,6 +7,8 @@ import {
   toReturnItems,
   recallBatchNumbers,
   toTransferItems,
+  expiryNote,
+  usableBatches,
 } from "./traceability";
 
 describe("parseSerials", () => {
@@ -164,5 +166,25 @@ describe("toTransferItems", () => {
       { lotId: "l-1", batchId: null, quantity: "4" },
       { lotId: null, batchId: "b-1", quantity: "2" },
     ]);
+  });
+});
+
+describe("batches that expire", () => {
+  it("offers unexpired stock, first expiring first and stock that keeps last", () => {
+    const batch = (expiryDate: string | null, expired = false, availableQuantity = "5") => ({
+      expiryDate,
+      expired,
+      availableQuantity,
+    });
+    const keeps = batch(null);
+    const late = batch("2027-01-01");
+    const soon = batch("2026-12-04");
+    expect(usableBatches([keeps, late, batch("2026-11-01", true), batch("2026-12-01", false, "0"), soon])).toEqual([
+      soon,
+      late,
+      keeps,
+    ]);
+    expect(expiryNote(soon)).toBe(", expires 4 Dec 2026");
+    expect(expiryNote(keeps)).toBe("");
   });
 });

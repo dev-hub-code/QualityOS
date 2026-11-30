@@ -113,6 +113,10 @@ class AdvancedManufacturingIT extends TraceabilityFixture {
                 quantity).andExpect(status().isCreated())), "$.data.items[0].id");
     }
 
+    private String machineStatus(String machine) {
+        return asDatabaseSuperuser().queryForObject("SELECT status FROM machines WHERE id = ?::uuid", String.class, machine);
+    }
+
     @Test
     void downtimeIsRecordedFromTheFloorFromMachinesAndByHand() throws Exception {
         String order = started("5");
@@ -219,6 +223,26 @@ class AdvancedManufacturingIT extends TraceabilityFixture {
                                 hourAgo.plus(30, ChronoUnit.MINUTES).toString()))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.minutes").value("30.0"));
+
+        // A breakdown entered by hand and left open takes the machine down; ending it puts the machine back.
+        Map<String, Object> breakdown = Map.of("machineId", machine, "category", "MACHINE_BREAKDOWN",
+                "startedAt", Instant.now().toString(), "reason", "Spindle seized");
+        String handStop = idOf(body(send(supervisor, "/downtime", breakdown).andExpect(status().isCreated())));
+        assertThat(machineStatus(machine)).isEqualTo("BREAKDOWN");
+        send(supervisor, "/downtime/" + handStop + "/end", Map.of()).andExpect(status().isOk());
+        assertThat(machineStatus(machine)).isEqualTo("AVAILABLE");
+        // Corrected to a reason that is not the machine's, it frees the machine; and back again, it stops it.
+        String second = idOf(body(send(supervisor, "/downtime", Map.of("machineId", machine,
+                "category", "MACHINE_BREAKDOWN", "startedAt", Instant.now().toString(), "reason", "Noise")))
+                );
+        for (String[] step : new String[][] {{"POWER_FAILURE", "AVAILABLE"}, {"MACHINE_BREAKDOWN", "BREAKDOWN"}}) {
+            as(supervisor, put(API + "/downtime/" + second).contentType("application/json")
+                    .content(json.writeValueAsString(Map.of("category", step[0])))).andExpect(status().isOk());
+            assertThat(machineStatus(machine)).isEqualTo(step[1]);
+        }
+        // Setting the machine back by hand ends the stop too.
+        send(owner, "/machines/" + machine + "/status", Map.of("status", "AVAILABLE")).andExpect(status().isOk());
+        as(owner, get(API + "/downtime/" + second)).andExpect(jsonPath("$.data.endedAt").isNotEmpty());
 
         // Summaries by category and by machine. They start the day before, so that a run just after midnight still
         // counts the stops of an hour ago in full.

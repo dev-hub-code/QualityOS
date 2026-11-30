@@ -319,7 +319,8 @@ public final class SubscriptionDtos {
             @Size(max = 500) String notes) {
     }
 
-    public record PaymentGateway(boolean available, String mode) {
+    /** @param paymentInReview money was taken that no invoice could use, so nothing more may be paid until it is dealt with */
+    public record PaymentGateway(boolean available, String mode, boolean paymentInReview) {
     }
 
     /**

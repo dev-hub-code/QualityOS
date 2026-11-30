@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { CreditNotes, InvoiceNote } from "@/components/billing/credit-notes";
-import { PayOnline } from "@/components/billing/pay-online";
+import { OpenInvoice } from "@/components/billing/open-invoice";
 import {
   formatDate,
   formatMoney,
@@ -141,15 +141,20 @@ function Billing() {
   );
   const queryClient = useQueryClient();
   const [returned, setReturned] = useState("");
+  const [failed, setFailed] = useState("");
+  // A payment reported made that has not reached us yet: not to be made again until we know.
+  const [awaited, setAwaited] = useState<{ orderId: string; invoiceId: string }>();
 
   // After Razorpay's checkout closes. Only the order is taken from it; the backend asks Razorpay what happened.
   const confirmOrder = useCallback(
-    (orderId: string, outcome: "paid" | "closed") => {
+    (invoiceId: string, orderId: string, outcome: "paid" | "closed") => {
       api
         .post<OrderConfirmation>(
           `/subscription/gateway-orders/${encodeURIComponent(orderId)}/confirm`,
         )
-        .then(({ status }) =>
+        .then(({ status }) => {
+          const unknown = status === "CREATING" || status === "ACTIVE";
+          setAwaited(outcome === "paid" && unknown ? { orderId, invoiceId } : undefined);
           // Closed without paying: nothing to say, unless money arrived all the same.
           setReturned(
             outcome === "closed" &&
@@ -157,9 +162,12 @@ function Billing() {
               status !== "NEEDS_REVIEW"
               ? ""
               : RETURNED[status],
-          ),
-        )
-        .catch((error: Error) => setReturned(error.message))
+          );
+        })
+        .catch((error: Error) => {
+          if (outcome === "paid") setAwaited({ orderId, invoiceId });
+          setReturned(error.message);
+        })
         .finally(() => queryClient.invalidateQueries());
     },
     [queryClient],
@@ -246,7 +254,10 @@ function Billing() {
                 confirm({
                   title: "Cancel your subscription?",
                   description:
-                    "It runs to the end of the period already paid for, then ends. You can keep it at any time before then.",
+                    "It runs to the end of the period already paid for, then ends. You can keep it at any time before then." +
+                    (open
+                      ? ` Invoice ${open.invoiceNumber} stays open, but you do not need to pay it. Paying it keeps your subscription.`
+                      : ""),
                   confirmLabel: "Cancel subscription",
                   danger: true,
                 }).then((ok) => {
@@ -259,22 +270,25 @@ function Billing() {
           )}
         </div>
       </Section>
-      {open && (
-        <div className="rounded-md border bg-muted px-3 py-2 text-sm">
-          <p role="status">
-            Invoice {open.invoiceNumber} for {formatMoney(open.total)} is due by{" "}
-            {formatCalendarDay(open.dueOn)}. The {open.planName} plan starts once it is paid.
-            Choosing another plan replaces this invoice.
-          </p>
-          {gateway.data?.available && (
-            <PayOnline
-              invoice={open}
-              testMode={gateway.data.mode === "sandbox"}
-              onDone={confirmOrder}
-            />
-          )}
-        </div>
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          {failed}
+        </p>
       )}
+      <OpenInvoice
+        invoice={open}
+        gateway={gateway.data}
+        cancelled={current.cancelledAt != null}
+        // Only while that invoice is still the one to pay.
+        awaiting={awaited !== undefined && awaited.invoiceId === open?.id}
+        onCheck={() => awaited && confirmOrder(awaited.invoiceId, awaited.orderId, "paid")}
+        onDone={confirmOrder}
+        onFailed={(text) => {
+          setFailed(text);
+          // The server may have replaced the invoice, or found it paid.
+          if (text) void queryClient.invalidateQueries();
+        }}
+      />
       <Section title="Plans">
         <fieldset className="mb-4 flex gap-4 text-sm">
           <legend className="sr-only">Billing period</legend>
@@ -328,7 +342,9 @@ function Billing() {
                   <TableHead>Issued</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Total</TableHead>
-                  <TableHead />
+                  <TableHead>
+                    <span className="sr-only">Download</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -349,6 +365,7 @@ function Billing() {
                     <TableCell>
                       <a
                         className="underline"
+                        aria-label={`PDF of invoice ${invoice.invoiceNumber}`}
                         href={`/api/v1/subscription/invoices/${invoice.id}/pdf`}
                       >
                         PDF

@@ -15,16 +15,18 @@ export function PayOnline({
   invoice,
   testMode,
   onDone,
+  onFailed,
 }: {
   invoice: Invoice;
   testMode: boolean;
   onDone: (orderId: string, outcome: "paid" | "closed") => void;
+  /** Told outside this component, since a refused invoice may be replaced and this go with it. "" clears it. */
+  onFailed: (message: string) => void;
 }) {
-  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   async function pay() {
-    setError("");
+    onFailed("");
     setPending(true);
     try {
       const checkout = await api.post<Checkout>(`/subscription/invoices/${invoice.id}/checkout`, {});
@@ -39,7 +41,7 @@ export function PayOnline({
       });
       onDone(checkout.orderId, outcome);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Something went wrong. Please try again.");
+      onFailed(failure instanceof Error ? failure.message : "Something went wrong. Please try again.");
     } finally {
       setPending(false);
     }
@@ -52,11 +54,6 @@ export function PayOnline({
       </Button>
       <span className="text-sm text-muted-foreground">UPI, cards, netbanking and wallets, through Razorpay.</span>
       {testMode && <p className="w-full text-sm text-muted-foreground">Test mode: no real money moves.</p>}
-      {error && (
-        <p role="alert" className="w-full text-sm text-destructive">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

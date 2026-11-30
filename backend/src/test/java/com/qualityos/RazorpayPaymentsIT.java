@@ -504,6 +504,109 @@ class RazorpayPaymentsIT extends AbstractIntegrationTest {
         assertThat(orderStatus(order + "#" + second.id())).isEqualTo("NEEDS_REVIEW");
     }
 
+    private ResultActions tryCheckout() throws Exception {
+        return as(owner, postJson(BASE + "/invoices/" + invoice + "/checkout", PHONE));
+    }
+
+    private void inReview(boolean expected) throws Exception {
+        as(owner, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(BASE + "/payment-gateway"))
+                .andExpect(jsonPath("$.data.paymentInReview").value(expected));
+    }
+
+    private void refundExtra(String reference) throws Exception {
+        doAnswer(call -> new RazorpayClient.GatewayRefund(call.getArgument(1), "rf", "SUCCESS", null))
+                .when(razorpay).refund(anyString(), anyString(), any(), anyString());
+        Session admin = operator();
+        as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/gateway-orders/"
+                + listed(admin, reference).getFirst().get("orderId") + "/refund", Map.of("reason", "Not applied")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void moneyThatCouldNotBeAppliedStopsAnotherPaymentUntilItIsRefunded() throws Exception {
+        inReview(false);
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total.subtract(BigDecimal.ONE)));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
+        assertThat(invoiceStatus()).isEqualTo("ISSUED");
+        inReview(true);
+        clearInvocations(razorpay);
+        tryCheckout().andExpect(status().isConflict()).andExpect(jsonPath("$.error.message")
+                .value(org.hamcrest.Matchers.containsString("do not need to pay again")));
+        verify(razorpay, never()).createOrder(anyString(), any(), anyString());
+        assertThat(orderStatuses()).hasSize(1);
+        refundExtra(order);
+        inReview(false);
+        assertThat(checkout()).isNotEqualTo(order);
+    }
+
+    @Test
+    void moneyThatCameTooLateForItsCreditIsNotBilledAgain() throws Exception {
+        String order = checkout();
+        asDatabaseSuperuser().update("UPDATE subscription_invoices SET proration_credit = 500, "
+                + "proration_note = 'Unused time', list_price = amount + 500, issued_on = "
+                + "current_date - 9, due_on = current_date - 2 WHERE id = ?::uuid", invoice);
+        razorpayHolds(order, payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
+        tryCheckout().andExpect(status().isConflict()).andExpect(jsonPath("$.error.message")
+                .value(org.hamcrest.Matchers.containsString("do not need to pay again")));
+        assertThat(invoiceStatus()).as("not replaced").isEqualTo("ISSUED");
+        // Nor by the new invoice, if the plan is chosen again and the one that was paid for goes.
+        String first = invoice;
+        chooseStarter(owner, "ANNUAL");
+        assertThat(invoice).isNotEqualTo(first);
+        tryCheckout().andExpect(status().isConflict());
+        inReview(true);
+    }
+
+    @Test
+    void aPaymentFoundAtCheckoutThatCannotBeAppliedSaysNotToPayAgain() throws Exception {
+        String order = checkout();
+        doReturn(java.util.Optional.of(new RazorpayClient.Order("order_x", order, "paid", total)))
+                .when(razorpay).findOrder(order);
+        razorpayHolds(order, payment("SUCCESS", total.subtract(BigDecimal.ONE)));
+        tryCheckout().andExpect(status().isConflict()).andExpect(jsonPath("$.error.message")
+                .value(org.hamcrest.Matchers.containsString("do not need to pay again")));
+    }
+
+    @Test
+    void moneyPutInReviewWhileCheckoutIsRunningStopsANewOrder() throws Exception {
+        String order = checkout();
+        doAnswer(call -> {
+            asDatabaseSuperuser().update("UPDATE gateway_orders SET status = 'NEEDS_REVIEW' WHERE gateway_order_id = ?",
+                    order);
+            return java.util.Optional.empty();
+        }).when(razorpay).findOrder(order);
+        tryCheckout().andExpect(status().isConflict()).andExpect(jsonPath("$.error.message")
+                .value(org.hamcrest.Matchers.containsString("do not need to pay again")));
+        assertThat(orderStatuses()).containsExactly("NEEDS_REVIEW");
+    }
+
+    @Test
+    void aSecondPaymentOfAPaidInvoiceDoesNotStopTheNextOne() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total), payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatuses()).contains("NEEDS_REVIEW");
+        inReview(false);
+        chooseStarter(owner, "ANNUAL");
+        checkout();
+    }
+
+    @Test
+    void anotherOrganisationsMoneyInReviewStopsNobodyElse() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total.subtract(BigDecimal.ONE)));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        inReview(true);
+        owner = register();
+        chooseStarter(owner, "MONTHLY");
+        inReview(false);
+        checkout();
+    }
+
     private String checkoutBody() throws Exception {
         return as(owner, postJson(BASE + "/invoices/" + invoice + "/checkout", PHONE))
                 .andReturn().getResponse().getContentAsString();

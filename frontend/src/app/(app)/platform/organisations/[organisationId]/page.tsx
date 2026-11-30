@@ -260,6 +260,7 @@ export default function PlatformOrganisationPage() {
                         size: "sm",
                         variant: "outline",
                       })}
+                      aria-label={`PDF of invoice ${invoice.invoiceNumber}`}
                       href={`/api/v1${path}/invoices/${invoice.id}/pdf`}
                     >
                       PDF

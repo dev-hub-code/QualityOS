@@ -362,6 +362,13 @@ public class ProductionService {
         return units;
     }
 
+    /** A unit already taken by another line of the same request is no longer on hand. */
+    static void requireAllTaken(int taken, List<FinishedProduct> units) {
+        if (taken != units.size()) {
+            throw new BusinessRuleException("A serial number is unknown, already shipped, or from another batch.");
+        }
+    }
+
     private UUID unitOf(ProductionBatch batch) {
         return products.references(Set.of(batch.getProductId())).get(batch.getProductId()).uomId();
     }

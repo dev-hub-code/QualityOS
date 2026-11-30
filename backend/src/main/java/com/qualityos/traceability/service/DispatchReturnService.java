@@ -1,5 +1,6 @@
 package com.qualityos.traceability.service;
 
+import com.qualityos.common.tenant.TenantContext;
 import com.qualityos.traceability.entity.ProductionBatch;
 import com.qualityos.quality.dto.QualityDtos.CustomerReturn;
 import com.qualityos.quality.dto.QualityDtos.NcrOutcome;
@@ -478,8 +479,9 @@ public class DispatchReturnService {
         item.decide(accepted, disposition);
         if (accepted) {
             batches.findForUpdate(item.getProductionBatchId()).orElseThrow().returnDispatched(item.getQuantity());
-            finishedProducts.findBySerialNumberIn(item.getSerialNumbers())
-                    .forEach(unit -> unit.setDispatchItemId(null));
+            if (!item.getSerialNumbers().isEmpty()) {
+                finishedProducts.takeBack(item.getSerialNumbers(), TenantContext.getCurrentUserId());
+            }
         }
         audit.record("RETURNED_GOODS_DECIDED", ENTITY, item.getReversalId(), null,
                 Map.of("disposition", disposition, "quantity", item.getQuantity()));

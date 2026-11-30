@@ -1524,6 +1524,8 @@ export interface PlatformDashboard {
   outstanding: number;
   outstandingInvoices: number;
   collected: number;
+  refunded: number;
+  netCollected: number;
   collectionRate: number | null;
   churnRate: number | null;
   plans: { name: string; count: number }[];
@@ -1767,6 +1769,8 @@ export interface PlatformAnalytics {
   plans: { name: string; count: number }[];
   outstanding: number;
   collected: number;
+  refunded: number;
+  netCollected: number;
   collectionRate: number | null;
   months: PlatformMonth[];
 }

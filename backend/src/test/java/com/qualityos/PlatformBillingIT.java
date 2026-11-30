@@ -77,6 +77,41 @@ class PlatformBillingIT extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())), "$.data.id");
     }
 
+    private java.math.BigDecimal figure(String page, String from, String to, String name) throws Exception {
+        return new java.math.BigDecimal(JsonPath.read(body(as(admin, get(PLATFORM + "/" + page + "?from=" + from + "&to="
+                + to)).andExpect(status().isOk())), "$.data." + name).toString());
+    }
+
+    @Test
+    void whatWasRefundedComesOffNetCollectedOnTheDayItWentBack() throws Exception {
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        String now = today.toString();
+        String before = today.minusDays(5).toString();
+        for (String page : List.of("dashboard", "analytics")) {
+            java.math.BigDecimal gross = figure(page, now, now, "collected");
+            java.math.BigDecimal refunded = figure(page, now, now, "refunded");
+            java.math.BigDecimal net = figure(page, now, now, "netCollected");
+            java.math.BigDecimal earlier = figure(page, before, before, "refunded");
+            Session customer = register();
+            String paid = invoice(customer);
+            pay(customer, paid, reference(), "1180", today).andExpect(status().isCreated());
+            for (Map.Entry<String, String> refund : Map.of(now, "100", before, "200").entrySet()) {
+                as(admin, postJson(organisation(customer) + "/invoices/" + paid + "/credit-notes", Map.of("amount",
+                        refund.getValue(), "reason", "Goodwill", "refundBy", "BANK", "reference", reference(),
+                        "refundedOn", refund.getKey(), "endAccess", false))).andExpect(status().isCreated());
+            }
+            assertThat(figure(page, now, now, "collected").subtract(gross)).isEqualByComparingTo("1180");
+            assertThat(figure(page, now, now, "refunded").subtract(refunded)).isEqualByComparingTo("118");
+            assertThat(figure(page, now, now, "netCollected").subtract(net)).isEqualByComparingTo("1062");
+            assertThat(figure(page, before, before, "refunded").subtract(earlier)).isEqualByComparingTo("236");
+            assertThat(figure(page, before, now, "refunded")).isGreaterThanOrEqualTo(new java.math.BigDecimal("354"));
+        }
+        assertThat(body(as(admin, get(PLATFORM + "/analytics/export?from=" + now + "&to=" + now))))
+                .contains("\"Refunded, with GST (INR)\",\"" + figure("analytics", now, now, "refunded")
+                        .toPlainString())
+                .contains("\"Gross collected, with GST (INR)\"", "\"Net collected, with GST (INR)\"");
+    }
+
     private ResultActions pay(Session session, String invoice, String reference, String amount, LocalDate on)
             throws Exception {
         return as(admin, postJson(organisation(session) + "/invoices/" + invoice + "/payments", Map.of(

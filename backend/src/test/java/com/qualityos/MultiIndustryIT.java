@@ -362,6 +362,140 @@ class MultiIndustryIT extends TraceabilityFixture {
     }
 
     @Test
+    void anExpiredBatchsCertificateSaysItExpired() throws Exception {
+        String batch = made(product(Map.of("shelfLifeDays", 365)), List.of());
+        assertThat(text(certificate(owner, "batchId=" + batch))).doesNotContain("expired");
+        asDatabaseSuperuser().update("UPDATE production_batches SET expiry_date = current_date - 1 WHERE id = ?::uuid",
+                batch);
+        assertThat(text(certificate(owner, "batchId=" + batch)))
+                .contains("EXPIRED. This batch expired on", "Expired on", "no longer be used or dispatched", "Conforms")
+                .doesNotContain("Use by");
+    }
+
+    // Serial corrections
+
+    private ResultActions correct(Session who, String batch, List<String> wrong, List<String> right) throws Exception {
+        return as(who, postJson("/api/v1/material-corrections", Map.of("productionBatchId", batch,
+                "serialNumbers", wrong, "correctedSerialNumbers", right, "reason", "Typed from the wrong sheet")));
+    }
+
+    private ResultActions decide(Session who, String id, String step) throws Exception {
+        return as(who, postJson("/api/v1/material-corrections/" + id + "/" + step,
+                Map.of("note", "Checked", "impactAcknowledged", true)));
+    }
+
+    private String submitted(String batch, List<String> wrong, List<String> right) throws Exception {
+        String id = idOf(body(correct(owner, batch, wrong, right).andExpect(status().isCreated())));
+        decide(owner, id, "submit").andExpect(status().isOk());
+        return id;
+    }
+
+    private List<String> serialsOf(String batch) throws Exception {
+        return JsonPath.read(body(as(owner, get("/api/v1/production-batches/" + batch))), "$.data.serialNumbers");
+    }
+
+    @Test
+    void wrongSerialNumbersAreReplacedOnceSomeoneElseApproves() throws Exception {
+        List<String> serials = serials(10);
+        List<String> wrong = serials.subList(0, 2);
+        List<String> right = serials(2);
+        String batch = made(product(Map.of("serialTracking", "ALWAYS")), serials);
+        Session approver = addMember(owner, "QUALITY_MANAGER");
+        String id = submitted(batch, wrong, right);
+        decide(owner, id, "approve").andExpect(status().isUnprocessableContent());
+        assertThat(serialsOf(batch)).containsAll(wrong);
+        decide(approver, id, "approve").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPLIED"))
+                .andExpect(jsonPath("$.data.changes[0].originalValue").value(String.join(", ", wrong)))
+                .andExpect(jsonPath("$.data.changes[0].correctedValue").value(String.join(", ", right)));
+        assertThat(serialsOf(batch)).hasSize(10).containsAll(right).doesNotContainAnyElementsOf(wrong);
+        assertThat(asDatabaseSuperuser().queryForObject("SELECT count(*) FROM audit_logs WHERE tenant_id = ? "
+                + "AND action = 'SERIALS_CORRECTED'", Long.class, owner.tenantId())).isEqualTo(1);
+        as(owner, get("/api/v1/material-corrections/" + id)).andExpect(jsonPath("$.data.targetType").value("SERIALS"));
+    }
+
+    @Test
+    void aSerialNumberThatHasLeftSinceIsNotCorrected() throws Exception {
+        List<String> serials = serials(10);
+        String batch = made(product(Map.of("serialTracking", "ALWAYS")), serials);
+        String id = submitted(batch, serials.subList(0, 1), List.of());
+        dispatch(customer(), batch, "1", serials.subList(0, 1)).andExpect(status().isCreated());
+        decide(addMember(owner, "QUALITY_MANAGER"), id, "approve").andExpect(status().isUnprocessableContent());
+        correct(owner, batch, serials.subList(0, 1), List.of()).andExpect(status().isUnprocessableContent());
+        assertThat(serialsOf(batch)).contains(serials.getFirst());
+    }
+
+    @Test
+    void onlyUsableCorrectionsOfABatchsOwnSerialNumbersAreTaken() throws Exception {
+        List<String> serials = serials(10);
+        String batch = made(product(Map.of("serialTracking", "ALWAYS")), serials);
+        List<String> elsewhere = serials(1);
+        made(product(Map.of("serialTracking", "ALWAYS")), elsewhere);
+        correct(owner, batch, elsewhere, List.of()).andExpect(status().isUnprocessableContent());
+        correct(owner, batch, serials.subList(0, 1), elsewhere).andExpect(status().isConflict());
+        correct(owner, batch, serials.subList(0, 2), serials(1)).andExpect(status().isUnprocessableContent());
+        correct(owner, batch, List.of(), List.of()).andExpect(status().isUnprocessableContent());
+        correct(owner, batch, List.of(serials.get(0), serials.get(0)), List.of())
+                .andExpect(status().isUnprocessableContent());
+        correct(addMember(owner, "PRODUCTION_MANAGER"), batch, serials.subList(0, 1), List.of())
+                .andExpect(status().isForbidden());
+        correct(register(), batch, serials.subList(0, 1), List.of()).andExpect(status().isNotFound());
+        Session elsewhereOnly = addMember(owner, "QUALITY_MANAGER");
+        limit(elsewhereOnly, facility(owner));
+        correct(elsewhereOnly, batch, serials.subList(0, 1), List.of()).andExpect(status().isNotFound());
+        as(owner, postJson("/api/v1/recalls", Map.of("batchNumbers", List.of(numberOf(batch)), "recallDate", TODAY,
+                "reason", "Leak", "instructions", "Return"))).andExpect(status().is2xxSuccessful());
+        correct(owner, batch, serials.subList(0, 1), List.of()).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString("under recall")));
+    }
+
+    // Data checks
+
+    private void found(Session who, String code, int total) throws Exception {
+        as(who, get("/api/v1/data-checks")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.code=='" + code + "')].total").value(total));
+    }
+
+    @Test
+    void recordsThatDoNotMeetTheRulesAreFoundAndPutRight() throws Exception {
+        String stray = made(product(Map.of("serialTracking", "NEVER")), List.of());
+        List<String> unwanted = serials(2);
+        unwanted.forEach(serial -> asDatabaseSuperuser().update("INSERT INTO finished_products (id, tenant_id, "
+                + "serial_number, production_batch_id, created_at) SELECT gen_random_uuid(), tenant_id, ?, id, now() "
+                + "FROM production_batches WHERE id = ?::uuid", serial, stray));
+        String partial = made(product(Map.of("serialTracking", "ALWAYS")), serials(9));
+        String undated = made(product(Map.of("shelfLifeDays", 30)), List.of());
+        asDatabaseSuperuser().update("UPDATE production_batches SET expiry_date = NULL WHERE id = ?::uuid", undated);
+        String behind = made(product(Map.of("serialTracking", "ALWAYS")), serials(10));
+        asDatabaseSuperuser().update("UPDATE production_batches SET transferred_quantity = 4 WHERE id = ?::uuid", behind);
+        for (String code : List.of("SERIALS_NOT_WANTED", "SERIALS_INCOMPLETE", "BATCH_WITHOUT_EXPIRY",
+                "SERIALS_LEFT_BEHIND")) {
+            found(owner, code, 1);
+        }
+        found(owner, "BREAKDOWN_NOT_ON_MACHINE", 0);
+        as(owner, get("/api/v1/data-checks"))
+                .andExpect(jsonPath("$.data[?(@.code=='SERIALS_INCOMPLETE')].records[0].detail")
+                        .value(containsStringIn("9 of 10 on hand have one")));
+        // Only their own plant's, only their own organisation's, and only for those who may put them right.
+        Session local = addMember(owner, "PRODUCTION_MANAGER");
+        limit(local, place(partial));
+        found(local, "SERIALS_INCOMPLETE", 1);
+        found(local, "SERIALS_NOT_WANTED", 0);
+        found(register(), "SERIALS_INCOMPLETE", 0);
+        as(addMember(owner, "VIEWER"), get("/api/v1/data-checks")).andExpect(status().isForbidden());
+        // A product without serial numbers may only lose them.
+        correct(owner, stray, unwanted, serials(2)).andExpect(status().isUnprocessableContent());
+        decide(addMember(owner, "QUALITY_MANAGER"), submitted(stray, unwanted, List.of()), "approve")
+                .andExpect(status().isOk());
+        assertThat(serialsOf(stray)).isEmpty();
+        found(owner, "SERIALS_NOT_WANTED", 0);
+    }
+
+    private static org.hamcrest.Matcher<Iterable<? super String>> containsStringIn(String text) {
+        return org.hamcrest.Matchers.hasItem(containsString(text));
+    }
+
+    @Test
     void aBatchWaitingRejectedOrRecalledHasNoCertificate() throws Exception {
         String waiting = startBatch(product());
         certificate(owner, "batchId=" + waiting).andExpect(status().isUnprocessableContent());

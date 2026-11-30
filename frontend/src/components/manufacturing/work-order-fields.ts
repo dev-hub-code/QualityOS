@@ -18,6 +18,9 @@ export function workOrderFields(products: FieldOption[], facilities: FieldOption
     { name: "plannedStart", label: "Planned start", type: "date", required: true },
     { name: "plannedEnd", label: "Planned end", type: "date", required: true },
     { name: "priority", label: "Priority", type: "select", options: PRIORITIES },
+    ...(fromPlan
+      ? [{ name: "overPlanReason", label: "Why it is more than planned (needed when it is)", type: "textarea" } as FieldDef]
+      : []),
     { name: "notes", label: "Notes", type: "textarea" },
   ];
 }

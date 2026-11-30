@@ -105,6 +105,7 @@ public class CertificateOfAnalysis {
         model.put("made", made.completedAt() == null ? "" : DayLabels.label(LocalDate.ofInstant(made.completedAt(), zone)));
         model.put("transferred", !made.id().equals(batch.id()));
         model.put("expires", batch.expiryDate() != null);
+        model.put("expired", batch.expired());
         model.put("expiry", batch.expiryDate() == null ? "" : DayLabels.label(batch.expiryDate()));
         model.put("quantity", Quantities.label(batch.producedQuantity(), materials.unitCode(batch.uomId())));
         model.put("inspection", inspection);

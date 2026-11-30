@@ -29,18 +29,20 @@ td { font-size: 8.5pt; overflow-wrap: break-word; word-wrap: break-word; }
 .meta td { border: none; padding: 1pt 8pt 1pt 0; }
 .meta .label { width: 30mm; color: #555; }
   .organisation-logo { height: 12mm; margin-bottom: 3mm; }
+  .expired { border: 1.5pt solid #000; padding: 4pt; }
 </style>
 </head>
 <body>
 <!--organisation-logo-->
 <h1>Certificate of analysis</h1>
 <p class="muted">{{organizationName}}</p>
+{{#expired}}<p class="expired"><strong>EXPIRED. This batch expired on {{expiry}}. It may no longer be used or dispatched. The results are those found at release.</strong></p>{{/expired}}
 
 <table class="meta">
 <tr><td class="label">Product</td><td>{{batch.productCode}} – {{batch.productName}}</td></tr>
 <tr><td class="label">Batch</td><td>{{batch.batchNumber}}{{#transferred}} (made as {{madeAs}}){{/transferred}}, {{quantity}}</td></tr>
 <tr><td class="label">Made on</td><td>{{made}}</td></tr>
-{{#expires}}<tr><td class="label">Use by</td><td>{{expiry}}</td></tr>{{/expires}}
+{{#expires}}<tr><td class="label">{{#expired}}Expired on{{/expired}}{{^expired}}Use by{{/expired}}</td><td>{{expiry}}</td></tr>{{/expires}}
 {{#hasDispatch}}<tr><td class="label">Customer</td><td>{{customer}}</td></tr>
 <tr><td class="label">Dispatch</td><td>{{dispatch}}, {{sent}}</td></tr>{{/hasDispatch}}
 <tr><td class="label">Inspection</td><td>{{inspection.inspectionNumber}}, {{inspection.specification.templateName}} v{{inspection.specification.versionNumber}}</td></tr>

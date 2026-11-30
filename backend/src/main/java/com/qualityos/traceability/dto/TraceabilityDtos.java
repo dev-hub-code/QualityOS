@@ -84,7 +84,12 @@ public final class TraceabilityDtos {
             @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
             UUID correctedLotId,
             /* The unit the quantity is in. Left out, it is the lot's or batch's own: the corrected lot's, when there is one. */
-            UUID uomId) {
+            UUID uomId,
+            /* To correct a batch's serial numbers: the batch, and those that are wrong. */
+            UUID productionBatchId,
+            @Size(max = 500) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* What each should have been, in the same order. Left out, the numbers are removed. */
+            @Size(max = 500) List<@NotBlank @Size(max = 100) String> correctedSerialNumbers) {
     }
 
     /** @param impactAcknowledged required when the material has gone further than the lot itself */
@@ -92,6 +97,13 @@ public final class TraceabilityDtos {
     }
 
     public record CorrectionNoteRequest(@NotBlank @Size(max = 1000) String note) {
+    }
+
+    /** Records made before a rule existed that do not meet it. {@code total} may be more than are listed. */
+    public record DataCheck(String code, long total, List<DataCheckRecord> records) {
+    }
+
+    public record DataCheckRecord(String reference, String detail, String link) {
     }
 
     public record CorrectionChange(String field, String originalValue, String correctedValue) {

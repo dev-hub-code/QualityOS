@@ -53,7 +53,7 @@
   - The closure review now lists **"Still in your plants"**, meaning each recalled batch that is not rejected and still has stock available. For example: "PB-2026-00002 (GM100): 104 PCS, PB-2026-00002-T1 (GM100): 190 PCS".
   - Closure is refused while any is listed, unless that stock is dealt with. The message: "Recalled stock is still in your plants, and nothing stops it being dispatched once the recall closes: … Reject it, such as with an outgoing inspection, or confirm it is cleared for sale and say why in the note."
   - When stock is on hand, the closure request offers a second box: "I confirm the recalled stock still on hand is cleared for sale, as explained in the note". This covers stock that was retested and cleared.
-  - The check is made again when a second person approves the closure, as the customer checks already were.
+  - **Correction, 30 Nov:** this report first said the check is made again when a second person approves. It was not: approval took the stock and the goods with customers as confirmed. A repository review found this, and PR #193 fixed it.
 
 ### Observations
 
@@ -168,11 +168,13 @@ These were checked and are not defects:
 
 ## 6. Fix status
 
-H1 is fixed in the working tree (not yet committed). The images were rebuilt, and the fix was re-tested in the browser on the Narmada Agro Foods organisation. O4 to O9 are still open.
+**Restart, 29 Nov:** round 11 was restarted from signup after the H1 fix, and that run does not count as a verification. A wrong button name in the test harness left the production plan in draft, so stages 12 to 18, including the recall, failed. It was stopped at stage 22. The H1 re-test below is the one made in the original run.
+
+H1 was merged in PR #192, with the approval check following in PR #193. The images were rebuilt, and the fix was re-tested in the browser on the Narmada Agro Foods organisation. O4 to O9 are still open.
 
 | ID | Fix | Tests | Re-tested |
 |---|---|---|---|
-| H1 | The closure review lists recalled batches that are not rejected and still have stock (`stockOnHand`). Closure is refused while any is listed, unless the request confirms it is cleared for sale (`releaseStock`). The approval checks again. The recall page shows "Still in your plants", and offers the confirmation box only while there is stock. | `RecallIT`: recalledStockStillOnHandMustBeRejectedBeforeClosure, recalledStockClearedForSaleIsConfirmedWithTheClosureRequest; whatIsMadeFromARecalledBatchIsHeldUntilTheRecallCloses was updated to confirm the release. `RecallPdfSamplesTest` was updated for the new field. | RCL-2 on PB-2. Closure was refused, naming both batches. INS-15 rejected PB-2-T1 at Kolkata, and closure was refused again for PB-2 at Vadodara. INS-16 rejected PB-2, after which "Still in your plants" read "None". The request went through, and the second QM closed the recall. Neither batch is offered for dispatch. |
+| H1 | The closure review lists recalled batches that are not rejected and still have stock (`stockOnHand`). Closure is refused while any is listed, unless the request confirms it is cleared for sale (`releaseStock`). The approval did not check again until PR #193. The recall page shows "Still in your plants", and offers the confirmation box only while there is stock. | `RecallIT`: recalledStockStillOnHandMustBeRejectedBeforeClosure, recalledStockClearedForSaleIsConfirmedWithTheClosureRequest; whatIsMadeFromARecalledBatchIsHeldUntilTheRecallCloses was updated to confirm the release. `RecallPdfSamplesTest` was updated for the new field. | RCL-2 on PB-2. Closure was refused, naming both batches. INS-15 rejected PB-2-T1 at Kolkata, and closure was refused again for PB-2 at Vadodara. INS-16 rejected PB-2, after which "Still in your plants" read "None". The request went through, and the second QM closed the recall. Neither batch is offered for dispatch. |
 
 Checks:
 - **Backend:** `mvn verify` ran 209 unit tests and 811 integration tests, all passing.

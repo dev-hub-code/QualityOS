@@ -544,4 +544,43 @@ public class TraceabilityService {
                 permissions.contains(Permissions.INSPECTION_VIEW) ? inspected : List.of(),
                 permissions.contains(Permissions.NCR_VIEW) ? raised : List.of());
     }
+
+    /**
+     * Goods of these batches that are neither with a customer nor in stock: returns not decided yet, and transfers not
+     * received yet. Each reads such as "RET-2026-00003 (PB-2026-00002): 30 PCS".
+     */
+    @Transactional(readOnly = true)
+    public List<String> undecided(Collection<UUID> batchIds) {
+        if (batchIds.isEmpty()) {
+            return List.of();
+        }
+        String in = String.join(",", java.util.Collections.nCopies(batchIds.size(), "?"));
+        String sql = """
+                SELECT r.reversal_number AS number, i.production_batch_id AS batch_id, i.quantity
+                FROM dispatch_reversal_items i
+                JOIN dispatch_reversals r ON r.tenant_id = i.tenant_id AND r.id = i.reversal_id
+                WHERE i.tenant_id = ? AND i.status IN ('EXPECTED', 'RETURN_RECEIVED', 'PENDING_INSPECTION')
+                  AND i.production_batch_id IN (%1$s)
+                UNION ALL
+                SELECT t.transfer_number, i.source_batch_id, i.quantity
+                FROM stock_transfer_items i
+                JOIN stock_transfers t ON t.tenant_id = i.tenant_id AND t.id = i.transfer_id
+                WHERE i.tenant_id = ? AND t.status = 'IN_TRANSIT' AND i.source_batch_id IN (%1$s)
+                ORDER BY 1
+                """.formatted(in);
+        UUID tenant = TenantContext.getCurrentTenantId();
+        List<Object> args = new ArrayList<>();
+        for (int part = 0; part < 2; part++) {
+            args.add(tenant);
+            args.addAll(batchIds);
+        }
+        Map<UUID, ProductionBatchView> views = production.views(Set.copyOf(batchIds)).stream()
+                .collect(Collectors.toMap(ProductionBatchView::id, view -> view));
+        return jdbc.query(sql, (row, n) -> {
+            ProductionBatchView batch = views.get(row.getObject("batch_id", UUID.class));
+            return "%s (%s): %s".formatted(row.getString("number"), batch.batchNumber(),
+                    com.qualityos.common.util.Quantities.label(row.getBigDecimal("quantity"),
+                            materials.unitCode(batch.uomId())));
+        }, args.toArray());
+    }
 }

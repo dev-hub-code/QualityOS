@@ -378,7 +378,7 @@ public class RecallService implements AttachmentPolicy {
             throw new BusinessRuleException("This recall cannot close yet: " + String.join(" ", review.blockers()));
         }
         recall.requestClosure(TenantContext.getCurrentUserId(), request.note().trim(), Instant.now(),
-                request.accepted() ? outstandingByUnit(covered) : Map.of(),
+                request.accepted() ? outstandingByDispatch(covered) : Map.of(),
                 request.stockReleased() ? stockByBatch(covered) : Map.of());
         recalls.flush();
         audit.record("RECALL_CLOSURE_REQUESTED", ENTITY, id);
@@ -411,7 +411,8 @@ public class RecallService implements AttachmentPolicy {
     public RecallDetail close(UUID id, String note, Set<String> permissions) {
         Recall recall = lock(id);
         RecallScope covered = syncedScope(recall, permissions);
-        boolean outstandingAccepted = confirmedByRequest(recall.getClosureAcceptedOutstanding(), outstandingByUnit(covered));
+        boolean outstandingAccepted = confirmedByRequest(recall.getClosureAcceptedOutstanding(),
+                outstandingByDispatch(covered));
         boolean stockReleased = confirmedByRequest(recall.getClosureReleasedStock(), stockByBatch(covered));
         ClosureReview review = review(recall, covered, outstandingAccepted, stockReleased);
         if (!review.blockers().isEmpty()) {
@@ -627,7 +628,7 @@ public class RecallService implements AttachmentPolicy {
             return review(recall, covered, true, true);
         }
         return review(recall, covered,
-                confirmedByRequest(recall.getClosureAcceptedOutstanding(), outstandingByUnit(covered)),
+                confirmedByRequest(recall.getClosureAcceptedOutstanding(), outstandingByDispatch(covered)),
                 confirmedByRequest(recall.getClosureReleasedStock(), stockByBatch(covered)));
     }
 
@@ -638,10 +639,13 @@ public class RecallService implements AttachmentPolicy {
                 entry -> entry.getValue().compareTo(covered.getOrDefault(entry.getKey(), BigDecimal.ZERO)) <= 0);
     }
 
-    /** Goods still with customers, by unit code. */
-    private static Map<String, BigDecimal> outstandingByUnit(RecallScope covered) {
+    /**
+     * Goods still with customers, by dispatch and unit. A total would let goods returned by one customer hide goods
+     * sent to another.
+     */
+    private static Map<String, BigDecimal> outstandingByDispatch(RecallScope covered) {
         return covered.lines().stream().filter(line -> line.outstandingQuantity().signum() > 0)
-                .collect(Collectors.toMap(line -> java.util.Objects.requireNonNullElse(line.unit(), ""),
+                .collect(Collectors.toMap(line -> line.dispatchId() + "|" + Objects.requireNonNullElse(line.unit(), ""),
                         RecallLine::outstandingQuantity, BigDecimal::add));
     }
 
@@ -687,6 +691,13 @@ public class RecallService implements AttachmentPolicy {
             blockers.add("Recalled stock is still in your plants, and nothing stops it being dispatched once the recall "
                     + "closes: " + String.join(", ", stockOnHand) + ". Reject it, such as with an outgoing inspection, "
                     + "or confirm it is cleared for sale and say why in the note.");
+        }
+        // Once the recall closes, an accepted return or a received transfer would put recalled goods on sale.
+        List<String> undecided = traceability.undecided(
+                covered.batches().stream().map(ProductionBatchView::id).toList());
+        if (!undecided.isEmpty()) {
+            blockers.add("Recalled goods are still being returned or moved between plants: " + String.join(", ", undecided)
+                    + ". Inspect or cancel each return, and receive or cancel each transfer, first.");
         }
         Optional<Boolean> capaClosed = Optional.ofNullable(recall.getCapaId()).flatMap(capas::isClosed);
         if (capaClosed.isPresent() && !capaClosed.get()) {

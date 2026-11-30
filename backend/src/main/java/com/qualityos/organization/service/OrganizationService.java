@@ -55,7 +55,7 @@ public class OrganizationService {
         tenant.requireVersion(request.version());
         Map<String, Object> previous = snapshot(tenant);
         tenant.setName(request.name());
-        tenant.setLegalName(request.legalName());
+        tenant.setLegalName(StringUtils.hasText(request.legalName()) ? request.legalName().trim() : null);
         tenant.setGstin(StringUtils.hasText(request.gstin()) ? request.gstin() : null);
         tenant.setIndustry(request.industry());
         tenant.setCountryCode(request.countryCode());

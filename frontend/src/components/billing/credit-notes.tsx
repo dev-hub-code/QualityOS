@@ -1,11 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { RefundDialog } from "@/components/platform/billing-dialogs";
 import {
   formatDate,
   formatMoney,
 } from "@/components/billing/subscription-banner";
 import {
+  QueryState,
   Section,
   StatusBadge,
   useAction,
@@ -36,6 +39,7 @@ export function CreditNotes({
   canRefresh?: boolean;
 }) {
   const { run, message } = useAction();
+  const [retrying, setRetrying] = useState<CreditNote | null>(null);
   const { data: notes = [] } = useQuery({
     queryKey: [`${path}/credit-notes`],
     queryFn: () => api.get<CreditNote[]>(`${path}/credit-notes`),
@@ -82,6 +86,15 @@ export function CreditNotes({
                   Check refund
                 </Button>
               )}
+            {canRefresh && note.refund?.status === "FAILED" && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setRetrying(note)}
+              >
+                Refund again
+              </Button>
+            )}
             <a
               className={buttonVariants({ size: "sm", variant: "outline" })}
               aria-label={`PDF of credit note ${note.creditNoteNumber}`}
@@ -92,6 +105,13 @@ export function CreditNotes({
           </li>
         ))}
       </ul>
+      {retrying?.refund && (
+        <RefundDialog
+          title={`Refund ${formatMoney(retrying.total)} for ${retrying.creditNoteNumber} again`}
+          path={`${path}/refunds/${retrying.refund.id}/retry`}
+          onClose={() => setRetrying(null)}
+        />
+      )}
     </Section>
   );
 }
@@ -112,10 +132,18 @@ export function CreditNoteDialog({
   onClose: () => void;
 }) {
   const refresh = useRefresh();
+  const creditable = `${path}/invoices/${invoice.id}/creditable`;
+  // Never from the cache: an earlier credit note or a change of plan leaves less.
+  const { data: left, error } = useQuery({
+    queryKey: [creditable],
+    queryFn: () => api.get<number>(creditable),
+    gcTime: 0,
+  });
+  if (left === undefined) return <QueryState error={error} />;
   const fields: FieldDef[] = [
     {
       name: "amount",
-      label: `Amount before GST (up to ${formatMoney(invoice.amount)})`,
+      label: `Amount before GST (up to ${formatMoney(left)})`,
       type: "decimal",
       required: true,
     },
@@ -139,7 +167,7 @@ export function CreditNoteDialog({
     <RecordDialog
       title={`Credit note against ${invoice.invoiceNumber}`}
       fields={fields}
-      record={{ amount: invoice.amount.toFixed(2), refundBy: "GATEWAY" }}
+      record={{ amount: left.toFixed(2), refundBy: "GATEWAY" }}
       onClose={onClose}
       onSubmit={async (values) => {
         await api.post(`${path}/invoices/${invoice.id}/credit-notes`, {

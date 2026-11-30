@@ -607,6 +607,249 @@ class RazorpayPaymentsIT extends AbstractIntegrationTest {
         checkout();
     }
 
+    private void razorpayRefunds(String status) {
+        doAnswer(call -> new RazorpayClient.GatewayRefund(call.getArgument(1), "rf", status,
+                "FAILED".equals(status) ? "Not enough balance" : null))
+                .when(razorpay).refund(anyString(), anyString(), any(), anyString());
+    }
+
+    private String inReviewFor(BigDecimal amount) throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", amount));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
+        return order;
+    }
+
+    private ResultActions refundOrder(Session admin, String order, Map<String, Object> request) throws Exception {
+        return as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/gateway-orders/"
+                + listed(admin, order).getFirst().get("orderId") + "/refund", request));
+    }
+
+    private ResultActions byHand(Session admin, String reference) throws Exception {
+        return as(admin, postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/invoices/" + invoice
+                + "/payments", Map.of("reference", reference, "amount", total.toPlainString(), "failed", false,
+                "method", "NEFT", "paidOn", java.time.LocalDate.now().toString())));
+    }
+
+    @Test
+    void whatCameInIsShownWithWhyAndRefundedNotWhatWasAskedFor() throws Exception {
+        String order = inReviewFor(new BigDecimal("1000.00"));
+        Session admin = operator();
+        assertThat(listed(admin, order)).singleElement().satisfies(row -> {
+            assertThat(new BigDecimal(row.get("amount").toString())).isEqualByComparingTo("1000");
+            assertThat((String) row.get("reason")).contains("must match the invoice total");
+            assertThat(row).containsEntry("currency", "INR").containsEntry("paidByHand", null);
+        });
+        razorpayRefunds("SUCCESS");
+        refundOrder(admin, order, Map.of("reason", "Wrong amount")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amount").value(1000.0));
+        verify(razorpay).refund(eq(order), anyString(), argThat(v -> v.compareTo(new BigDecimal("1000")) == 0), anyString());
+        assertThat(audited("PAYMENT_REFUNDED")).isEqualTo(1);
+    }
+
+    @Test
+    void aPaymentRazorpayGivesNoAmountForIsRefundedOnlyOnceItDoes() throws Exception {
+        String order = inReviewFor(null);
+        Session admin = operator();
+        assertThat(listed(admin, order).getFirst()).containsEntry("amount", null);
+        refundOrder(admin, order, Map.of("reason", "x")).andExpect(status().isUnprocessableContent());
+        refundOrder(admin, order, Map.of("reason", "x", "refundBy", "BANK", "reference", "BR-" + UUID.randomUUID(),
+                "refundedOn", java.time.LocalDate.now().toString())).andExpect(status().isUnprocessableContent());
+        assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
+        String taken = asDatabaseSuperuser().queryForObject("SELECT payment_id FROM gateway_orders WHERE "
+                + "gateway_order_id = ?", String.class, order);
+        razorpayHolds(order, payment("SUCCESS", new BigDecimal("7")),
+                new RazorpayClient.Payment(taken, "SUCCESS", new BigDecimal("250"), "INR", "upi", null));
+        razorpayRefunds("SUCCESS");
+        refundOrder(admin, order, Map.of("reason", "x")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amount").value(250.0));
+    }
+
+    @Test
+    void amongSeveralPaymentsTheOneInReviewIsNeverGuessed() throws Exception {
+        String order = inReviewFor(null);
+        asDatabaseSuperuser().update("UPDATE gateway_orders SET payment_id = NULL WHERE gateway_order_id = ?", order);
+        razorpayHolds(order, payment("SUCCESS", new BigDecimal("7")), payment("SUCCESS", new BigDecimal("250")));
+        refundOrder(operator(), order, Map.of("reason", "x")).andExpect(status().isUnprocessableContent());
+        assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
+    }
+
+    @Test
+    void anOrderNotInReviewIsNeitherRefundedNorGivenAPayment() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total));
+        String id = asDatabaseSuperuser().queryForObject("SELECT id::text FROM gateway_orders WHERE "
+                + "gateway_order_id = ?", String.class, order);
+        as(operator(), postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/gateway-orders/" + id
+                + "/refund", Map.of("reason", "x"))).andExpect(status().isConflict());
+        assertThat(asDatabaseSuperuser().queryForObject("SELECT payment_id FROM gateway_orders WHERE id = ?::uuid",
+                String.class, id)).isNull();
+    }
+
+    @Test
+    void aGoodPaymentThroughRazorpayIsStillAppliedDuringAReview() throws Exception {
+        String wrong = checkout();
+        chooseStarter(owner, "ANNUAL");
+        String good = checkout();
+        razorpayHolds(wrong, payment("SUCCESS", new BigDecimal("1000.00")));
+        webhook(wrong, "test-secret").andExpect(status().isOk());
+        assertThat(orderStatus(wrong)).isEqualTo("NEEDS_REVIEW");
+        razorpayHolds(good, payment("SUCCESS", total));
+        webhook(good, "test-secret").andExpect(status().isOk());
+        assertThat(invoiceStatus()).isEqualTo("PAID");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"PENDING", "SUCCESS"})
+    void aRefundNotKnownToHaveFailedIsNeverMadeAgain(String outcome) throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        Session admin = operator();
+        String path = "/api/v1/platform/organisations/" + owner.tenantId();
+        razorpayRefunds(outcome);
+        String refund = JsonPath.read(as(admin, postJson(path + "/invoices/" + invoice + "/credit-notes",
+                Map.of("amount", "100", "reason", "Goodwill", "refundBy", "GATEWAY", "endAccess", false)))
+                .andReturn().getResponse().getContentAsString(), "$.data.refund.id");
+        clearInvocations(razorpay);
+        as(admin, postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x"))).andExpect(status().isConflict());
+        verify(razorpay, never()).refund(anyString(), anyString(), any(), anyString());
+    }
+
+    @Test
+    void aPaymentInAnotherCurrencySaysSo() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, inDollars());
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(listed(operator(), order).getFirst()).containsEntry("currency", "USD");
+    }
+
+    @Test
+    void aSecondPaymentIsListedForItsOwnAmount() throws Exception {
+        String order = checkout();
+        RazorpayClient.Payment second = payment("SUCCESS", new BigDecimal("500.00"));
+        razorpayHolds(order, payment("SUCCESS", total), second);
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(listed(operator(), order + "#" + second.id())).singleElement().satisfies(row -> {
+            assertThat(new BigDecimal(row.get("amount").toString())).isEqualByComparingTo("500");
+            assertThat(row).containsEntry("reason", "A second payment on the same order");
+        });
+    }
+
+    @Test
+    void moneyInReviewCannotBeRecordedByHandUntilItIsRefunded() throws Exception {
+        String order = inReviewFor(new BigDecimal("1000.00"));
+        Session admin = operator();
+        byHand(admin, "HAND-" + UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.error.message")
+                .value(org.hamcrest.Matchers.containsString("waiting for review")));
+        assertThat(invoiceStatus()).isEqualTo("ISSUED");
+        razorpayRefunds("SUCCESS");
+        refundOrder(admin, order, Map.of("reason", "x")).andExpect(status().isOk());
+        byHand(admin, "HAND-" + UUID.randomUUID()).andExpect(status().isCreated());
+    }
+
+    @Test
+    void moneyOnAnInvoiceSinceReplacedCannotBeRecordedByHandEither() throws Exception {
+        inReviewFor(new BigDecimal("1000.00"));
+        chooseStarter(owner, "ANNUAL");
+        byHand(operator(), "HAND-" + UUID.randomUUID()).andExpect(status().isConflict());
+    }
+
+    @Test
+    void aFailedPaymentCanStillBeNotedDuringAReview() throws Exception {
+        inReviewFor(new BigDecimal("1000.00"));
+        as(operator(), postJson("/api/v1/platform/organisations/" + owner.tenantId() + "/invoices/" + invoice
+                + "/payments", Map.of("reference", "F-" + UUID.randomUUID(), "amount", "1", "failed", true,
+                "failureReason", "Bounced", "method", "CHEQUE", "paidOn", java.time.LocalDate.now().toString()))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void theQueueWarnsOfAPaymentAlreadyRecordedByHand() throws Exception {
+        String order = checkout();
+        Session admin = operator();
+        String reference = "HAND-" + UUID.randomUUID();
+        byHand(admin, reference).andExpect(status().isCreated());
+        razorpayHolds(order, payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        assertThat(listed(admin, order).getFirst()).containsEntry("paidByHand", reference);
+    }
+
+    @Test
+    void moneyInReviewCanBeRefundedByBankWhenTheGatewayCannot() throws Exception {
+        String order = inReviewFor(new BigDecimal("1000.00"));
+        Session admin = operator();
+        razorpayRefunds("FAILED");
+        refundOrder(admin, order, Map.of("reason", "x")).andExpect(status().isOk());
+        assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
+        refundOrder(admin, order, Map.of("reason", "x", "refundBy", "BANK")).andExpect(status().isUnprocessableContent());
+        String reference = "BR-" + UUID.randomUUID();
+        clearInvocations(razorpay);
+        refundOrder(admin, order, Map.of("reason", "x", "refundBy", "BANK", "reference", reference, "refundedOn",
+                java.time.LocalDate.now().toString())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SUCCEEDED")).andExpect(jsonPath("$.data.amount").value(1000.0));
+        assertThat(orderStatus(order)).isEqualTo("REFUNDED");
+        verify(razorpay, never()).refund(anyString(), anyString(), any(), anyString());
+        inReview(false);
+    }
+
+    @Test
+    void aCreditNotesFailedRefundCanBeMadeAgainThroughTheGatewayOrByBank() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        Session admin = operator();
+        String path = "/api/v1/platform/organisations/" + owner.tenantId();
+        razorpayRefunds("FAILED");
+        String note = as(admin, postJson(path + "/invoices/" + invoice + "/credit-notes", Map.of("amount", "100",
+                "reason", "Goodwill", "refundBy", "GATEWAY", "endAccess", false))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        assertThat((String) JsonPath.read(note, "$.data.refund.status")).isEqualTo("FAILED");
+        String first = JsonPath.read(note, "$.data.refund.id");
+        String second = JsonPath.read(as(admin, postJson(path + "/refunds/" + first + "/retry",
+                Map.of("reason", "Again"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("FAILED")).andReturn().getResponse().getContentAsString(),
+                "$.data.id");
+        // Only the latest, only with the bank's details, and once.
+        as(admin, postJson(path + "/refunds/" + first + "/retry", Map.of("reason", "Again"))).andExpect(status().isConflict());
+        as(admin, postJson(path + "/refunds/" + second + "/retry", Map.of("reason", "x", "refundBy", "BANK")))
+                .andExpect(status().isUnprocessableContent());
+        Map<String, Object> byBank = Map.of("reason", "x", "refundBy", "BANK", "reference", "BR-" + UUID.randomUUID(),
+                "refundedOn", java.time.LocalDate.now().toString());
+        as(admin, postJson(path + "/refunds/" + second + "/retry", byBank)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SUCCEEDED")).andExpect(jsonPath("$.data.amount").value(118.0));
+        as(admin, postJson(path + "/refunds/" + second + "/retry", byBank)).andExpect(status().isConflict());
+        String list = as(admin, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                path + "/credit-notes")).andReturn().getResponse().getContentAsString();
+        assertThat((String) JsonPath.read(list, "$.data[0].refund.status")).isEqualTo("SUCCEEDED");
+        as(admin, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path + "/credit-notes/"
+                + JsonPath.read(note, "$.data.id") + "/pdf")).andExpect(status().isOk());
+    }
+
+    @Test
+    void aRetriedGatewayRefundThatGoesThroughIsDone() throws Exception {
+        String order = checkout();
+        razorpayHolds(order, payment("SUCCESS", total));
+        webhook(order, "test-secret").andExpect(status().isOk());
+        Session admin = operator();
+        String path = "/api/v1/platform/organisations/" + owner.tenantId();
+        razorpayRefunds("FAILED");
+        String note = as(admin, postJson(path + "/invoices/" + invoice + "/credit-notes", Map.of("amount", "100",
+                "reason", "Goodwill", "refundBy", "GATEWAY", "endAccess", false)))
+                .andReturn().getResponse().getContentAsString();
+        razorpayRefunds("SUCCESS");
+        String refund = JsonPath.read(note, "$.data.refund.id");
+        as(register(), postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x")))
+                .andExpect(status().isForbidden());
+        Session support = register();
+        makeOperator(support, "SUPPORT_ADMIN");
+        as(support, postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x")))
+                .andExpect(status().isForbidden());
+        as(admin, postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SUCCEEDED"));
+        as(admin, postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x"))).andExpect(status().isConflict());
+    }
+
     private String checkoutBody() throws Exception {
         return as(owner, postJson(BASE + "/invoices/" + invoice + "/checkout", PHONE))
                 .andReturn().getResponse().getContentAsString();
@@ -831,7 +1074,7 @@ class RazorpayPaymentsIT extends AbstractIntegrationTest {
     @Test
     void aPaymentNoInvoiceCouldTakeIsListedAndRefundedWhole() throws Exception {
         String order = checkout();
-        razorpayHolds(order, payment("SUCCESS", null));
+        razorpayHolds(order, inDollars());
         webhook(order, "test-secret").andExpect(status().isOk());
         assertThat(orderStatus(order)).isEqualTo("NEEDS_REVIEW");
         doAnswer(call -> new RazorpayClient.GatewayRefund(call.getArgument(1), "cf-2", "SUCCESS", null))
@@ -860,8 +1103,12 @@ class RazorpayPaymentsIT extends AbstractIntegrationTest {
     private com.qualityos.subscription.service.BillingRefunds billingRefunds;
 
     /** A payment no invoice could take, waiting for review, and the path to refund it. */
+    private RazorpayClient.Payment inDollars() {
+        return new RazorpayClient.Payment(UUID.randomUUID().toString(), "SUCCESS", total, "USD", "card", "Simulated");
+    }
+
     private String unappliedRefundPath(String order) throws Exception {
-        razorpayHolds(order, payment("SUCCESS", null));
+        razorpayHolds(order, inDollars());
         webhook(order, "test-secret").andExpect(status().isOk());
         String id = asDatabaseSuperuser().queryForObject(
                 "SELECT id::text FROM gateway_orders WHERE gateway_order_id = ?", String.class, order);

@@ -13,6 +13,8 @@ export interface FieldDef {
   label: string;
   type?: "text" | "textarea" | "email" | "date" | "time" | "decimal" | "select" | "checkbox";
   required?: boolean;
+  /** A decimal field that takes no fraction. */
+  whole?: boolean;
   options?: FieldOption[];
   /**
    * A choice of the units one item can be entered in, besides its own. The item is fixed, or is the one chosen in the
@@ -52,7 +54,13 @@ function fieldSchema(field: FieldDef): z.ZodType {
   let text = z.string().trim();
   if (field.required) text = text.min(1, `${field.label} is required`);
   if (field.type === "decimal") {
-    return text.superRefine(decimalCheck);
+    return field.whole
+      ? text.superRefine((value, ctx) => {
+          if (DECIMAL_PATTERN.test(value) && !/^\d+$/.test(value)) {
+            ctx.addIssue({ code: "custom", message: "Enter a whole number" });
+          } else decimalCheck(value, ctx);
+        })
+      : text.superRefine(decimalCheck);
   }
   if (field.name === "gstin") {
     return text

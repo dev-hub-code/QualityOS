@@ -108,6 +108,33 @@ class MigrationIT extends AbstractIntegrationTest {
                 + "'payment_transactions', 'gateway_orders', 'credit_notes') AND relforcerowsecurity", String.class)).hasSize(4);
     }
 
+    @Test
+    void blankLegalNamesAndSecondPaymentsFromBeforeV86ArePutRight() {
+        Database database = emptyDatabase();
+        Flyway.configure().configuration(database.flyway().getConfiguration()).target("85").load().migrate();
+        database.owner().execute("""
+                INSERT INTO tenants (id, name, legal_name) VALUES
+                    (lpad('1', 32, '0')::uuid, 'One', '  '), (lpad('2', 32, '0')::uuid, 'Two', 'Two Limited');
+                DO $$ DECLARE c record; BEGIN
+                    FOR c IN SELECT conname FROM pg_constraint WHERE contype = 'f'
+                        AND conrelid = 'gateway_orders'::regclass LOOP
+                        EXECUTE format('ALTER TABLE gateway_orders DROP CONSTRAINT %I', c.conname);
+                    END LOOP;
+                END $$;
+                INSERT INTO gateway_orders (id, tenant_id, invoice_id, provider, gateway_order_id, amount, status, expires_at)
+                SELECT gen_random_uuid(), lpad('1', 32, '0')::uuid, gen_random_uuid(), 'RAZORPAY', r, 500, 'NEEDS_REVIEW',
+                    now() FROM (VALUES ('QOS-1'), ('QOS-1#pay_2')) v(r);
+                """);
+        database.flyway().migrate();
+        assertThat(database.owner().queryForList("SELECT coalesce(legal_name, '-') FROM tenants WHERE name IN "
+                + "('One', 'Two') ORDER BY name", String.class)).containsExactly("-", "Two Limited");
+        // An order's own amount is never taken for what came in.
+        assertThat(database.owner().queryForList("SELECT gateway_order_id || ' ' || coalesce(received_amount::text, '-') "
+                + "FROM gateway_orders ORDER BY 1", String.class)).containsExactly("QOS-1 -", "QOS-1#pay_2 500.00");
+        assertThat(database.owner().queryForList("SELECT relname FROM pg_class WHERE relname IN ('tenants', "
+                + "'gateway_orders') AND relforcerowsecurity", String.class)).hasSize(2);
+    }
+
     /**
      * A foreign key the application looks rows up by needs an index leading with it (after tenant_id, which every query
      * has under RLS). These are only checked when a parent row is deleted, which reference rows never are, so they are

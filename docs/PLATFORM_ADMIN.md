@@ -53,7 +53,11 @@ Payments appear under Payments with provider `RAZORPAY`. Cashfree, used before, 
 stay in the history with provider `CASHFREE`.
 
 A payment that was taken but could not be applied, usually because the invoice was replaced or already paid, is listed
-under Payments as waiting for review. Refund sends the whole amount back through Razorpay. It stays listed, as
+under Payments as waiting for review, with the reason and the amount Razorpay says came in. Refund sends exactly that
+amount back through Razorpay, or records a bank transfer already made. If the amount is not known, Razorpay is asked
+first, and nothing is refunded if it does not say. While such money waits on an unpaid invoice, no payment can be
+recorded by hand for that organisation: refund it first, so the same money is never both applied and refunded. If a
+payment was already recorded by hand, the list warns of it. A gateway refund stays listed, as
 waiting for Razorpay to confirm, until Razorpay says the refund went through; then the order is `REFUNDED`. A refund
 Razorpay refuses or fails puts it back to review, with the reason, to refund again. It is never revenue, so it gets no
 credit note.
@@ -72,6 +76,9 @@ invoice was, and crediting all that is left takes exactly the GST left. Each cre
 - Back to the card or UPI, when the invoice was paid through Razorpay. The refund stays in progress until Razorpay
   reports it through its webhook, or an operator presses Check refund.
 - By bank transfer, made outside ProductionOS and recorded with its reference and date. A bank reference is used once.
+
+A credit note's refund that failed can be made again with Refund again, through Razorpay or by bank transfer. The failed
+refund is kept, and the credit note shows the latest.
 
 Ending the period this invoice paid for is optional, and allowed only for the current period. Credit notes cannot be
 changed. The organisation sees them, with PDFs, on its billing page, and its billing users are notified.
@@ -214,7 +221,7 @@ state counts are as of now. Charts group by calendar month, so a short period sh
 | Figure | Definition |
 |---|---|
 | Contract at a moment | For each organisation, the latest paid invoice whose period covers that moment, unless the subscription was already cancelled |
-| MRR | The sum of contracts now, without GST. An annual invoice counts as one twelfth. Trials, unpaid invoices and cancelled subscriptions count for nothing |
+| MRR | The sum of contracts now, without GST. An annual invoice counts as one twelfth. The price agreed counts, before any credit for unused time. Trials, unpaid invoices and cancelled subscriptions count for nothing |
 | ARR | MRR × 12 |
 | Expired | Grace plus read-only |
 | Outstanding invoices | The total of issued, unpaid invoices, with GST |

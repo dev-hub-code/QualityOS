@@ -53,6 +53,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -177,21 +178,21 @@ public class PlatformController {
         rows.put("Opening MRR (INR)", figures.openingMrr());
         rows.put("New customers", figures.newCustomers());
         rows.put("Registered", figures.registered());
-        rows.put("Trial conversion %", figures.trialConversion());
+        rows.put("Trial conversion %", percent(figures.trialConversion()));
         rows.put("Lost customers", figures.lostCustomers());
-        rows.put("Customer churn %", figures.customerChurn());
+        rows.put("Customer churn %", percent(figures.customerChurn()));
         rows.put("Revenue lost (INR)", figures.revenueLost());
-        rows.put("Revenue churn %", figures.revenueChurn());
+        rows.put("Revenue churn %", percent(figures.revenueChurn()));
         rows.put("Average revenue per organisation (INR)", figures.averageRevenue());
         rows.put("Outstanding (INR)", figures.outstanding());
         rows.put("Gross collected, with GST (INR)", figures.collected());
         rows.put("Refunded, with GST (INR)", figures.refunded());
         rows.put("Net collected, with GST (INR)", figures.netCollected());
-        rows.put("Collection rate %", figures.collectionRate());
+        rows.put("Collection rate %", percent(figures.collectionRate()));
         figures.revenueByPlan().forEach(plan -> rows.put("MRR: " + plan.name(), plan.mrr()));
         StringBuilder csv = new StringBuilder("Metric,Value\n");
         rows.forEach((metric, value) -> csv.append(cell(metric)).append(',')
-                .append(cell(value == null ? "" : value.toString())).append('\n'));
+                .append(cell(value)).append('\n'));
         return csvFile("analytics.csv", csv);
     }
 
@@ -314,9 +315,19 @@ public class PlatformController {
                 .body(csv.toString());
     }
 
-    /** Quoted, and a leading formula character is neutralised, because names come from customers. */
-    private static String cell(String value) {
-        String text = value == null ? "" : value;
+    private static String percent(BigDecimal value) {
+        return value == null ? "" : value.setScale(1, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    /**
+     * Quoted, and a leading formula character is neutralised, because names come from customers. A decimal is an amount:
+     * always to the paisa, and never neutralised, since a negative one must stay a number.
+     */
+    private static String cell(Object value) {
+        if (value instanceof BigDecimal amount) {
+            return '"' + amount.setScale(2, RoundingMode.HALF_UP).toPlainString() + '"';
+        }
+        String text = text(value);
         String safe = text.matches("^[=+\\-@\\t\\r].*") ? "'" + text : text;
         return '"' + safe.replace("\"", "\"\"") + '"';
     }
@@ -482,11 +493,9 @@ public class PlatformController {
         StringBuilder csv = new StringBuilder(
                 "Invoice,Organisation,Plan,Subtotal,GST,Total,Paid,Outstanding,Status,Issued,Due\n");
         insights.exportInvoices(new InvoiceFilter(q, status, overdue, from, to, min, max))
-                .forEach(row -> csv.append(Stream.of(row.invoiceNumber(), row.organisation(), row.planName(),
-                                row.amount().toPlainString(), row.taxAmount().toPlainString(),
-                                row.total().toPlainString(), row.paid().toPlainString(),
-                                row.outstanding().toPlainString(), row.status(), row.issuedOn().toString(),
-                                row.dueOn().toString())
+                .forEach(row -> csv.append(Stream.<Object>of(row.invoiceNumber(), row.organisation(), row.planName(),
+                                row.amount(), row.taxAmount(), row.total(), row.paid(), row.outstanding(), row.status(),
+                                row.issuedOn(), row.dueOn())
                         .map(PlatformController::cell)
                         .collect(Collectors.joining(","))).append('\n'));
         return ResponseEntity.ok()

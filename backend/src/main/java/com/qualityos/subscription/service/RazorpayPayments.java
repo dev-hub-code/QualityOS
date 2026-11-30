@@ -121,6 +121,11 @@ public class RazorpayPayments {
      */
     public CheckoutResponse checkout(UUID invoiceId) {
         requireConfigured();
+        if (Boolean.TRUE.equals(tx.execute(status -> subscriptions.invoice(invoiceId).getStatus()
+                == SubscriptionInvoice.Status.ISSUED && subscriptions.replaceIfCreditChanged()))) {
+            throw new ConflictException("The credit on this invoice has changed, so a new invoice has replaced it."
+                    + " Reload the page to see it.");
+        }
         // Twice at most: once more after setting aside an order Razorpay never created.
         for (int attempt = 0; attempt < 2; attempt++) {
             Prepared prepared = tx.execute(status -> prepare(invoiceId));
@@ -271,12 +276,18 @@ public class RazorpayPayments {
     GatewayOrder.Status reconcile(String reference) {
         List<RazorpayClient.Payment> payments = captureAuthorized(reference, razorpay.payments(reference));
         try {
-            return tx.execute(status -> apply(reference, payments));
+            return tx.execute(status -> {
+                GatewayOrder.Status outcome = apply(reference, payments);
+                keepExtras(reference, payments);
+                return outcome;
+            });
         } catch (ConflictException | BusinessRuleException e) {
             log.error("Razorpay order {} took a payment that could not be applied: {}", reference, e.getMessage());
             tx.executeWithoutResult(status -> {
                 GatewayOrder order = orders.lockByProviderAndGatewayOrderId(PROVIDER, reference).orElseThrow();
                 order.setStatus(GatewayOrder.Status.NEEDS_REVIEW);
+                received(payments).ifPresent(payment -> order.setPaymentId(payment.id()));
+                keepExtras(reference, payments);
                 audit.record("PAYMENT_NEEDS_REVIEW", "GatewayOrder", order.getId(), null,
                         Map.of("reason", e.getMessage(), "amount", order.getAmount().toPlainString()));
             });
@@ -289,13 +300,17 @@ public class RazorpayPayments {
      * order's own amount in rupees: anything else is left for Razorpay to return, and listed for review once taken.
      */
     private List<RazorpayClient.Payment> captureAuthorized(String reference, List<RazorpayClient.Payment> payments) {
-        BigDecimal expected = tx.execute(status -> orders.findByProviderAndGatewayOrderId(PROVIDER, reference))
-                .map(GatewayOrder::getAmount).orElse(null);
+        // Once this order has its money, or nothing could take it, an authorised payment is left to go back by itself.
+        BigDecimal expected = received(payments).isPresent() ? null : tx.execute(status ->
+                orders.findByProviderAndGatewayOrderId(PROVIDER, reference)
+                        .filter(order -> !SETTLED.contains(order.getStatus())
+                                && subscriptions.takesPayment(order.getInvoiceId()))
+                        .map(GatewayOrder::getAmount).orElse(null));
         boolean captured = false;
         for (RazorpayClient.Payment payment : payments) {
-            if ("AUTHORIZED".equals(payment.status()) && expected != null && payment.amount() != null
+            if (!captured && "AUTHORIZED".equals(payment.status()) && expected != null && payment.amount() != null
                     && payment.amount().compareTo(expected) == 0 && CURRENCY.equals(payment.currency())) {
-                captured |= razorpay.capture(payment.id(), payment.amount());
+                captured = razorpay.capture(payment.id(), payment.amount());
             }
         }
         return captured ? razorpay.payments(reference) : payments;
@@ -317,13 +332,45 @@ public class RazorpayPayments {
             payments.stream().filter(payment -> FAILED.contains(payment.status()))
                     .forEach(payment -> settle(order, payment, true));
         }
-        Optional<RazorpayClient.Payment> received = payments.stream()
-                .filter(payment -> "SUCCESS".equals(payment.status())).findFirst();
+        Optional<RazorpayClient.Payment> received = received(payments);
         if (received.isPresent()) {
             settle(order, received.get(), false);
+            order.setPaymentId(received.get().id());
             order.setStatus(GatewayOrder.Status.PAID);
         }
         return order.getStatus();
+    }
+
+    private static Optional<RazorpayClient.Payment> received(List<RazorpayClient.Payment> payments) {
+        return payments.stream().filter(payment -> "SUCCESS".equals(payment.status())).findFirst();
+    }
+
+    /** Money taken again on an order that already has its own is kept for a person, once, to be refunded. */
+    private void keepExtras(String reference, List<RazorpayClient.Payment> payments) {
+        GatewayOrder order = orders.lockByProviderAndGatewayOrderId(PROVIDER, reference).orElseThrow();
+        if (order.getPaymentId() == null) {
+            return;
+        }
+        payments.stream().filter(payment -> "SUCCESS".equals(payment.status()))
+                .filter(payment -> !payment.id().equals(order.getPaymentId()))
+                .filter(payment -> !orders.existsByProviderAndGatewayOrderId(PROVIDER,
+                        reference + GatewayOrder.PAYMENT + payment.id()))
+                .forEach(payment -> {
+                    GatewayOrder extra = orders.saveAndFlush(GatewayOrder.extra(order, payment.id(),
+                            payment.amount() == null ? order.getAmount() : payment.amount()));
+                    log.error("Razorpay order {} took a second payment, {}", reference, payment.id());
+                    audit.record("PAYMENT_NEEDS_REVIEW", "GatewayOrder", extra.getId(), null,
+                            Map.of("reason", "A second payment on the same order",
+                                    "amount", extra.getAmount().toPlainString()));
+                });
+    }
+
+    /** Orders in this organisation whose payment may have been taken without our hearing of it. */
+    List<String> unconfirmed() {
+        Instant now = Instant.now();
+        return tx.execute(status -> orders.findUnconfirmed(PROVIDER, now.minus(CREATE_GRACE),
+                List.of(GatewayOrder.Status.CREATING, GatewayOrder.Status.ACTIVE, GatewayOrder.Status.ABANDONED),
+                now.minus(Duration.ofDays(5)), GatewayOrder.Status.PAID, now.minus(Duration.ofDays(1))));
     }
 
     /**

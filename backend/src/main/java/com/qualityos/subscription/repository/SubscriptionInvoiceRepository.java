@@ -12,7 +12,7 @@ public interface SubscriptionInvoiceRepository extends JpaRepository<Subscriptio
 
     Optional<SubscriptionInvoice> findByStatus(SubscriptionInvoice.Status status);
 
-    List<SubscriptionInvoice> findByStatusAndPeriodEndsAtAfter(SubscriptionInvoice.Status status, java.time.Instant after);
+    List<SubscriptionInvoice> findByStatusAndCreditedAtIsNullAndPeriodEndsAtAfter(SubscriptionInvoice.Status status, java.time.Instant after);
 
     boolean existsByRenewsPeriodEnding(java.time.Instant periodEnding);
 

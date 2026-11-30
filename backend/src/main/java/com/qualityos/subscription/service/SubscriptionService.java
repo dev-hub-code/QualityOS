@@ -39,7 +39,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +63,8 @@ public class SubscriptionService {
     private static final long MEGABYTE = 1_048_576L;
     /** How long before a paid period ends its renewal invoice is raised. */
     private static final Duration RENEWAL_NOTICE = Duration.ofDays(7);
+    /** Rounding between two ways of reading the same moment. Not enough to matter, or to buy anything. */
+    private static final BigDecimal CREDIT_TOLERANCE = new BigDecimal("0.05");
     private static final List<Integer> NOTICE_DAYS = List.of(7, 3, 1, 0);
     /** The database index that keeps a payment reference to one invoice across the platform. */
     private static final String REFERENCE_INDEX = "uq_payments_reference";
@@ -189,44 +193,53 @@ public class SubscriptionService {
             throw new BusinessRuleException("This plan is agreed with our team. Contact us to set it up.");
         }
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
-        SubscriptionInvoice invoice = raise(plan, request.cycle(), price, prorate(subscription, plan, request.cycle(), price),
-                null, true);
-        if (invoice.getTotal().signum() == 0) {
-            markPaid(subscription, invoice);
-            invoices.saveAndFlush(invoice);
-            audit.record("INVOICE_SETTLED_BY_CREDIT", "SubscriptionInvoice", invoice.getId(), null, Map.of(
-                    "credit", invoice.getProrationCredit().toPlainString(), "extraDays", invoice.getExtraDays()));
-        }
+        SubscriptionInvoice invoice = raise(plan, request.cycle(), price, null, true);
+        settleIfNothingIsDue(subscription, invoice);
         return toResponse(invoice);
     }
 
-    /** What was paid and not yet used, before GST. */
-    record Proration(BigDecimal credit, String note, int extraDays) {
+    /** What was paid covers it all. */
+    private void settleIfNothingIsDue(Subscription subscription, SubscriptionInvoice invoice) {
+        if (invoice.getTotal().signum() != 0 || invoice.getProrationCredit() == null) {
+            return;
+        }
+        markPaid(subscription, invoice);
+        invoices.saveAndFlush(invoice);
+        audit.record("INVOICE_SETTLED_BY_CREDIT", "SubscriptionInvoice", invoice.getId(), null, Map.of(
+                "credit", invoice.getProrationCredit().toPlainString(), "extraDays", invoice.getExtraDays()));
+    }
+
+    /** What was paid and not yet used, before GST, and how much of it each invoice brings. */
+    record Proration(BigDecimal credit, String note, int extraDays, Map<UUID, BigDecimal> parts) {
     }
 
     /**
      * Changing to another plan while a paid period runs credits what is left of every paid period, at the value it was
-     * bought for less anything credited back since. Only the new plan is charged for, from now. A credit larger than
-     * the new price becomes extra days at the new plan's rate. Renewing the same plan needs none: it adds to the time.
+     * bought for less anything credited back since. Each counts once: see {@link #closePaidPeriods}. Only the new plan
+     * is charged for, from now. A credit larger than the new price becomes extra days at the new plan's rate. Renewing
+     * the same plan needs none: it adds to the time.
      */
-    private Proration prorate(Subscription subscription, SubscriptionPlan plan, Subscription.Cycle cycle, BigDecimal price) {
-        Instant now = Instant.now();
-        if (subscription.getStatus() != Subscription.Status.ACTIVE || subscription.getPlanId().equals(plan.getId())
-                || !subscription.getCurrentPeriodEndsAt().isAfter(now)) {
+    private Proration prorate(Subscription subscription, UUID planId, Subscription.Cycle cycle, BigDecimal price,
+            Instant at) {
+        if (subscription.getStatus() != Subscription.Status.ACTIVE || subscription.getPlanId().equals(planId)
+                || !subscription.getCurrentPeriodEndsAt().isAfter(at)) {
             return null;
         }
         BigDecimal credit = BigDecimal.ZERO;
         List<String> from = new ArrayList<>();
-        for (SubscriptionInvoice paid : invoices.findByStatusAndPeriodEndsAtAfter(SubscriptionInvoice.Status.PAID, now)) {
+        Map<UUID, BigDecimal> parts = new HashMap<>();
+        for (SubscriptionInvoice paid : invoices.findByStatusAndCreditedAtIsNullAndPeriodEndsAtAfter(
+                SubscriptionInvoice.Status.PAID, at)) {
             if (paid.getPeriodStartsAt() == null) {
                 continue;
             }
             BigDecimal value = paid.getAmount()
                     .add(Objects.requireNonNullElse(paid.getProrationCredit(), BigDecimal.ZERO))
+                    .subtract(paid.getProrationLapsed())
                     .subtract(creditNotes.findByInvoiceId(paid.getId()).stream()
                             .map(CreditNote::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
             long whole = Duration.between(paid.getPeriodStartsAt(), paid.getPeriodEndsAt()).toSeconds();
-            Instant unusedFrom = paid.getPeriodStartsAt().isAfter(now) ? paid.getPeriodStartsAt() : now;
+            Instant unusedFrom = paid.getPeriodStartsAt().isAfter(at) ? paid.getPeriodStartsAt() : at;
             long unused = Duration.between(unusedFrom, paid.getPeriodEndsAt()).toSeconds();
             if (whole <= 0 || value.signum() <= 0) {
                 continue;
@@ -236,6 +249,7 @@ public class SubscriptionService {
             if (part.signum() > 0) {
                 credit = credit.add(part);
                 from.add(paid.getInvoiceNumber());
+                parts.put(paid.getId(), part);
             }
         }
         if (credit.signum() == 0) {
@@ -243,13 +257,73 @@ public class SubscriptionService {
         }
         int extraDays = 0;
         if (credit.compareTo(price) > 0 && price.signum() > 0) {
-            var start = now.atOffset(ZoneOffset.UTC);
-            long days = Duration.between(start, cycle == Subscription.Cycle.ANNUAL ? start.plusYears(1) : start.plusMonths(1))
-                    .toDays();
-            extraDays = credit.subtract(price).multiply(BigDecimal.valueOf(days))
+            extraDays = credit.subtract(price).multiply(BigDecimal.valueOf(lengthFrom(at, cycle).toDays()))
                     .divide(price, 0, RoundingMode.DOWN).intValue();
         }
-        return new Proration(credit, "Unused time on " + String.join(", ", from), extraDays);
+        return new Proration(credit, "Unused time on " + String.join(", ", from), extraDays, parts);
+    }
+
+    private static Duration lengthFrom(Instant at, Subscription.Cycle cycle) {
+        var start = at.atOffset(ZoneOffset.UTC);
+        return Duration.between(start, cycle == Subscription.Cycle.ANNUAL ? start.plusYears(1) : start.plusMonths(1));
+    }
+
+    private static BigDecimal creditOf(Proration proration) {
+        return proration == null ? BigDecimal.ZERO : proration.credit();
+    }
+
+    /**
+     * Whether the credit on an open invoice can no longer be given: what it was worked out from was refunded, credited
+     * elsewhere or ended since, or it was not paid by its due date.
+     */
+    private boolean creditChanged(Subscription subscription, SubscriptionInvoice invoice, LocalDate paidOn) {
+        BigDecimal quoted = Objects.requireNonNullElse(invoice.getProrationCredit(), BigDecimal.ZERO);
+        if (quoted.signum() > 0 && paidOn.isAfter(invoice.getDueOn())) {
+            return true;
+        }
+        if (invoice.getQuotedAt() == null || invoice.getListPrice() == null) {
+            return false;
+        }
+        BigDecimal then = creditOf(prorate(subscription, invoice.getPlanId(), invoice.getBillingCycle(),
+                invoice.getListPrice(), invoice.getQuotedAt()));
+        return then.subtract(quoted).abs().compareTo(CREDIT_TOLERANCE) > 0;
+    }
+
+    /** Replaces the open invoice when its credit can no longer be given. The plan and its price stay as they were. */
+    @Transactional
+    public boolean replaceIfCreditChanged() {
+        Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
+        SubscriptionInvoice open = invoices.findByStatus(SubscriptionInvoice.Status.ISSUED).orElse(null);
+        if (open == null || !creditChanged(subscription, open, today())) {
+            return false;
+        }
+        settleIfNothingIsDue(subscription, raise(plan(open.getPlanId()), open.getBillingCycle(), open.getListPrice(),
+                null, false));
+        return true;
+    }
+
+    /** Whether money for this invoice could be applied to it now. */
+    @Transactional(readOnly = true)
+    public boolean takesPayment(UUID invoiceId) {
+        SubscriptionInvoice invoice = invoice(invoiceId);
+        return invoice.getStatus() == SubscriptionInvoice.Status.ISSUED
+                && !creditChanged(subscriptions.findCurrent().orElseThrow(SubscriptionService::missing), invoice, today());
+    }
+
+    /**
+     * What is left of every paid period is now spent, on another plan or because access was ended, and never counts
+     * again. {@code parts} is what each brought to the new plan, which can no longer be refunded.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void closePaidPeriods(Instant at, Map<UUID, BigDecimal> parts) {
+        invoices.findByStatusAndCreditedAtIsNullAndPeriodEndsAtAfter(SubscriptionInvoice.Status.PAID, at).forEach(paid -> {
+            paid.setCreditedAt(at);
+            paid.setCreditedAmount(parts.getOrDefault(paid.getId(), BigDecimal.ZERO));
+        });
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(ZoneId.of(organizations.getCurrent().timezone()));
     }
 
     /**
@@ -281,7 +355,7 @@ public class SubscriptionService {
         if (price == null) {
             return 0;
         }
-        SubscriptionInvoice invoice = raise(plan, cycle, price, null, ends, false);
+        SubscriptionInvoice invoice = raise(plan, cycle, price, ends, false);
         ZoneId zone = ZoneId.of(organizations.getCurrent().timezone());
         LocalDate due = LocalDate.ofInstant(ends, zone);
         invoice.setDueOn(due.isBefore(invoice.getIssuedOn()) ? invoice.getIssuedOn() : due);
@@ -296,25 +370,32 @@ public class SubscriptionService {
         return 1;
     }
 
-    /** Runs under the tenant being invoiced. */
+    /**
+     * With no amount, the plan's list price. Time already paid for on another plan is credited, as when the customer
+     * changes plan. The plan changes only once this invoice is paid. Runs under the tenant being invoiced.
+     */
     @Transactional
-    /** With no amount, the plan's list price. The plan changes only once this invoice is paid. */
     public InvoiceResponse raiseCustom(CustomInvoiceRequest request) {
         SubscriptionPlan plan = plan(request.planId());
         BigDecimal amount = request.amount() != null ? request.amount() : plan.priceFor(request.cycle());
         if (amount == null) {
             throw new BusinessRuleException("This plan has no list price, so enter the agreed amount.");
         }
-        return toResponse(raise(plan, request.cycle(), amount, null, null, true));
+        Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
+        SubscriptionInvoice invoice = raise(plan, request.cycle(), amount, null, true);
+        settleIfNothingIsDue(subscription, invoice);
+        return toResponse(invoice);
     }
 
     /** A renewal is not held back by limits: nothing is taken away by carrying on. */
     private SubscriptionInvoice raise(SubscriptionPlan plan, Subscription.Cycle cycle, BigDecimal listPrice,
-            Proration proration, Instant renews, boolean checkLimits) {
+            Instant renews, boolean checkLimits) {
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
         if (checkLimits) {
             requireFits(plan);
         }
+        Instant quotedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Proration proration = prorate(subscription, plan.getId(), cycle, listPrice, quotedAt);
         BigDecimal amount = proration == null ? listPrice : listPrice.subtract(proration.credit()).max(BigDecimal.ZERO);
         invoices.findByStatus(SubscriptionInvoice.Status.ISSUED).ifPresent(open -> {
             open.setStatus(SubscriptionInvoice.Status.VOID);
@@ -348,6 +429,7 @@ public class SubscriptionService {
         invoice.setDueOn(today.plusDays(PAYMENT_TERMS_DAYS));
         invoice.setListPrice(listPrice.setScale(2, RoundingMode.HALF_UP));
         invoice.setRenewsPeriodEnding(renews);
+        invoice.setQuotedAt(quotedAt);
         if (proration != null) {
             invoice.setProrationCredit(proration.credit());
             invoice.setProrationNote(proration.note());
@@ -456,10 +538,13 @@ public class SubscriptionService {
     public PaymentResponse settle(UUID invoiceId, String provider, RecordPaymentRequest request) {
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
         var repeat = payments.findByProviderReferenceIgnoreCase(request.reference());
-        if (repeat.isPresent()) {
-            if (!repeat.get().getInvoiceId().equals(invoiceId)) {
-                throw referenceUsed();
-            }
+        if (repeat.isPresent() && !repeat.get().getInvoiceId().equals(invoiceId)) {
+            throw referenceUsed();
+        }
+        // A payment first reported as failed can go through after all, under the same reference.
+        boolean wentThrough = repeat.isPresent() && !request.failed()
+                && repeat.get().getStatus() == PaymentTransaction.Status.FAILED;
+        if (repeat.isPresent() && !wentThrough) {
             return payments().stream().filter(p -> p.id().equals(repeat.get().getId())).findFirst().orElseThrow();
         }
         SubscriptionInvoice invoice = invoice(invoiceId);
@@ -478,8 +563,16 @@ public class SubscriptionService {
             if (invoice.getTotal().compareTo(request.amount()) != 0) {
                 throw new BusinessRuleException("The payment must match the invoice total of " + invoice.getTotal() + ".");
             }
-            payment = new PaymentTransaction(invoiceId, provider, request.reference(), request.amount(),
-                    PaymentTransaction.Status.SUCCEEDED, null);
+            if (creditChanged(subscription, invoice, Objects.requireNonNullElseGet(request.paidOn(), this::today))) {
+                throw new ConflictException("The credit on this invoice has changed since it was raised. Raise a new one.");
+            }
+            if (wentThrough) {
+                payment = repeat.get();
+                payment.succeeded(request.amount());
+            } else {
+                payment = new PaymentTransaction(invoiceId, provider, request.reference(), request.amount(),
+                        PaymentTransaction.Status.SUCCEEDED, null);
+            }
             markPaid(subscription, invoice);
         }
         payment.setMethod(request.method().name());
@@ -506,9 +599,22 @@ public class SubscriptionService {
     private void markPaid(Subscription subscription, SubscriptionInvoice invoice) {
         Instant now = Instant.now();
         UUID previousPlan = subscription.getPlanId();
+        Proration left = invoice.getListPrice() == null ? null
+                : prorate(subscription, invoice.getPlanId(), invoice.getBillingCycle(), invoice.getListPrice(), now);
+        if (!previousPlan.equals(invoice.getPlanId())) {
+            closePaidPeriods(now, left == null ? Map.of() : left.parts());
+        }
         Instant start = subscription.activate(invoice.getPlanId(), invoice.getBillingCycle(), now);
         if (invoice.getExtraDays() > 0) {
             subscription.extend(Duration.ofDays(invoice.getExtraDays()));
+        }
+        // The old plan went on being used after the credit was worked out. That part comes off the new period.
+        if (invoice.getProrationCredit() != null && invoice.getListPrice().signum() > 0) {
+            BigDecimal lapsed = invoice.getProrationCredit().subtract(creditOf(left)).max(BigDecimal.ZERO);
+            subscription.extend(Duration.ofSeconds(lapsed
+                    .multiply(BigDecimal.valueOf(lengthFrom(now, invoice.getBillingCycle()).toSeconds()))
+                    .divide(invoice.getListPrice(), 0, RoundingMode.DOWN).longValueExact()).negated());
+            invoice.setProrationLapsed(lapsed);
         }
         if (!previousPlan.equals(invoice.getPlanId())) {
             notifications.notifyIncludingActor(access.holdersOf(PlanAccess.SUBSCRIPTION_MANAGE), NotificationType.PLAN_CHANGED,
@@ -528,13 +634,15 @@ public class SubscriptionService {
                 new EmailContent(EmailTemplate.PAYMENT_CONFIRMATION, Map.of("amount", "₹" + invoice.getTotal())));
     }
 
-    /** Sends the one notice now due, if any. Runs under the current tenant. */
-    @Transactional
     /** Each invoice is chased once. A paid or replaced invoice is no longer open, so nothing goes out for it. */
+    @Transactional
     public int sendOverdueNotice() {
-        LocalDate today = LocalDate.now(ZoneId.of(organizations.getCurrent().timezone()));
+        LocalDate today = today();
+        Instant cancelledAt = subscriptions.findCurrent().orElseThrow(SubscriptionService::missing).getCancelledAt();
         return invoices.findByStatus(SubscriptionInvoice.Status.ISSUED)
                 .filter(invoice -> invoice.getOverdueNotifiedAt() == null && invoice.getDueOn().isBefore(today))
+                // Someone who cancelled is not asked to pay for what they were billed before that.
+                .filter(invoice -> cancelledAt == null || invoice.getCreatedAt().isAfter(cancelledAt))
                 .map(invoice -> {
                     invoice.setOverdueNotifiedAt(Instant.now());
                     notifications.notify(access.holdersOf(PlanAccess.SUBSCRIPTION_MANAGE), NotificationType.INVOICE_OVERDUE,
@@ -549,6 +657,8 @@ public class SubscriptionService {
                 .orElse(0);
     }
 
+    /** Sends the one notice now due, if any. Runs under the current tenant. */
+    @Transactional
     public int sendExpiryNotice() {
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
         SubscriptionPlan plan = plans.findById(subscription.getPlanId()).orElseThrow();

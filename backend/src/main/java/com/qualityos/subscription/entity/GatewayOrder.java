@@ -34,9 +34,25 @@ public class GatewayOrder extends TenantOwnedEntity {
     private BigDecimal amount;
     private Instant expiresAt;
 
+    /** The payment this order's money came in with. */
+    @Setter
+    private String paymentId;
+
     @Setter
     @Enumerated(EnumType.STRING)
     private Status status = Status.CREATING;
+
+    /** Between an order's reference and a payment's id, in the reference of a second payment made on that order. */
+    public static final String PAYMENT = "#";
+
+    /** Money taken a second time on an order. It waits for a person, with a reference naming its own payment. */
+    public static GatewayOrder extra(GatewayOrder order, String paymentId, BigDecimal amount) {
+        GatewayOrder extra = new GatewayOrder(order.invoiceId, order.provider,
+                order.gatewayOrderId + PAYMENT + paymentId, amount, order.expiresAt);
+        extra.paymentId = paymentId;
+        extra.status = Status.NEEDS_REVIEW;
+        return extra;
+    }
 
     public GatewayOrder(UUID invoiceId, String provider, String gatewayOrderId, BigDecimal amount, Instant expiresAt) {
         this.invoiceId = invoiceId;

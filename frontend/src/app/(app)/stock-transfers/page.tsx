@@ -17,7 +17,7 @@ import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import { formatQuantityIn, type FieldDef } from "@/lib/record-form";
+import { formatQuantityIn, type FieldDef, formatEntered } from "@/lib/record-form";
 import { expiryNote, toTransferItems, usableBatches } from "@/lib/traceability";
 import type { ProductionBatch, ReleasedLot, StockTransfer } from "@/lib/types";
 import { formatCalendarDay, today } from "@/lib/dates";
@@ -35,7 +35,7 @@ function Lines({ transfer }: { transfer: StockTransfer }) {
           >
             {line.sourceNumber}
           </RecordLink>{" "}
-          × {formatQuantityIn(line.quantity, line.unit)} ({line.itemCode})
+          × {formatEntered(line.quantity, line.unit, line.entered)} ({line.itemCode})
           {line.receivedNumber && (
             <>
               {" → "}
@@ -159,7 +159,8 @@ function SendDialog({ onClose }: { onClose: () => void }) {
     queryFn: () =>
       lookupAll<ProductionBatch>("/production-batches", "&status=RELEASED"),
   });
-  const unit = useUnits().label;
+  const units = useUnits();
+  const unit = units.label;
   const plant = (id: string) =>
     facilities.find((facility) => facility.value === id)?.label ?? "";
   // Each choice says which plant it is at: a transfer leaves from the plant chosen above.
@@ -208,6 +209,17 @@ function SendDialog({ onClose }: { onClose: () => void }) {
         label: `Quantity ${index + 1}`,
         type: "decimal",
         required: true,
+      },
+      {
+        name: `uomId${index + 1}`,
+        label: `Unit ${index + 1}, if not its own`,
+        type: "select",
+        options: units.options,
+      },
+      {
+        name: `serials${index + 1}`,
+        label: `Serial numbers ${index + 1}, if tracked (one per line)`,
+        type: "textarea",
       },
     ]).flat(),
     { name: "note", label: "Vehicle, challan or other note", type: "textarea" },

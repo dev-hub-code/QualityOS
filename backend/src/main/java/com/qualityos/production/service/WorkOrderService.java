@@ -328,7 +328,7 @@ public class WorkOrderService {
                     + String.join(" ", shortfalls));
         }
         var batch = production.create(new CreateBatchRequest(
-                order.getProductId(), order.getFacilityId(), order.getQuantity())).batch();
+                order.getProductId(), order.getFacilityId(), order.getQuantity(), null)).batch();
         order.start(batch.id(), Instant.now());
         workOrders.saveAndFlush(order);
         shopFloor.orderStarted(order);
@@ -432,11 +432,12 @@ public class WorkOrderService {
             throw new BusinessRuleException("The planned end cannot be before the planned start.");
         }
         order.setProductId(product.id());
-        materials.requireWholeInUnit(product.code(), product.uomId(), request.quantity());
+        BigDecimal quantity = production.inStockUnit(product.id(), request.quantity(), request.uomId());
         order.setUomId(product.uomId());
         order.setFacilityId(request.facilityId());
         order.setProductionLineId(request.productionLineId());
-        order.setQuantity(request.quantity());
+        order.setQuantity(quantity);
+        order.enteredAs(request.quantity(), request.uomId());
         order.setPlannedStart(request.plannedStart());
         order.setPlannedEnd(request.plannedEnd());
         order.setPriority(request.priority() == null ? WorkOrder.Priority.NORMAL : request.priority());
@@ -683,7 +684,8 @@ public class WorkOrderService {
                     order.getSubmittedBy(), members.get(order.getSubmittedBy()), order.getSubmittedAt(),
                     order.getApprovedBy(), members.get(order.getApprovedBy()), order.getApprovedAt(),
                     order.getReleasedBy(), members.get(order.getReleasedBy()), order.getReleasedAt(),
-                    order.getStartedAt(), order.getCompletedAt(), order.getCreatedAt());
+                    order.getStartedAt(), order.getCompletedAt(), order.getCreatedAt(),
+                    production.entered(order.getEnteredQuantity(), order.getEnteredUomId()));
         };
     }
 }

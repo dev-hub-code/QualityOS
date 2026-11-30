@@ -237,10 +237,12 @@ public class ProductionPlanService {
 
     private ProductReference applyLine(ProductionPlan plan, ProductionPlanLine line, SavePlanLineRequest request) {
         ProductReference product = products.requireActive(request.productId());
-        materials.requireWholeInUnit(product.code(), product.uomId(), request.quantity());
+        java.math.BigDecimal quantity = request.uomId() == null ? request.quantity()
+                : materials.convertEntered(request.quantity(), request.uomId(), product.uomId(), product.id());
+        materials.requireWholeInUnit(product.code(), product.uomId(), quantity);
         requireInPeriod(plan, request.dueDate());
         line.setProductId(product.id());
-        line.setQuantity(request.quantity());
+        line.setQuantity(quantity);
         line.setDueDate(request.dueDate());
         line.setNotes(request.notes());
         return product;

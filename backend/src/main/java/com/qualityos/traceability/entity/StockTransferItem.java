@@ -21,6 +21,10 @@ public class StockTransferItem extends TenantOwnedEntity {
     private UUID sourceBatchId;
     /** In the source's own unit. */
     private BigDecimal quantity;
+
+    /** As typed, when it was in another unit. */
+    private BigDecimal enteredQuantity;
+    private UUID enteredUomId;
     private UUID receivedLotId;
     private UUID receivedBatchId;
 
@@ -46,5 +50,13 @@ public class StockTransferItem extends TenantOwnedEntity {
 
     public void receivedAsBatch(UUID batchId) {
         this.receivedBatchId = batchId;
+    }
+
+    public StockTransferItem enteredAs(BigDecimal typed, UUID uomId) {
+        // Typed in the item's own unit, there is nothing more to keep.
+        boolean other = uomId != null && typed.compareTo(quantity) != 0;
+        this.enteredQuantity = other ? typed : null;
+        this.enteredUomId = other ? uomId : null;
+        return this;
     }
 }

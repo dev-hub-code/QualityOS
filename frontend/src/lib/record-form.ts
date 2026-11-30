@@ -89,6 +89,11 @@ export function formatQuantityIn(value: string | null, unit: string | null): str
   return unit ? `${number} ${unit}` : number;
 }
 
+/** A quantity with its unit and, when it was typed in another, how: "250 PCS (5 CTN)". */
+export function formatEntered(value: string | null, unit: string | null, entered?: string | null): string {
+  return formatQuantityIn(value, unit) + (entered ? ` (${entered})` : "");
+}
+
 export function formatQuantity(value: string | null): string {
   if (value === null) return "";
   return value.includes(".") ? value.replace(/\.?0+$/, "") : value;

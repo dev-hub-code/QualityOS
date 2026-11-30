@@ -167,9 +167,9 @@ public class ProductionService {
     public BatchDetail create(CreateBatchRequest request) {
         products.requireExists(request.productId());
         facilities.requireActive(request.facilityId());
-        requireWholeOfProduct(request.productId(), request.plannedQuantity());
+        BigDecimal planned = inStockUnit(request.productId(), request.plannedQuantity(), request.uomId());
         ProductionBatch batch = batches.saveAndFlush(new ProductionBatch(
-                numbers.next("PB"), request.productId(), request.facilityId(), request.plannedQuantity()));
+                numbers.next("PB"), request.productId(), request.facilityId(), planned));
         audit.record("PRODUCTION_BATCH_STARTED", ENTITY, batch.getId(), null, Map.of("number", batch.getBatchNumber()));
         return detail(batch.getId());
     }
@@ -311,6 +311,52 @@ public class ProductionService {
         materials.requireWholeInUnit(product.code(), product.uomId(), quantity);
     }
 
+    /** A quantity of a product as typed, in the unit the product is kept in. */
+    public BigDecimal inStockUnit(UUID productId, BigDecimal quantity, UUID uomId) {
+        ProductReference product = products.references(Set.of(productId)).get(productId);
+        BigDecimal own = uomId == null ? quantity
+                : materials.convertEntered(quantity, uomId, product.uomId(), productId);
+        materials.requireWholeInUnit(product.code(), product.uomId(), own);
+        return own;
+    }
+
+    /** A quantity as typed, such as "5 CTN"; null when it was typed in the item's own unit. */
+    public String entered(BigDecimal quantity, UUID uomId) {
+        return uomId == null ? null
+                : com.qualityos.common.util.Quantities.label(quantity, materials.unitCode(uomId));
+    }
+
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
+    /**
+     * The serialised units leaving a batch, one for each of the quantity. A batch whose units carry serial numbers,
+     * or whose product always has them, leaves by number, or trace and recall lose them.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<FinishedProduct> takeSerials(ProductionBatch batch, BigDecimal quantity, List<String> given) {
+        List<String> serials = given == null ? List.of() : given.stream().map(String::trim).toList();
+        if (serials.isEmpty()) {
+            if (products.batchRules(batch.getProductId()).alwaysSerial()
+                    || finishedProducts.countByProductionBatchIdAndDispatchItemIdIsNullAndTransferItemIdIsNull(
+                            batch.getId()) > 0) {
+                throw new BusinessRuleException("Batch %s is tracked by serial number. Give the serial number of each unit sent."
+                        .formatted(batch.getBatchNumber()));
+            }
+            return List.of();
+        }
+        if (BigDecimal.valueOf(serials.size()).compareTo(quantity) != 0) {
+            throw new BusinessRuleException("The number of serial numbers must match the quantity.");
+        }
+        List<FinishedProduct> units = finishedProducts.findBySerialNumberIn(serials);
+        if (units.size() != serials.size() || !units.stream().allMatch(unit ->
+                unit.getProductionBatchId().equals(batch.getId()) && unit.isOnHand())) {
+            throw new BusinessRuleException("A serial number is unknown, already shipped, or from another batch.");
+        }
+        return units;
+    }
+
     private UUID unitOf(ProductionBatch batch) {
         return products.references(Set.of(batch.getProductId())).get(batch.getProductId()).uomId();
     }
@@ -388,7 +434,7 @@ public class ProductionService {
 
     /** The product's shelf life from today, and for a repacked product no later than anything it was made from. */
     private java.time.LocalDate expiryOf(ProductionBatch batch) {
-        var rule = products.expiryRule(batch.getProductId());
+        var rule = products.batchRules(batch.getProductId());
         java.util.stream.Stream<java.time.LocalDate> dates = rule.shelfLifeDays() == null
                 ? java.util.stream.Stream.empty()
                 : java.util.stream.Stream.of(clock.today().plusDays(rule.shelfLifeDays()));
@@ -440,10 +486,21 @@ public class ProductionService {
         if (relationships.findActiveByChildBatchIdIn(List.of(id)).isEmpty()) {
             throw new BusinessRuleException("Record what went into this batch first, or it cannot be traced.");
         }
-        requireWholeOfProduct(batch.getProductId(), request.producedQuantity());
-        batch.complete(request.producedQuantity(), Instant.now());
+        BigDecimal produced = inStockUnit(batch.getProductId(), request.producedQuantity(), request.uomId());
+        var rules = products.batchRules(batch.getProductId());
+        boolean expected = rules.yieldInRange(batch.getPlannedQuantity(), produced);
+        String yieldReason = request.yieldReason() == null || request.yieldReason().isBlank() ? null
+                : request.yieldReason().trim();
+        if (!expected && yieldReason == null) {
+            throw new BusinessRuleException("The yield is %s%%, and %s%% to %s%% is expected. Say why.".formatted(
+                    plain(com.qualityos.product.dto.ProductDtos.BatchRules.yield(batch.getPlannedQuantity(), produced)),
+                    plain(rules.yieldMin()), plain(rules.yieldMax())));
+        }
+        batch.setYieldReason(expected ? null : yieldReason);
+        batch.complete(produced, Instant.now());
         batch.expiresOn(expiryOf(batch));
-        audit.record("PRODUCTION_BATCH_COMPLETED", ENTITY, id, null, Map.of("produced", request.producedQuantity()));
+        audit.record("PRODUCTION_BATCH_COMPLETED", ENTITY, id, null, expected
+                ? Map.of("produced", produced) : Map.of("produced", produced, "yieldReason", yieldReason));
         return detail(id);
     }
 
@@ -460,8 +517,10 @@ public class ProductionService {
             throw new BusinessRuleException("Register serial numbers once the batch is complete.");
         }
         Set<String> serials = new HashSet<>(request.serialNumbers().stream().map(String::trim).toList());
-        long total = finishedProducts.countByProductionBatchId(id) + serials.size();
-        if (BigDecimal.valueOf(total).compareTo(batch.getProducedQuantity()) > 0) {
+        // What was sent to another plant took its serial numbers with it.
+        long total = finishedProducts.countByProductionBatchIdAndTransferItemIdIsNull(id) + serials.size();
+        if (BigDecimal.valueOf(total).compareTo(
+                batch.getProducedQuantity().subtract(batch.getTransferredQuantity())) > 0) {
             throw new BusinessRuleException("This batch has more serial numbers than units.");
         }
         List<String> taken = finishedProducts.findBySerialNumberIn(serials).stream()
@@ -577,7 +636,8 @@ public class ProductionService {
                 batch.getCreatedAt(),
                 batch.getCompletedAt(),
                 batch.getExpiryDate(),
-                batch.isExpiredOn(clock.today()));
+                batch.isExpiredOn(clock.today()),
+                batch.getYieldReason());
     }
 
     private ProductionBatch load(UUID id) {
@@ -599,6 +659,16 @@ public class ProductionService {
         entityManager.flush();
         entityManager.refresh(batch, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         return batch;
+    }
+
+    /** The batch as it was made and inspected, before any transfer between plants. */
+    @Transactional(readOnly = true)
+    public ProductionBatchView madeAs(UUID id) {
+        ProductionBatch batch = load(id);
+        while (batch.getTransferredFromId() != null) {
+            batch = load(batch.getTransferredFromId());
+        }
+        return view(batch);
     }
 
     /** Each batch, mapped to itself and every batch it was made from. Unknown batches are left out. */

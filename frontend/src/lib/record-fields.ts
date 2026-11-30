@@ -53,6 +53,18 @@ export const productFields = (units: FieldOption[], categories: FieldOption[]): 
   { name: "categoryId", label: "Category", type: "select", options: categories, addPath: "/product-categories" },
   { name: "shelfLifeDays", label: "Shelf life in days, if batches expire", type: "decimal" },
   { name: "expiresWithContents", label: "Repacked: expires no later than what it is made from", type: "checkbox" },
+  {
+    name: "serialTracking",
+    label: "Serial numbers",
+    type: "select",
+    options: [
+      { value: "ORGANISATION", label: "As the organisation's manufacturing settings say" },
+      { value: "ALWAYS", label: "Every unit has one" },
+      { value: "NEVER", label: "None" },
+    ],
+  },
+  { name: "yieldMinPercent", label: "Lowest expected yield, % of what was planned", type: "decimal" },
+  { name: "yieldMaxPercent", label: "Highest expected yield, % of what was planned", type: "decimal" },
 ];
 
 export const INSPECTION_TYPES: FieldOption[] = [

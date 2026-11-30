@@ -119,6 +119,7 @@ export default function ProductionBatchPage() {
   const refresh = useRefresh();
   const canManage = usePermission("TRACEABILITY_MANAGE");
   const canInspect = usePermission("INSPECTION_CREATE");
+  const canCertify = usePermission("INSPECTION_VIEW");
   const [open, setOpen] = useState<"consume" | "complete" | "serials" | "inspect" | "expiry" | null>(null);
   const canCorrect = usePermission("MATERIAL_CORRECTION_REQUEST");
   const [reversing, setReversing] = useState<string | null>(null);
@@ -164,6 +165,11 @@ export default function ProductionBatchPage() {
             {batch.expiryDate ? "Bring expiry forward" : "Set expiry date"}
           </Button>
         )}
+        {batch.status === "RELEASED" && canCertify && (
+          <a className="text-sm underline" href={`/api/v1/inspections/certificate.pdf?batchId=${batch.id}`}>
+            Certificate of analysis
+          </a>
+        )}
         {canInspect && inspectionType && <Button onClick={() => setOpen("inspect")}>Inspect</Button>}
       </PageHeader>
       <Section title="Details">
@@ -172,6 +178,7 @@ export default function ProductionBatchPage() {
             ["Planned", withUnit(batch.plannedQuantity, units.label(batch.uomId))],
             ["Produced", batch.producedQuantity && withUnit(batch.producedQuantity, units.label(batch.uomId))],
             ["Available", withUnit(batch.availableQuantity, units.label(batch.uomId))],
+            ["Unusual yield", batch.yieldReason],
             [batch.expired ? "Expired on" : "Expires on", batch.expiryDate && formatCalendarDay(batch.expiryDate)],
           ]}
         />
@@ -236,7 +243,11 @@ export default function ProductionBatchPage() {
       {open === "complete" && (
         <RecordDialog
           title="Complete batch"
-          fields={[{ name: "producedQuantity", label: "Produced quantity", type: "decimal", required: true }]}
+          fields={[
+            { name: "producedQuantity", label: "Produced quantity", type: "decimal", required: true },
+            { name: "uomId", label: "Unit, if not the product's own", type: "select", options: units.options },
+            { name: "yieldReason", label: "Why the yield is unusual (needed when it is outside what is expected)", type: "textarea" },
+          ]}
           onClose={close}
           onSubmit={(values) => api.post(`${path}/complete`, values).then(refresh)}
         />

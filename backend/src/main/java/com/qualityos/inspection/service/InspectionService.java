@@ -476,6 +476,11 @@ public class InspectionService implements AttachmentPolicy {
                 Map.of("reinspects", earlier.getInspectionNumber()));
     }
 
+    /** For the certificate of a batch the caller may see, whose inspection was at the plant that made it. */
+    InspectionDetail ofVisibleBatch(UUID id) {
+        return toDetail(inspections.findById(id).orElseThrow(() -> new ResourceNotFoundException(ENTITY, id)));
+    }
+
     private void recordOutcome(Inspection inspection, String disposition, boolean finalDecision) {
         if (inspection.getReturnItemId() != null) {
             returns.recordInspectionOutcome(inspection.getReturnItemId(), disposition, finalDecision);

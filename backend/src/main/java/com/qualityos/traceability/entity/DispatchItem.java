@@ -20,9 +20,21 @@ public class DispatchItem extends TenantOwnedEntity {
     private UUID productionBatchId;
     private BigDecimal quantity;
 
+    /** As typed, when it was in another unit. */
+    private BigDecimal enteredQuantity;
+    private UUID enteredUomId;
+
     public DispatchItem(UUID dispatchId, UUID productionBatchId, BigDecimal quantity) {
         this.dispatchId = dispatchId;
         this.productionBatchId = productionBatchId;
         this.quantity = quantity;
+    }
+
+    public DispatchItem enteredAs(BigDecimal typed, UUID uomId) {
+        // Typed in the item's own unit, there is nothing more to keep.
+        boolean other = uomId != null && typed.compareTo(quantity) != 0;
+        this.enteredQuantity = other ? typed : null;
+        this.enteredUomId = other ? uomId : null;
+        return this;
     }
 }

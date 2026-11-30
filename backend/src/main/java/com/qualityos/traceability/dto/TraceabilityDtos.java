@@ -47,7 +47,9 @@ public final class TraceabilityDtos {
     public record CreateBatchRequest(
             @NotNull UUID productId,
             @NotNull UUID facilityId,
-            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal plannedQuantity) {
+            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal plannedQuantity,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     /** Names one source: a received lot or an earlier production batch. */
@@ -60,10 +62,12 @@ public final class TraceabilityDtos {
     }
 
     public record CompleteBatchRequest(
-            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal producedQuantity) {
+            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal producedQuantity,
+            UUID uomId,
+            @Size(max = 1000) String yieldReason) {
     }
 
-    public record AddSerialsRequest(@NotEmpty @Size(max = 1000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
+    public record AddSerialsRequest(@NotEmpty @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
     }
 
     public record ConsumptionRef(UUID id, UUID childBatchId, UUID lotId, UUID parentBatchId, BigDecimal quantity) {
@@ -156,7 +160,8 @@ public final class TraceabilityDtos {
             Instant createdAt,
             Instant completedAt,
             java.time.LocalDate expiryDate,
-            boolean expired) {
+            boolean expired,
+            String yieldReason) {
     }
 
     public record ExpiryRequest(@jakarta.validation.constraints.NotNull java.time.LocalDate expiryDate,
@@ -187,7 +192,9 @@ public final class TraceabilityDtos {
     public record DispatchItemRequest(
             @NotNull UUID productionBatchId,
             @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
-            @Size(max = 1000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
+            @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     /**
@@ -211,13 +218,18 @@ public final class TraceabilityDtos {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal returnedQuantity,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal expectedQuantity,
             /* The unit the batch is counted in, such as LTR or PCS. */
-            String unit) {
+            String unit,
+            UUID batchId,
+            /* As typed in another unit, such as "5 CTN"; else null. */
+            String entered) {
     }
 
     public record ReturnLineRequest(
             @NotNull UUID dispatchItemId,
             @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
-            @Size(max = 1000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
+            @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     public record ConfirmShipmentRequest(
@@ -260,7 +272,9 @@ public final class TraceabilityDtos {
             List<String> serialNumbers,
             String status,
             String disposition,
-            String unit) {
+            String unit,
+            /* As typed in another unit, such as "5 CTN"; else null. */
+            String entered) {
     }
 
     public record ReversalView(
@@ -484,7 +498,10 @@ public final class TraceabilityDtos {
     public record TransferLineRequest(
             UUID lotId,
             UUID batchId,
-            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity) {
+            @NotNull @Positive @Digits(integer = 12, fraction = 6) BigDecimal quantity,
+            @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            /* The unit the quantity is in, when not the item's own. */
+            UUID uomId) {
     }
 
     public record ReceiveTransferRequest(@NotNull LocalDate receivedOn) {
@@ -504,7 +521,9 @@ public final class TraceabilityDtos {
             UUID uomId,
             UUID receivedId,
             String receivedNumber,
-            String unit) {
+            String unit,
+            /* As typed in another unit, such as "5 CTN"; else null. */
+            String entered) {
     }
 
     public record TransferResponse(

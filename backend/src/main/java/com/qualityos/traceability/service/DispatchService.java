@@ -315,28 +315,12 @@ public class DispatchService {
                 .orElseThrow(() -> new BusinessRuleException("This batch does not exist."));
         scope.requireAllowed(batch.getFacilityId(), "Batch", batch.getId().toString());
         requireNoOutgoingInspection(batch);
-        production.requireWholeOfProduct(batch.getProductId(), line.quantity());
+        BigDecimal quantity = production.inStockUnit(batch.getProductId(), line.quantity(), line.uomId());
         batch.requireNotExpired(LocalDate.now(ZoneId.of(organizations.getCurrent().timezone())));
-        batch.dispatch(line.quantity());
-        DispatchItem item = items.saveAndFlush(new DispatchItem(dispatch.getId(), batch.getId(), line.quantity()));
-        List<String> serials = line.serialNumbers() == null ? List.of() : line.serialNumbers();
-        if (serials.isEmpty()) {
-            // A batch whose units carry serial numbers ships them by number, or trace and recall lose them.
-            if (finishedProducts.countByProductionBatchIdAndDispatchItemIdIsNull(batch.getId()) > 0) {
-                throw new BusinessRuleException("Batch %s is tracked by serial number. Give the serial number of each unit sent."
-                        .formatted(batch.getBatchNumber()));
-            }
-            return;
-        }
-        if (BigDecimal.valueOf(serials.size()).compareTo(line.quantity()) != 0) {
-            throw new BusinessRuleException("The number of serial numbers must match the quantity.");
-        }
-        List<FinishedProduct> units = finishedProducts.findBySerialNumberIn(serials);
-        boolean valid = units.size() == serials.size() && units.stream().allMatch(unit ->
-                unit.getProductionBatchId().equals(batch.getId()) && unit.getDispatchItemId() == null);
-        if (!valid) {
-            throw new BusinessRuleException("A serial number is unknown, already shipped, or from another batch.");
-        }
+        batch.dispatch(quantity);
+        List<FinishedProduct> units = production.takeSerials(batch, quantity, line.serialNumbers());
+        DispatchItem item = items.saveAndFlush(new DispatchItem(dispatch.getId(), batch.getId(), quantity)
+                .enteredAs(line.quantity(), line.uomId()));
         units.forEach(unit -> unit.setDispatchItemId(item.getId()));
     }
 
@@ -406,7 +390,8 @@ public class DispatchService {
                     ProductionBatchView batch = shipped.get(line.getProductionBatchId());
                     return new DispatchLine(line.getId(), batch.batchNumber(), batch.productCode(), batch.productName(),
                             line.getQuantity(), returned.getOrDefault(line.getId(), BigDecimal.ZERO),
-                            expected.getOrDefault(line.getId(), BigDecimal.ZERO), units.get(batch.uomId()));
+                            expected.getOrDefault(line.getId(), BigDecimal.ZERO), units.get(batch.uomId()),
+                            batch.id(), production.entered(line.getEnteredQuantity(), line.getEnteredUomId()));
                 }).toList(),
                 record.getCreatedAt(),
                 voided.containsKey(record.getId()) ? voided.get(record.getId()).getReason() : null,

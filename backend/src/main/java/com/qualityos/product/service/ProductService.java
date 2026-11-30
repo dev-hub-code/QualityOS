@@ -236,9 +236,10 @@ public class ProductService implements AttachmentPolicy {
     }
 
     @Transactional(readOnly = true)
-    public ProductDtos.ExpiryRule expiryRule(UUID id) {
+    public ProductDtos.BatchRules batchRules(UUID id) {
         Product product = load(id);
-        return new ProductDtos.ExpiryRule(product.getShelfLifeDays(), product.isExpiresWithContents());
+        return new ProductDtos.BatchRules(product.getShelfLifeDays(), product.isExpiresWithContents(),
+                product.getSerialTracking().name(), product.getYieldMinPercent(), product.getYieldMaxPercent());
     }
 
     @Transactional(readOnly = true)
@@ -294,6 +295,21 @@ public class ProductService implements AttachmentPolicy {
         product.setCategoryId(request.categoryId());
         product.setUomId(request.uomId());
         product.setShelfLifeDays(request.shelfLifeDays());
+        Product.SerialTracking serials = request.serialTracking() == null ? Product.SerialTracking.ORGANISATION
+                : request.serialTracking();
+        if (serials == Product.SerialTracking.ALWAYS && materials.listUnits().stream().noneMatch(unit ->
+                unit.id().equals(request.uomId()) && "Count".equalsIgnoreCase(unit.dimension()))) {
+            throw new BusinessRuleException("Only a product counted in pieces can have serial numbers.");
+        }
+        product.setSerialTracking(serials);
+        if ((request.yieldMinPercent() == null) != (request.yieldMaxPercent() == null)) {
+            throw new BusinessRuleException("Give both the lowest and the highest expected yield, or neither.");
+        }
+        if (request.yieldMinPercent() != null && request.yieldMinPercent().compareTo(request.yieldMaxPercent()) > 0) {
+            throw new BusinessRuleException("The lowest expected yield cannot be above the highest.");
+        }
+        product.setYieldMinPercent(request.yieldMinPercent());
+        product.setYieldMaxPercent(request.yieldMaxPercent());
         product.setExpiresWithContents(Boolean.TRUE.equals(request.expiresWithContents()));
     }
 

@@ -10,7 +10,7 @@ import { DispatchActions } from "@/components/traceability/dispatch-actions";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
+import { formatQuantity, type FieldDef, formatEntered } from "@/lib/record-form";
 import type { Dispatch, DispatchReturn } from "@/lib/types";
 import { formatCalendarDay, today } from "@/lib/dates";
 
@@ -80,6 +80,7 @@ export default function DispatchPage() {
     queryFn: () => api.get<Complaint[]>(`${path}/complaints`),
   });
   const canRaiseNcr = usePermission("NCR_CREATE");
+  const canCertify = usePermission("INSPECTION_VIEW");
   const [complaining, setComplaining] = useState(false);
   if (!dispatch) return <QueryState error={error} />;
   const canComplain = canRaiseNcr && dispatch.shippedOn !== null && !dispatch.reversalReason;
@@ -116,9 +117,20 @@ export default function DispatchPage() {
                 {line.productCode} – {line.productName}
               </span>
               <span className="text-muted-foreground">
-                {formatQuantity(line.quantity)}
+                {formatEntered(line.quantity, line.unit, line.entered)}
                 {Number(line.returnedQuantity) > 0 && `, ${formatQuantity(line.returnedQuantity)} returned`}
                 {Number(line.expectedQuantity) > 0 && `, ${formatQuantity(line.expectedQuantity)} on its way back`}
+                {canCertify && !dispatch.reversalReason && (
+                  <>
+                    {" · "}
+                    <a
+                      className="underline"
+                      href={`/api/v1/inspections/certificate.pdf?batchId=${line.batchId}&dispatchId=${dispatch.id}`}
+                    >
+                      Certificate of analysis
+                    </a>
+                  </>
+                )}
               </span>
             </li>
           ))}

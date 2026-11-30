@@ -95,3 +95,27 @@ Built on branch `feat/industry-safety`, and checked in the browser on this round
 - A breakdown already open before this change (FFS-01) does not move its machine until the stop is edited or the machine is set by hand.
 - A shipment is checked against its shipping date, so that a real past shipment can still be recorded.
 - Scripts only; not tried by a factory user.
+
+## Item 2: serials, packs, yield and certificates (30 Nov 2026)
+
+Built on branch `feat/multi-industry` (migration V83). Checked in the browser with a new product, a dosing pump, on this round's organisation.
+
+| Change | Checked in the browser |
+|---|---|
+| Serial numbers by product: as the organisation's setting, always or never. Always needs a product counted in pieces. | KG refused, PCS saved. Dispatch and transfer without numbers refused. |
+| **Bug fixed:** a transfer left its serial numbers behind, so the receiving plant's goods shipped untraced and the sender could ship units it no longer had. Serials now move with the goods. | Unit in transit and unit moved both refused at the source, and shipped from the depot. |
+| **Bug fixed:** serialised goods could be returned without saying which units. | Refused without numbers, accepted with five. |
+| Packs (O4): work orders, plan lines, batch start and completion, dispatch, transfer and return take any unit the item converts from | Batch started and completed as 2 cartons, transfer, dispatch, return and work order in cartons. Shown as "5 PCS (1 CTN5)". |
+| Expected yield by product; outside it a reason is needed. Within it, material issued for the whole order needs no variance reason (D18). | Batch completed at 80% of plan refused without a reason. |
+| Certificate of analysis, for a batch or a dispatch. None for a batch held, rejected, recalled or without an accepted final inspection. | Both downloaded and read. The first version printed empty labels; fixed and downloaded again. |
+
+Tests: `mvn verify` 209 unit and 841 integration; frontend 237. Each of 30 rules broken on purpose failed at least one test.
+
+**Integration test only:** the yield reason and D18 on a work order, product serial rules on a work order, a cancelled transfer giving its serials back, conditional acceptance, and refused certificates. A quantity converted on a production plan line has no test.
+
+**Limits**
+- Serialised units used as components of another product are not tracked by serial.
+- Units sent between plants before this change stay listed at the sender. The goods that arrived have no serial numbers until they are added.
+- The finished-goods receipt and the shop floor stay in the product's own unit. A plan line and a batch do not keep what was typed.
+- The certificate shows one batch at a time and carries no electronic signature. Suppliers' certificates are still attached files.
+- Scripts only; not tried by a factory user.

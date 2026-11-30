@@ -297,6 +297,9 @@ export interface Product {
   version: number;
   shelfLifeDays: number | null;
   expiresWithContents: boolean;
+  serialTracking: "ORGANISATION" | "ALWAYS" | "NEVER";
+  yieldMinPercent: string | null;
+  yieldMaxPercent: string | null;
 }
 
 export interface ProductRevision {
@@ -754,6 +757,7 @@ export interface ProductionBatch {
   availableQuantity: string;
   expiryDate: string | null;
   expired: boolean;
+  yieldReason: string | null;
 }
 
 export interface BatchDetail {
@@ -793,6 +797,9 @@ export interface Dispatch {
     expectedQuantity: string;
     /** The unit the batch is counted in, such as LTR or PCS. */
     unit: string | null;
+    batchId: string;
+    /** As typed in another unit, such as "5 CTN". */
+    entered: string | null;
   }[];
   reversalReason: string | null;
   reversedAt: string | null;
@@ -922,6 +929,7 @@ export interface DispatchReturn {
     status: string;
     disposition: string | null;
     unit: string | null;
+    entered: string | null;
   }[];
   /** The NCR the return raised as a quality complaint, if any. */
   ncrId: string | null;
@@ -2199,6 +2207,8 @@ export interface WorkOrder {
   productionLineCode: string | null;
   quantity: string;
   uomId: string;
+  /** The quantity as typed in another unit, such as "5 CTN". */
+  entered?: string | null;
   plannedStart: string;
   plannedEnd: string;
   priority: WorkOrderPriority;
@@ -2689,6 +2699,9 @@ export interface WorkOrderCompletion {
   closesAs: "COMPLETED" | "PARTIALLY_COMPLETED" | null;
   completedAt: string | null;
   completedByName: string | null;
+  /** What the product expects of what was ordered, in percent; null when anything will do. */
+  yieldMin: string | null;
+  yieldMax: string | null;
 }
 
 /** How a batch was made, when a work order made it. */
@@ -2988,6 +3001,7 @@ export interface TransferLine {
   receivedId: string | null;
   receivedNumber: string | null;
   unit: string | null;
+  entered: string | null;
 }
 
 export interface StockTransfer {

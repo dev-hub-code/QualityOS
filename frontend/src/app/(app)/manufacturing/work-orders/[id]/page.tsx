@@ -30,7 +30,7 @@ import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { useOwnApprovalRefused } from "@/hooks/use-own-approval";
 import { PRIORITY_LABELS, describeLimits, reschedulable, workOrderActions } from "@/lib/manufacturing";
-import { formatQuantity } from "@/lib/record-form";
+import { formatQuantity, formatEntered } from "@/lib/record-form";
 import type { WorkOrderDetail, WorkOrderStatus } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatCalendarDay, formatDateTime } from "@/lib/dates";
@@ -82,7 +82,7 @@ export default function WorkOrderPage() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge status={order.status} />
-            {formatQuantity(order.quantity)} {unit} of {order.productCode} – {order.productName}
+            {formatEntered(order.quantity, unit, order.entered)} of {order.productCode} – {order.productName}
           </span>
         }
       >
@@ -339,7 +339,7 @@ export default function WorkOrderPage() {
       {dialog === "edit" && (
         <RecordDialog
           title="Edit work order"
-          fields={workOrderFields(products, facilities, order.planLineId !== null)}
+          fields={workOrderFields(products, facilities, order.planLineId !== null, units.options)}
           record={order}
           onClose={close}
           onSubmit={(values) =>

@@ -66,6 +66,12 @@ export function toConsumeRequest(
     : { parentBatchId: id, quantity, ...unit };
 }
 
+/** The unit a line's quantity was typed in, when it was not the item's own. */
+function unitOf(values: Record<string, unknown>, line: number) {
+  const uomId = values[`uomId${line}`];
+  return uomId ? { uomId } : {};
+}
+
 /** The dispatch form numbers its lines: productionBatchId1, quantity1, serials1, and so on. */
 export function toDispatchItems(
   values: Record<string, unknown>,
@@ -77,6 +83,7 @@ export function toDispatchItems(
       productionBatchId: values[`productionBatchId${line}`],
       quantity: values[`quantity${line}`],
       serialNumbers: parseSerials(String(values[`serials${line}`] ?? "")),
+      ...unitOf(values, line),
     };
   });
 }
@@ -98,6 +105,7 @@ export function toReturnItems(
         dispatchItemId,
         quantity,
         serialNumbers: parseSerials(String(values[`serials${line}`] ?? "")),
+        ...unitOf(values, line),
       },
     ];
   });
@@ -118,10 +126,13 @@ export function toTransferItems(
   return Array.from({ length: lines }, (_, index) => {
     const line = index + 1;
     const [kind, id] = String(values[`stock${line}`] ?? "").split(":");
+    const serials = parseSerials(String(values[`serials${line}`] ?? ""));
     return {
       lotId: kind === "LOT" ? id : null,
       batchId: kind === "BATCH" ? id : null,
       quantity: values[`quantity${line}`],
+      ...(serials.length > 0 ? { serialNumbers: serials } : {}),
+      ...unitOf(values, line),
     };
   });
 }

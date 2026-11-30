@@ -151,6 +151,11 @@ describe("recallBatchNumbers", () => {
 });
 
 describe("toTransferItems", () => {
+  it("sends serial numbers and the unit only when given", () => {
+    expect(toTransferItems({ stock1: "BATCH:b-1", quantity1: "2", uomId1: "u-1", serials1: "A1\nA2" }, 1)).toEqual([
+      { lotId: null, batchId: "b-1", quantity: "2", serialNumbers: ["A1", "A2"], uomId: "u-1" },
+    ]);
+  });
   it("sends each line as a lot or a batch, by the kind its choice names", () => {
     expect(
       toTransferItems(

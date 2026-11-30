@@ -10,7 +10,7 @@ import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api, ApiError } from "@/lib/api";
-import { formatQuantityIn, type FieldDef } from "@/lib/record-form";
+import { formatQuantityIn, type FieldDef, formatEntered } from "@/lib/record-form";
 import { expiryNote, toDispatchItems, usableBatches } from "@/lib/traceability";
 import type { Customer, Dispatch, ProductionBatch } from "@/lib/types";
 import { lookupAll, useUnits } from "@/components/records/parts";
@@ -37,7 +37,7 @@ const columns = [
         .getValue()
         .map((line) => {
           const returned = Number(line.returnedQuantity) > 0 ? ` (${formatQuantityIn(line.returnedQuantity, line.unit)} returned)` : "";
-          return `${line.batchNumber} × ${formatQuantityIn(line.quantity, line.unit)}${returned}`;
+          return `${line.batchNumber} × ${formatEntered(line.quantity, line.unit, line.entered)}${returned}`;
         })
         .join(", "),
   }),
@@ -58,7 +58,8 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
   const canOverrideRecall = usePermission("RECALL_MANAGE");
   // Set once the server refuses goods under an open recall, so that someone allowed to may give a reason.
   const [heldByRecall, setHeldByRecall] = useState(false);
-  const unit = useUnits().label;
+  const units = useUnits();
+  const unit = units.label;
   const options = usableBatches(batches ?? [])
     .map((batch) => ({
       value: batch.id,
@@ -79,6 +80,7 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
       return [
         { name: `productionBatchId${line}`, label: `Released batch ${line}`, type: "select", required: true, options },
         { name: `quantity${line}`, label: `Quantity ${line}`, type: "decimal", required: true },
+        { name: `uomId${line}`, label: `Unit ${line}, if not the batch's own`, type: "select", options: units.options },
         { name: `serials${line}`, label: `Serial numbers ${line}, if tracked (one per line)`, type: "textarea" },
       ];
     }).flat(),

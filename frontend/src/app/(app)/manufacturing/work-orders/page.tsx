@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { workOrderFields } from "@/components/manufacturing/work-order-fields";
 import { DataTable } from "@/components/records/data-table";
-import { PageHeader, RecordLink, StatusBadge, useFacilities, useProducts } from "@/components/records/parts";
+import { PageHeader, RecordLink, StatusBadge, useFacilities, useProducts, useUnits } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { PRIORITY_LABELS } from "@/lib/manufacturing";
-import { formatQuantity } from "@/lib/record-form";
+import { formatEntered } from "@/lib/record-form";
 import type { WorkOrder, WorkOrderDetail } from "@/lib/types";
 import { formatCalendarDay } from "@/lib/dates";
 
@@ -23,7 +23,7 @@ const COLUMNS: ColumnDef<WorkOrder>[] = [
     ),
   },
   { header: "Product", cell: ({ row }) => `${row.original.productCode} – ${row.original.productName}` },
-  { header: "Quantity", cell: ({ row }) => formatQuantity(row.original.quantity) },
+  { header: "Quantity", cell: ({ row }) => formatEntered(row.original.quantity, null, row.original.entered) },
   { header: "Facility", accessorKey: "facilityCode" },
   { header: "Planned", cell: ({ row }) => `${formatCalendarDay(row.original.plannedStart)} to ${formatCalendarDay(row.original.plannedEnd)}` },
   { header: "Priority", cell: ({ row }) => PRIORITY_LABELS[row.original.priority] },
@@ -34,6 +34,7 @@ export default function WorkOrdersPage() {
   const canManage = usePermission("WORK_ORDER_MANAGE");
   const products = useProducts();
   const facilities = useFacilities();
+  const units = useUnits();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   return (
@@ -50,7 +51,7 @@ export default function WorkOrdersPage() {
       {adding && (
         <RecordDialog
           title="New work order"
-          fields={workOrderFields(products, facilities)}
+          fields={workOrderFields(products, facilities, false, units.options)}
           record={{ priority: "NORMAL" }}
           onClose={() => setAdding(false)}
           onSubmit={(values) =>

@@ -24,6 +24,12 @@ public interface GatewayOrderRepository extends JpaRepository<GatewayOrder, UUID
 
     boolean existsByProviderAndGatewayOrderIdStartingWith(String provider, String prefix);
 
+    /** Money no invoice could use. A second payment of an invoice that is paid is not counted: nothing is owed on it. */
+    @Query("select count(o) > 0 from GatewayOrder o, SubscriptionInvoice i where i.id = o.invoiceId"
+            + " and o.status = com.qualityos.subscription.entity.GatewayOrder.Status.NEEDS_REVIEW"
+            + " and i.status <> com.qualityos.subscription.entity.SubscriptionInvoice.Status.PAID")
+    boolean existsUnusedPayment();
+
     boolean existsByProviderAndGatewayOrderId(String provider, String gatewayOrderId);
 
     @Query("select o.gatewayOrderId from GatewayOrder o where o.provider = ?1 and o.createdAt < ?2"

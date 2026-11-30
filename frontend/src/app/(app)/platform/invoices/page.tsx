@@ -186,6 +186,7 @@ export default function PlatformInvoicesPage() {
                       )}
                       <a
                         className={buttonVariants({ size: "sm", variant: "outline" })}
+                        aria-label={`PDF of invoice ${row.invoiceNumber}`}
                         href={`/api/v1/platform/organisations/${row.tenantId}/invoices/${row.id}/pdf`}
                       >
                         PDF

@@ -84,6 +84,7 @@ export function CreditNotes({
               )}
             <a
               className={buttonVariants({ size: "sm", variant: "outline" })}
+              aria-label={`PDF of credit note ${note.creditNoteNumber}`}
               href={`/api/v1${path}/credit-notes/${note.id}/pdf`}
             >
               PDF

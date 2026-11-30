@@ -107,8 +107,8 @@ class PlatformBillingIT extends AbstractIntegrationTest {
             assertThat(figure(page, before, now, "refunded")).isGreaterThanOrEqualTo(new java.math.BigDecimal("354"));
         }
         assertThat(body(as(admin, get(PLATFORM + "/analytics/export?from=" + now + "&to=" + now))))
-                .contains("\"Refunded, with GST (INR)\",\"" + figure("analytics", now, now, "refunded")
-                        .toPlainString())
+                .contains("\"Refunded, with GST (INR)\",\"" + figure("analytics", now, now, "refunded").setScale(2)
+                        .toPlainString() + "\"")
                 .contains("\"Gross collected, with GST (INR)\"", "\"Net collected, with GST (INR)\"");
     }
 
@@ -277,7 +277,10 @@ class PlatformBillingIT extends AbstractIntegrationTest {
         asDatabaseSuperuser().update("UPDATE tenants SET name = ? WHERE id = ?", "=HYPERLINK(1)", owner.tenantId());
         as(admin, get(PLATFORM + "/invoices/export?q=HYPERLINK"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("'=HYPERLINK(1)")));
+                .andExpect(content().string(containsString("'=HYPERLINK(1)")))
+                // Subtotal, GST, total, nothing paid yet, and outstanding.
+                .andExpect(content().string(containsString(
+                        "\"1000.00\",\"180.00\",\"1180.00\",\"0.00\",\"1180.00\",\"ISSUED\"")));
         assertThat(audited(admin, "INVOICES_EXPORTED")).isEqualTo(1);
     }
 

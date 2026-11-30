@@ -193,6 +193,21 @@ class RazorpayClientTest {
     }
 
     @Test
+    void aRefundNamingItsPaymentGoesToThatOne() {
+        answer(200, """
+                {"id":"rfnd_2","amount":1000,"receipt":"RF2","status":"processed"}""");
+        answer(200, """
+                {"items":[{"id":"rfnd_2","receipt":"RF2","status":"processed"}]}""");
+
+        assertThat(client.refund("QOS-1#pay_2", "RF2", new BigDecimal("10.00"), "Paid twice").status())
+                .isEqualTo("SUCCESS");
+        assertThat(seen.get(0).path()).isEqualTo("/v1/payments/pay_2/refund");
+        assertThat(json.readTree(seen.get(0).body()).path("notes").get("order").asString()).isEqualTo("QOS-1");
+        assertThat(client.lookupRefund("QOS-1#pay_2", "RF2")).isPresent();
+        assertThat(seen.get(1).path()).isEqualTo("/v1/payments/pay_2/refunds");
+    }
+
+    @Test
     void aRefundSentAgainWithTheSameIdAnswersWithTheFirstOne() {
         answer(200, FOUND);
         answer(200, CAPTURED);

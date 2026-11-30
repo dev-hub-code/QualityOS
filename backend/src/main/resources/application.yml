@@ -144,6 +144,9 @@ qualityos:
     refunds:
       initial-delay: PT4M
       interval: PT15M
+    payments:
+      initial-delay: PT4M
+      interval: PT15M
     monitor:
       interval: PT15M
   storage:

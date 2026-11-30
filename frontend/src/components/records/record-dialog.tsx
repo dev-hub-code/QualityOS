@@ -15,7 +15,7 @@ import { findState, stateFromGstin, useCities, useStates } from "@/lib/places";
 import { useItemUnits } from "./item-units";
 import { useUnits } from "./parts";
 import { CitySelect, StateSelect } from "./place-select";
-import { recordSchema, toFormValues, toPayload, type FieldDef } from "@/lib/record-form";
+import { recordSchema, toFormValues, toPayload, type FieldDef, type FieldOption } from "@/lib/record-form";
 
 interface RecordDialogProps {
   title: string;
@@ -48,10 +48,15 @@ function ItemUnitSelect({
   const itemId = units.itemId ?? (picked && (units.itemOf ? units.itemOf(picked) : picked));
   const { label } = useUnits();
   const { data } = useItemUnits(itemId);
-  const others = (data?.enterableUnitIds ?? []).filter((unit) => unit !== data?.stockUnitId);
+  const others: FieldOption[] = itemId
+    ? (data?.enterableUnitIds ?? [])
+        .filter((unit) => unit !== data?.stockUnitId)
+        .map((unit) => ({ value: unit, label: label(unit) }))
+    : (field.options ?? []);
+  const ready = data !== undefined || (!itemId && others.length > 0);
   const value = typeof current === "string" ? current : "";
   // A unit chosen for one item may not be one of another's.
-  const stale = value !== "" && data !== undefined && !others.includes(value);
+  const stale = value !== "" && data !== undefined && !others.some((unit) => unit.value === value);
   useEffect(() => {
     if (stale) setValue(field.name, "");
   }, [stale, setValue, field.name]);
@@ -61,14 +66,14 @@ function ItemUnitSelect({
       <select
         id={id}
         className={SELECT_CLASS}
-        disabled={!data}
-        value={data && !stale ? value : ""}
+        disabled={!ready}
+        value={ready && !stale ? value : ""}
         onChange={(event) => setValue(field.name, event.target.value, { shouldDirty: true })}
       >
-        <option value="">{data ? label(data.stockUnitId) : "–"}</option>
+        <option value="">{data ? label(data.stockUnitId) : ready ? "Select…" : "–"}</option>
         {others.map((unit) => (
-          <option key={unit} value={unit}>
-            {label(unit)}
+          <option key={unit.value} value={unit.value}>
+            {unit.label}
           </option>
         ))}
       </select>

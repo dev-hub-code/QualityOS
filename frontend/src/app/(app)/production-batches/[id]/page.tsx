@@ -60,10 +60,16 @@ function ConsumeDialog({ path, batchId, onClose }: { path: string; batchId: stri
         label: `${batch.batchNumber} – ${batch.productCode} (${withUnit(batch.availableQuantity, units.label(batch.uomId))} left${expiryNote(batch)})`,
       })),
   ];
+  const itemOf = (value: string) => {
+    const [kind, id] = value.split(":");
+    return kind === "lot"
+      ? lots.find((lot) => lot.itemId === id)?.materialId
+      : batches?.find((batch) => batch.id === id)?.productId;
+  };
   const fields: FieldDef[] = [
     { name: "source", label: "Lot or batch", type: "select", required: true, options },
     { name: "quantity", label: "Quantity used", type: "decimal", required: true },
-    { name: "uomId", label: "Unit, if not the lot's or batch's own", type: "select", options: units.options },
+    { name: "uomId", label: "Unit", type: "select", itemUnits: { from: "source", itemOf } },
   ];
   return (
     <RecordDialog
@@ -86,6 +92,7 @@ function CorrectConsumptionDialog({ consumptionId, onClose }: { consumptionId: s
   const router = useRouter();
   const units = useUnits();
   const { data: lots = [] } = useQuery({ queryKey: [LOTS], queryFn: () => api.get<ReleasedLot[]>(LOTS) });
+  const itemOf = (id: string) => lots.find((lot) => lot.itemId === id)?.materialId;
   const fields: FieldDef[] = [
     {
       name: "correctedLotId",
@@ -98,7 +105,7 @@ function CorrectConsumptionDialog({ consumptionId, onClose }: { consumptionId: s
     },
     { name: "quantity", label: "Quantity actually used", type: "decimal" },
     // Left blank, the quantity is in the unit of the lot or batch it draws on, and is converted from any other.
-    { name: "uomId", label: "Unit, if not that lot's or batch's own", type: "select", options: units.options },
+    { name: "uomId", label: "Unit, if not that lot's or batch's own", type: "select", options: units.options, itemUnits: { from: "correctedLotId", itemOf } },
     { name: "reason", label: "Why this entry is wrong", type: "textarea", required: true },
   ];
   return (

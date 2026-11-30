@@ -35,7 +35,7 @@ This starts a new series, after all data except the platform admin was removed. 
 - **Fix:** it now reads "No pass or fail rule". Re-tested on the PDF of PB-2026-00003.
 
 ### L1 (low, fixed): unit lists offered units that cannot apply
-Brinell and millimetre were offered for a product in KG. Only units that convert are offered now. Re-tested on work order, start batch, dispatch, transfer and return.
+Brinell and millimetre were offered for a product in KG. Only units that convert are offered now. Re-tested on work order, start batch, dispatch, transfer and return. *Correction (round 2): material-use and correction forms were missed, and are fixed in round 2.*
 
 ### L2 (low, fixed): a refused certificate led to raw JSON
 Found from the code: the link opened the API directly. The reason now shows beside the button. Re-tested on the recalled PB-2026-00002.
@@ -52,7 +52,7 @@ A conversion could be removed while a draft order used it, so an order opened as
 - **O13:** a batch past its expiry still gives a certificate. The date is printed. Needs a product decision.
 - **O14:** an accepted return of a batch that was rejected can itself be accepted (2 PCS of PB-2026-00002, with a reason because its recall had closed). The batch stays rejected and was not offered for dispatch, so nothing became sellable.
 - **O15:** work orders may exceed their plan line, with a label only.
-- **O16:** once a batch expires, its undelivered dispatches cannot be confirmed as shipped, even if they left earlier. Four were refused.
+- **O16 (withdrawn):** this said a shipment that left before its batch expired cannot be confirmed afterwards. That was wrong. Expiry is checked against the shipping date entered, not today. The four refusals were right: their shipping date was after the expiry date.
 - **O5** (breakdown left the machine available) and **O10** (returns after closure) of the old series are closed by PR #195, tested below.
 
 ## 4. Accounts and data

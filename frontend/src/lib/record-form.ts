@@ -17,6 +17,7 @@ export interface FieldDef {
   /**
    * A choice of the units one item can be entered in, besides its own. The item is fixed, or is the one chosen in the
    * select named `from`, whose value `itemOf` turns into the item's id.
+   * Until one is chosen, the field's `options` are offered, if it has any.
    */
   itemUnits?: { itemId?: string; from?: string; itemOf?: (value: string) => string | undefined };
   /** Where a new option can be added from the form. The list must be cached under this same path. */

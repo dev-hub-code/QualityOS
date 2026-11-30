@@ -184,7 +184,9 @@ public class PlatformController {
         rows.put("Revenue churn %", figures.revenueChurn());
         rows.put("Average revenue per organisation (INR)", figures.averageRevenue());
         rows.put("Outstanding (INR)", figures.outstanding());
-        rows.put("Collected (INR)", figures.collected());
+        rows.put("Gross collected, with GST (INR)", figures.collected());
+        rows.put("Refunded, with GST (INR)", figures.refunded());
+        rows.put("Net collected, with GST (INR)", figures.netCollected());
         rows.put("Collection rate %", figures.collectionRate());
         figures.revenueByPlan().forEach(plan -> rows.put("MRR: " + plan.name(), plan.mrr()));
         StringBuilder csv = new StringBuilder("Metric,Value\n");

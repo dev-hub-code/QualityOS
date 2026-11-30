@@ -181,7 +181,11 @@ public class StockTransferService {
                         List<FinishedProduct> units = production.takeSerials(batch, quantity, line.serialNumbers());
                         StockTransferItem sent = lines.saveAndFlush(StockTransferItem.ofBatch(transfer.getId(),
                                 line.batchId(), quantity).enteredAs(line.quantity(), line.uomId()));
-                        units.forEach(unit -> unit.setTransferItemId(sent.getId()));
+                        if (!units.isEmpty()) {
+                            ProductionService.requireAllTaken(finishedProducts.transfer(
+                                    units.stream().map(FinishedProduct::getId).toList(), sent.getId(),
+                                    TenantContext.getCurrentUserId()), units);
+                        }
                     }
                 });
         lines.flush();
@@ -213,7 +217,7 @@ public class StockTransferService {
                 ProductionBatch received = batches.saveAndFlush(ProductionBatch.receivedFrom(
                         source, number, line.getQuantity(), transfer.getToFacilityId(), now));
                 relationships.save(new BatchRelationship(null, source.getId(), received.getId(), line.getQuantity()));
-                finishedProducts.findByTransferItemId(line.getId()).forEach(unit -> unit.arrivedIn(received.getId()));
+                finishedProducts.arrive(line.getId(), received.getId(), TenantContext.getCurrentUserId());
                 line.receivedAsBatch(received.getId());
             }
             lines.save(line);
@@ -236,7 +240,7 @@ public class StockTransferService {
                 receipts.returnTransferred(line.getSourceLotId(), line.getQuantity());
             } else {
                 batches.findForUpdate(line.getSourceBatchId()).orElseThrow().returnTransferred(line.getQuantity());
-                finishedProducts.findByTransferItemId(line.getId()).forEach(unit -> unit.setTransferItemId(null));
+                finishedProducts.untransfer(line.getId(), TenantContext.getCurrentUserId());
             }
         }
         batches.flush();

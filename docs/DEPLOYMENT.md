@@ -136,6 +136,12 @@ days through versioning.
 To restore, create a new instance from a point in time (`aws rds restore-db-instance-to-point-in-time`), check it,
 then point `DB_URL` at it. A timed restore test is still to do (see Status).
 
+### Migration rehearsal
+
+`scripts/migration-rehearsal.sh` rehearses the billing migrations V85 to V87 on generated data in a throwaway database,
+as the migrator role: values after, backup, restore, a migration that fails half way, and undoing by restoring. V85 locks
+the billing tables while it runs: 12 s on 200,000 invoices on a development machine.
+
 ### Restore drill
 
 `scripts/backup-restore-drill.sh` rehearses a full backup and restore on the local Docker stack:

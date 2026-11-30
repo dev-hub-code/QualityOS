@@ -225,7 +225,9 @@ state counts are as of now. Charts group by calendar month, so a short period sh
 | ARR | MRR × 12 |
 | Expired | Grace plus read-only |
 | Outstanding invoices | The total of issued, unpaid invoices, with GST |
-| Collected | Successful payments in the period, with GST. This is money received, unlike MRR |
+| Gross collected | Successful payments applied to invoices in the period, with GST. This is money received, unlike MRR. Money waiting for review is not counted |
+| Refunded | Refunds of credit notes that went through in the period, with GST, whenever the payment was. Money sent back from review is left out, as it was never counted as collected |
+| Net collected | Gross collected less refunded. Negative when more went back than came in |
 | Collection rate | Of invoices issued in the period and not void, the share by value that is paid |
 | Churn rate | Subscriptions cancelled in the period, as a share of those paying when it began |
 | Became paying | Organisations registered that month that have ever paid an invoice |

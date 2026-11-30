@@ -87,6 +87,7 @@ public class DispatchService {
     private final FacilityScope scope;
     private final RecallHolds recallHolds;
     private final ApplicationEventPublisher events;
+    private final com.qualityos.material.service.MaterialService materials;
 
     DispatchService(
             org.springframework.jdbc.core.JdbcTemplate jdbc,
@@ -107,7 +108,9 @@ public class DispatchService {
             AuditService audit,
             FacilityScope scope,
             RecallHolds recallHolds,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            com.qualityos.material.service.MaterialService materials) {
+        this.materials = materials;
         this.recallHolds = recallHolds;
         this.events = events;
         this.scope = scope;
@@ -137,7 +140,7 @@ public class DispatchService {
     @Transactional
     public CustomerResponse addCustomer(SaveCustomerRequest request) {
         String code = request.code().trim();
-        if (customers.existsByCode(code)) {
+        if (customers.existsByCodeIgnoreCase(code)) {
             throw new ConflictException("A customer with this code already exists.");
         }
         Customer customer = customers.save(new Customer(code, request.name().trim(), request.gstin(),
@@ -247,6 +250,9 @@ public class DispatchService {
         if (request.shippedOn().isAfter(today) || request.shippedOn().isBefore(dispatch.getDispatchedOn())) {
             throw new BusinessRuleException("The shipping date must fall between the dispatch and today.");
         }
+        // A dispatch can wait long enough for its goods to expire before they leave.
+        batches.findAllById(items.findByDispatchIdIn(List.of(id)).stream().map(DispatchItem::getProductionBatchId)
+                .collect(Collectors.toSet())).forEach(batch -> batch.requireNotExpired(request.shippedOn()));
         String carrier = request.carrierReference() == null ? null : request.carrierReference().trim();
         shipments.saveAndFlush(new DispatchShipment(id, request.shippedOn(), carrier));
         audit.record("DISPATCH_SHIPPED", "DispatchRecord", id);
@@ -255,7 +261,7 @@ public class DispatchService {
 
     /** Only for a dispatch that never physically happened. Goods a customer held come back through a return instead. */
     @Transactional
-    public DispatchResponse reverse(UUID id, String reason) {
+    public DispatchResponse reverse(UUID id, String reason, Set<String> permissions) {
         DispatchRecord dispatch = lock(id);
         if (corrections.existsByDispatchId(id)) {
             throw new BusinessRuleException("This dispatch was already reversed.");
@@ -264,6 +270,13 @@ public class DispatchService {
             throw new BusinessRuleException("These goods physically shipped. Record a customer return instead.");
         }
         List<DispatchItem> lines = items.findByDispatchIdIn(List.of(id));
+        // Goods that were out when their recall closed were not counted as stock then, and must not just reappear.
+        List<String> closed = recallHolds.recallsClosedSince(lines.stream().map(DispatchItem::getProductionBatchId)
+                .collect(Collectors.toSet()), dispatch.getCreatedAt());
+        if (!closed.isEmpty() && !permissions.contains(Permissions.RECALL_MANAGE)) {
+            throw new QualityOsException(ErrorCode.RECALL_HOLD, "These goods were dispatched before recall "
+                    + String.join(", ", closed) + " closed. Only someone who can manage recalls may put them back in stock.");
+        }
         lines.stream()
                 .sorted(Comparator.comparing(DispatchItem::getProductionBatchId))
                 .forEach(line -> batches.findForUpdate(line.getProductionBatchId())
@@ -273,6 +286,10 @@ public class DispatchService {
                 .forEach(unit -> unit.setDispatchItemId(null));
         corrections.saveAndFlush(TraceCorrection.ofDispatch(id, reason.trim()));
         audit.record("DISPATCH_REVERSED", "DispatchRecord", id, null, Map.of("reason", reason.trim()));
+        if (!closed.isEmpty()) {
+            audit.record("RECALL_STOCK_RESTORED", "DispatchRecord", id, null,
+                    Map.of("recalls", closed, "reason", reason.trim()));
+        }
         return responses(List.of(dispatch)).get(dispatch);
     }
 
@@ -298,26 +315,12 @@ public class DispatchService {
                 .orElseThrow(() -> new BusinessRuleException("This batch does not exist."));
         scope.requireAllowed(batch.getFacilityId(), "Batch", batch.getId().toString());
         requireNoOutgoingInspection(batch);
-        batch.dispatch(line.quantity());
-        DispatchItem item = items.saveAndFlush(new DispatchItem(dispatch.getId(), batch.getId(), line.quantity()));
-        List<String> serials = line.serialNumbers() == null ? List.of() : line.serialNumbers();
-        if (serials.isEmpty()) {
-            // A batch whose units carry serial numbers ships them by number, or trace and recall lose them.
-            if (finishedProducts.countByProductionBatchIdAndDispatchItemIdIsNull(batch.getId()) > 0) {
-                throw new BusinessRuleException("Batch %s is tracked by serial number. Give the serial number of each unit sent."
-                        .formatted(batch.getBatchNumber()));
-            }
-            return;
-        }
-        if (BigDecimal.valueOf(serials.size()).compareTo(line.quantity()) != 0) {
-            throw new BusinessRuleException("The number of serial numbers must match the quantity.");
-        }
-        List<FinishedProduct> units = finishedProducts.findBySerialNumberIn(serials);
-        boolean valid = units.size() == serials.size() && units.stream().allMatch(unit ->
-                unit.getProductionBatchId().equals(batch.getId()) && unit.getDispatchItemId() == null);
-        if (!valid) {
-            throw new BusinessRuleException("A serial number is unknown, already shipped, or from another batch.");
-        }
+        BigDecimal quantity = production.inStockUnit(batch.getProductId(), line.quantity(), line.uomId());
+        batch.requireNotExpired(LocalDate.now(ZoneId.of(organizations.getCurrent().timezone())));
+        batch.dispatch(quantity);
+        List<FinishedProduct> units = production.takeSerials(batch, quantity, line.serialNumbers());
+        DispatchItem item = items.saveAndFlush(new DispatchItem(dispatch.getId(), batch.getId(), quantity)
+                .enteredAs(line.quantity(), line.uomId()));
         units.forEach(unit -> unit.setDispatchItemId(item.getId()));
     }
 
@@ -358,6 +361,8 @@ public class DispatchService {
         Map<UUID, ProductionBatchView> shipped = production.views(lines.stream()
                         .map(DispatchItem::getProductionBatchId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(ProductionBatchView::id, Function.identity()));
+        Map<UUID, String> units = new java.util.HashMap<>();
+        shipped.values().forEach(batch -> units.computeIfAbsent(batch.uomId(), materials::unitCode));
         Map<UUID, Customer> named = customers.findAllById(records.stream().map(DispatchRecord::getCustomerId).toList())
                 .stream().collect(Collectors.toMap(Customer::getId, Function.identity()));
         Map<UUID, List<DispatchItem>> byDispatch =
@@ -385,7 +390,9 @@ public class DispatchService {
                     ProductionBatchView batch = shipped.get(line.getProductionBatchId());
                     return new DispatchLine(line.getId(), batch.batchNumber(), batch.productCode(), batch.productName(),
                             line.getQuantity(), returned.getOrDefault(line.getId(), BigDecimal.ZERO),
-                            expected.getOrDefault(line.getId(), BigDecimal.ZERO));
+                            expected.getOrDefault(line.getId(), BigDecimal.ZERO), units.get(batch.uomId()),
+                            batch.id(), batch.productId(),
+                            production.entered(line.getEnteredQuantity(), line.getEnteredUomId()));
                 }).toList(),
                 record.getCreatedAt(),
                 voided.containsKey(record.getId()) ? voided.get(record.getId()).getReason() : null,

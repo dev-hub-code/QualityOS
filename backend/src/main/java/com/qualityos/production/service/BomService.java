@@ -393,14 +393,18 @@ public class BomService {
                     line.getScrapPercent().divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)));
             if (line.getMaterialId() != null) {
                 MaterialReference material = materialRefs.get(line.getMaterialId());
-                BigDecimal own = materials.convert(round(needed), line.getUomId(), material.uomId());
+                BigDecimal amount = round(needed);
+                BigDecimal own = inUnitsOf(line, material.code(),
+                        () -> materials.convert(amount, line.getUomId(), material.uomId(), material.id()));
                 rows.add(new ExplosionRow(level, MATERIAL, material.id(), material.code(), material.name(), own,
                         material.uomId(), false));
                 add(totals, MATERIAL, material.id(), material.code(), material.name(), own, material.uomId());
                 continue;
             }
             ProductReference component = productRefs.get(line.getComponentProductId());
-            BigDecimal own = materials.convert(round(needed), line.getUomId(), component.uomId());
+            BigDecimal amount = round(needed);
+            BigDecimal own = inUnitsOf(line, component.code(),
+                    () -> materials.convert(amount, line.getUomId(), component.uomId(), component.id()));
             Bom child = children.get(component.id());
             boolean expand = child != null && !path.contains(component.id());
             rows.add(new ExplosionRow(level, PRODUCT, component.id(), component.code(), component.name(), own,
@@ -443,7 +447,18 @@ public class BomService {
             componentUom = component.uomId();
         }
         // Refuses a unit of another kind, such as pieces for a material kept in kilograms.
-        materials.convert(request.quantity(), request.uomId(), componentUom);
+        materials.convert(request.quantity(), request.uomId(), componentUom,
+                request.materialId() != null ? request.materialId() : request.componentProductId());
+        // A component listed twice would be needed twice over, with nothing on the screen to say so.
+        UUID component = request.materialId() != null ? request.materialId() : request.componentProductId();
+        lines.findByBomIdOrderByLineNumber(bom.getId()).stream()
+                .filter(other -> !other.getId().equals(line.getId()) && component.equals(other.componentId()))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw new BusinessRuleException(
+                            "This component is already line %d. Change that line's quantity instead."
+                                    .formatted(other.getLineNumber()));
+                });
         line.setMaterialId(request.materialId());
         line.setComponentProductId(request.componentProductId());
         line.setQuantity(request.quantity());
@@ -498,6 +513,16 @@ public class BomService {
     }
 
     /** The product's flat material list, as quantities per one unit of the product. */
+    /** A conversion of one line's quantity, whose refusal names the line, so that it can be found and fixed. */
+    private static BigDecimal inUnitsOf(BomLine line, String code, java.util.function.Supplier<BigDecimal> conversion) {
+        try {
+            return conversion.get();
+        } catch (BusinessRuleException e) {
+            throw new BusinessRuleException("Line %d (%s): %s Change the line's unit in a new revision."
+                    .formatted(line.getLineNumber(), code, e.getMessage()));
+        }
+    }
+
     private void copyProductMaterials(UUID productId, Bom target) {
         List<BillOfMaterialResponse> list = products.get(productId).materials();
         if (list.isEmpty()) {
@@ -506,6 +531,9 @@ public class BomService {
         int number = 0;
         for (BillOfMaterialResponse item : list) {
             BomLine line = new BomLine(target.getId(), ++number);
+            UUID materialUom = materials.requireActive(item.materialId()).uomId();
+            inUnitsOf(line, item.materialCode(), () -> materials.convert(BigDecimal.ONE, item.uomId(), materialUom,
+                    item.materialId()));
             line.setMaterialId(item.materialId());
             line.setQuantity(item.quantityPerUnit().multiply(target.getBaseQuantity()));
             line.setUomId(item.uomId());
@@ -529,8 +557,13 @@ public class BomService {
                     : productRefs.get(line.getComponentProductId()).code();
             String name = material ? materialRefs.get(line.getMaterialId()).name()
                     : productRefs.get(line.getComponentProductId()).name();
+            UUID stockUom = material ? materialRefs.get(line.getMaterialId()).uomId()
+                    : productRefs.get(line.getComponentProductId()).uomId();
+            BigDecimal stock = stockUom.equals(line.getUomId()) ? null
+                    : inStock(line.getQuantity(), line.getUomId(), stockUom, line.componentId());
             return new LineResponse(line.getId(), line.getLineNumber(), material ? MATERIAL : PRODUCT,
-                    line.componentId(), code, name, line.getQuantity(), line.getUomId(), line.getScrapPercent(),
+                    line.componentId(), code, name, line.getQuantity(), line.getUomId(), stock,
+                    stock == null ? null : stockUom, line.getScrapPercent(),
                     line.isScales(), line.getNotes(), line.getAlternateMaterialIds().stream()
                             .map(materialRefs::get)
                             .map(ref -> new com.qualityos.production.dto.ManufacturingDtos.Alternate(
@@ -542,6 +575,15 @@ public class BomService {
                 .toList();
         return new BomDetail(RevisionSupport.toResponse(bom, bom.getKind().name(), productRefs.get(bom.getProductId()),
                 bom.getBaseQuantity(), support.members(), support.today()), lineResponses, parameterResponses);
+    }
+
+    /** A line's quantity in its component's own unit, or null when it no longer converts. */
+    private BigDecimal inStock(BigDecimal quantity, UUID from, UUID to, UUID itemId) {
+        try {
+            return materials.convert(quantity, from, to, itemId).stripTrailingZeros();
+        } catch (BusinessRuleException unconvertible) {
+            return null;
+        }
     }
 
     private Bom load(Bom.Kind kind, UUID id) {

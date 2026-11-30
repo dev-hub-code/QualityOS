@@ -31,4 +31,6 @@ public interface ProductionBatchRepository
             Collection<UUID> productIds, UUID facilityId, ProductionBatch.Status status);
 
     long countByTransferredFromId(UUID sourceId);
+
+    java.util.List<ProductionBatch> findByTransferredFromId(UUID sourceId);
 }

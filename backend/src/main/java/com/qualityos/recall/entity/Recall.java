@@ -6,12 +6,16 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Entity
@@ -36,6 +40,12 @@ public class Recall extends TenantOwnedEntity {
     private UUID closureRequestedBy;
     private Instant closureRequestedAt;
     private String closureNote;
+    /** Goods still with customers that the closure request accepted, by dispatch and unit. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private Map<String, BigDecimal> closureAcceptedOutstanding;
+    /** Recalled stock in the organisation's plants that the closure request cleared for sale, by batch id. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private Map<String, BigDecimal> closureReleasedStock;
     private UUID closedBy;
     private Instant closedAt;
 
@@ -78,12 +88,19 @@ public class Recall extends TenantOwnedEntity {
         }
     }
 
-    public void requestClosure(UUID requester, String note, Instant now) {
+    /**
+     * @param acceptedOutstanding goods still with customers that the requester accepted, by dispatch and unit
+     * @param releasedStock recalled stock still on hand that the requester cleared for sale, by batch id
+     */
+    public void requestClosure(UUID requester, String note, Instant now, Map<String, BigDecimal> acceptedOutstanding,
+            Map<String, BigDecimal> releasedStock) {
         requireOpen();
         status = Status.PENDING_CLOSURE;
         closureRequestedBy = requester;
         closureRequestedAt = now;
         closureNote = note;
+        closureAcceptedOutstanding = Map.copyOf(acceptedOutstanding);
+        closureReleasedStock = Map.copyOf(releasedStock);
     }
 
     public void sendBack() {
@@ -92,6 +109,8 @@ public class Recall extends TenantOwnedEntity {
         closureRequestedBy = null;
         closureRequestedAt = null;
         closureNote = null;
+        closureAcceptedOutstanding = null;
+        closureReleasedStock = null;
     }
 
     /** @param reviewPermitted whether the approver may approve, which a requester may only in a one-person organisation */

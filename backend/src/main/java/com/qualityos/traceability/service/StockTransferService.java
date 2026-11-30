@@ -1,5 +1,7 @@
 package com.qualityos.traceability.service;
 
+import java.math.BigDecimal;
+import com.qualityos.traceability.entity.FinishedProduct;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ResourceNotFoundException;
@@ -69,6 +71,8 @@ public class StockTransferService {
     private final OrganizationService organizations;
     private final DocumentNumberService numbers;
     private final AuditService audit;
+    private final com.qualityos.material.service.MaterialService materials;
+    private final com.qualityos.traceability.repository.FinishedProductRepository finishedProducts;
 
     StockTransferService(
             StockTransferRepository transfers,
@@ -81,7 +85,11 @@ public class StockTransferService {
             FacilityScope scope,
             OrganizationService organizations,
             DocumentNumberService numbers,
-            AuditService audit) {
+            AuditService audit,
+            com.qualityos.material.service.MaterialService materials,
+            com.qualityos.traceability.repository.FinishedProductRepository finishedProducts) {
+        this.finishedProducts = finishedProducts;
+        this.materials = materials;
         this.transfers = transfers;
         this.lines = lines;
         this.batches = batches;
@@ -149,18 +157,31 @@ public class StockTransferService {
                 .sorted(java.util.Comparator.comparing(line -> line.lotId() != null ? line.lotId() : line.batchId()))
                 .forEach(line -> {
                     if (line.lotId() != null) {
-                        LotView lot = receipts.transferOut(line.lotId(), line.quantity());
+                        LotView before = receipts.lots(List.of(line.lotId())).stream().findFirst().orElse(null);
+                        BigDecimal quantity = line.uomId() == null || before == null ? line.quantity()
+                                : materials.convertEntered(line.quantity(), line.uomId(), before.uomId(),
+                                        before.materialId());
+                        LotView lot = receipts.transferOut(line.lotId(), quantity);
                         if (!lot.facilityId().equals(from)) {
-                            throw new BusinessRuleException("Batch " + lot.internalBatch() + " is at another plant.");
+                            throw new BusinessRuleException(
+                                    "Lot " + lot.internalBatch() + " is not at the plant it is sent from.");
                         }
-                        lines.save(StockTransferItem.ofLot(transfer.getId(), line.lotId(), line.quantity()));
+                        lines.save(StockTransferItem.ofLot(transfer.getId(), line.lotId(), quantity)
+                                .enteredAs(line.quantity(), line.uomId()));
                     } else {
                         ProductionBatch batch = lockBatch(line.batchId());
                         if (!batch.getFacilityId().equals(from)) {
-                            throw new BusinessRuleException("Batch " + batch.getBatchNumber() + " is at another plant.");
+                            throw new BusinessRuleException(
+                                    "Batch " + batch.getBatchNumber() + " is not at the plant it is sent from.");
                         }
-                        batch.transferOut(line.quantity());
-                        lines.save(StockTransferItem.ofBatch(transfer.getId(), line.batchId(), line.quantity()));
+                        BigDecimal quantity = production.inStockUnit(batch.getProductId(), line.quantity(),
+                                line.uomId());
+                        batch.requireNotExpired(today());
+                        batch.transferOut(quantity);
+                        List<FinishedProduct> units = production.takeSerials(batch, quantity, line.serialNumbers());
+                        StockTransferItem sent = lines.saveAndFlush(StockTransferItem.ofBatch(transfer.getId(),
+                                line.batchId(), quantity).enteredAs(line.quantity(), line.uomId()));
+                        units.forEach(unit -> unit.setTransferItemId(sent.getId()));
                     }
                 });
         lines.flush();
@@ -192,6 +213,7 @@ public class StockTransferService {
                 ProductionBatch received = batches.saveAndFlush(ProductionBatch.receivedFrom(
                         source, number, line.getQuantity(), transfer.getToFacilityId(), now));
                 relationships.save(new BatchRelationship(null, source.getId(), received.getId(), line.getQuantity()));
+                finishedProducts.findByTransferItemId(line.getId()).forEach(unit -> unit.arrivedIn(received.getId()));
                 line.receivedAsBatch(received.getId());
             }
             lines.save(line);
@@ -214,6 +236,7 @@ public class StockTransferService {
                 receipts.returnTransferred(line.getSourceLotId(), line.getQuantity());
             } else {
                 batches.findForUpdate(line.getSourceBatchId()).orElseThrow().returnTransferred(line.getQuantity());
+                finishedProducts.findByTransferItemId(line.getId()).forEach(unit -> unit.setTransferItemId(null));
             }
         }
         batches.flush();
@@ -295,19 +318,22 @@ public class StockTransferService {
         return responses;
     }
 
-    private static TransferLine line(
-            StockTransferItem line, Map<UUID, LotView> lots, Map<UUID, ProductionBatchView> views) {
+    private TransferLine line(StockTransferItem line, Map<UUID, LotView> lots,
+            Map<UUID, ProductionBatchView> views) {
+        String entered = production.entered(line.getEnteredQuantity(), line.getEnteredUomId());
         if (line.getSourceLotId() != null) {
             LotView source = lots.get(line.getSourceLotId());
             LotView received = line.getReceivedLotId() == null ? null : lots.get(line.getReceivedLotId());
             return new TransferLine("LOT", source.itemId(), source.internalBatch(), source.materialCode(),
                     source.materialName(), line.getQuantity(), source.uomId(),
-                    received == null ? null : received.itemId(), received == null ? null : received.internalBatch());
+                    received == null ? null : received.itemId(), received == null ? null : received.internalBatch(),
+                    materials.unitCode(source.uomId()), entered);
         }
         ProductionBatchView source = views.get(line.getSourceBatchId());
         ProductionBatchView received = line.getReceivedBatchId() == null ? null : views.get(line.getReceivedBatchId());
         return new TransferLine("BATCH", source.id(), source.batchNumber(), source.productCode(), source.productName(),
                 line.getQuantity(), source.uomId(),
-                received == null ? null : received.id(), received == null ? null : received.batchNumber());
+                received == null ? null : received.id(), received == null ? null : received.batchNumber(),
+                materials.unitCode(source.uomId()), entered);
     }
 }

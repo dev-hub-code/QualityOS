@@ -16,4 +16,7 @@ public interface RecallHolds {
      * Batches under no open recall are left out.
      */
     Map<UUID, List<String>> openRecalls(Collection<UUID> batchIds);
+
+    /** The numbers of the recalls covering any of the batches that closed after {@code since}. */
+    List<String> recallsClosedSince(Collection<UUID> batchIds, java.time.Instant since);
 }

@@ -10,11 +10,11 @@ import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api, ApiError } from "@/lib/api";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
-import { toDispatchItems } from "@/lib/traceability";
+import { formatQuantityIn, type FieldDef, formatEntered } from "@/lib/record-form";
+import { expiryNote, toDispatchItems, usableBatches } from "@/lib/traceability";
 import type { Customer, Dispatch, ProductionBatch } from "@/lib/types";
-import { lookupAll } from "@/components/records/parts";
-import { formatCalendarDay } from "@/lib/dates";
+import { lookupAll, useUnits } from "@/components/records/parts";
+import { formatCalendarDay, today } from "@/lib/dates";
 
 const RELEASED = "/production-batches?status=RELEASED";
 
@@ -36,8 +36,8 @@ const columns = [
       info
         .getValue()
         .map((line) => {
-          const returned = Number(line.returnedQuantity) > 0 ? ` (${formatQuantity(line.returnedQuantity)} returned)` : "";
-          return `${line.batchNumber} × ${formatQuantity(line.quantity)}${returned}`;
+          const returned = Number(line.returnedQuantity) > 0 ? ` (${formatQuantityIn(line.returnedQuantity, line.unit)} returned)` : "";
+          return `${line.batchNumber} × ${formatEntered(line.quantity, line.unit, line.entered)}${returned}`;
         })
         .join(", "),
   }),
@@ -58,12 +58,14 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
   const canOverrideRecall = usePermission("RECALL_MANAGE");
   // Set once the server refuses goods under an open recall, so that someone allowed to may give a reason.
   const [heldByRecall, setHeldByRecall] = useState(false);
-  const options = (batches ?? [])
-    .filter((batch) => Number(batch.availableQuantity) > 0)
+  const units = useUnits();
+  const unit = units.label;
+  const options = usableBatches(batches ?? [])
     .map((batch) => ({
       value: batch.id,
-      label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantity(batch.availableQuantity)} available)`,
+      label: `${batch.batchNumber} – ${batch.productCode} (${formatQuantityIn(batch.availableQuantity, unit(batch.uomId))} available${expiryNote(batch)})`,
     }));
+  const productOf = (id: string) => batches?.find((batch) => batch.id === id)?.productId;
   const fields: FieldDef[] = [
     {
       name: "customerId",
@@ -79,6 +81,7 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
       return [
         { name: `productionBatchId${line}`, label: `Released batch ${line}`, type: "select", required: true, options },
         { name: `quantity${line}`, label: `Quantity ${line}`, type: "decimal", required: true },
+        { name: `uomId${line}`, label: `Unit ${line}`, type: "select", itemUnits: { from: `productionBatchId${line}`, itemOf: productOf } },
         { name: `serials${line}`, label: `Serial numbers ${line}, if tracked (one per line)`, type: "textarea" },
       ];
     }).flat(),
@@ -90,6 +93,7 @@ function DispatchDialog({ onClose }: { onClose: () => void }) {
     <RecordDialog
       title="Record dispatch"
       fields={fields}
+      record={{ dispatchedOn: today() }}
       onClose={onClose}
       extra={
         <Button type="button" variant="outline" onClick={() => setLines(lines + 1)}>

@@ -222,6 +222,8 @@ class InspectionIT extends MasterDataFixture {
         String inspection = idOf(body(as(owner, postJson("/api/v1/inspections",
                         Map.of("receiptItemId", item, "templateId", shaftTemplate(owner))))
                 .andExpect(jsonPath("$.data.sampleSize").value(2))
+                // Round 9: the lot's quantity comes with its unit.
+                .andExpect(jsonPath("$.data.uomId").value(org.hamcrest.Matchers.notNullValue()))
                 .andExpect(jsonPath("$.data.specification.versionNumber").value(1))));
         as(owner, get("/api/v1/material-receipts/awaiting-inspection"))
                 .andExpect(jsonPath("$.data.totalItems").value(0));
@@ -572,10 +574,14 @@ class InspectionIT extends MasterDataFixture {
                 .andExpect(status().isUnprocessableContent());
     }
 
-    /** The inspection's own notices; the receipt that brought the lot is announced separately. */
+    /**
+     * The inspection's own notices; the receipt that brought the lot, and the supplier it came from waiting for
+     * approval, are announced separately.
+     */
     private void assertTitles(Session session, String... titles) throws Exception {
         List<String> found = JsonPath.read(body(as(session, get("/api/v1/notifications"))),
-                "$.data.items[?(@.type != 'MATERIAL_AWAITING_INSPECTION')].title");
+                "$.data.items[?(@.type != 'MATERIAL_AWAITING_INSPECTION'"
+                        + " && @.type != 'SUPPLIER_AWAITING_APPROVAL')].title");
         assertThat(found).containsExactlyInAnyOrder(titles);
     }
 

@@ -10,6 +10,7 @@ import com.qualityos.common.response.PageResponse;
 import com.qualityos.common.security.Permissions;
 import com.qualityos.common.persistence.DocumentNumberService;
 import com.qualityos.common.tenant.TenantContext;
+import com.qualityos.common.util.DayLabels;
 import com.qualityos.identity.service.FacilityScope;
 import com.qualityos.identity.service.ReviewPolicy;
 import com.qualityos.identity.service.TenantAccessService;
@@ -83,6 +84,7 @@ public class NcrService implements AttachmentPolicy {
     private final QualityRules rules;
     private final CalibrationDecisions calibrationDecisions;
     private final NcrPlaces places;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     NcrService(
             NonConformanceRepository ncrs,
@@ -100,7 +102,9 @@ public class NcrService implements AttachmentPolicy {
             ReviewPolicy reviewPolicy,
             QualityRules rules,
             CalibrationDecisions calibrationDecisions,
-            NcrPlaces places) {
+            NcrPlaces places,
+            org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.places = places;
         this.rules = rules;
         this.calibrationDecisions = calibrationDecisions;
@@ -117,6 +121,27 @@ public class NcrService implements AttachmentPolicy {
         this.numbers = numbers;
         this.audit = audit;
         this.alerts = alerts;
+    }
+
+    /**
+     * A batch named on an NCR is one on record: a lot as received, its supplier's own batch, or a production batch.
+     * A mistyped number would otherwise leave the NCR out of every trace and recall of the real one.
+     */
+    private void requireKnownBatch(String batchNumber) {
+        if (batchNumber == null || batchNumber.isBlank()) {
+            return;
+        }
+        String number = batchNumber.trim();
+        UUID tenant = com.qualityos.common.tenant.TenantContext.getCurrentTenantId();
+        Boolean known = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM material_receipt_items
+                                WHERE tenant_id = ? AND (internal_batch = ? OR supplier_batch = ?))
+                    OR EXISTS (SELECT 1 FROM production_batches WHERE tenant_id = ? AND batch_number = ?)""",
+                Boolean.class, tenant, number, number, tenant, number);
+        if (!Boolean.TRUE.equals(known)) {
+            throw new BusinessRuleException(("No lot or batch %s is on record. Give the number on its label, or leave "
+                    + "the batch out.").formatted(number));
+        }
     }
 
     /** Where a process incident can be said to have happened, in the caller's plants. */
@@ -152,7 +177,7 @@ public class NcrService implements AttachmentPolicy {
     @Transactional
     public DefectCategoryResponse addCategory(SaveDefectCategoryRequest request) {
         String code = request.code().trim();
-        if (categories.existsByCode(code)) {
+        if (categories.existsByCodeIgnoreCase(code)) {
             throw new ConflictException("A defect category with this code already exists.");
         }
         DefectCategory saved = categories.save(new DefectCategory(code, request.name().trim()));
@@ -226,6 +251,7 @@ public class NcrService implements AttachmentPolicy {
             facilities.requireActive(facilityId);
         }
         requireReferences(request);
+        requireKnownBatch(request.batchNumber());
         if (request.defectCategoryId() != null) {
             requireCategory(request.defectCategoryId());
         }
@@ -292,7 +318,8 @@ public class NcrService implements AttachmentPolicy {
                         failure.instrumentId(),
                         failure.instrumentCode() + " " + failure.instrumentName() + " failed calibration",
                         "Failed calibration on %s. Measurements since its last good calibration are in doubt: %s."
-                                .formatted(failure.calibratedOn(), String.join(", ", failure.inspectionNumbers())))));
+                                .formatted(DayLabels.label(failure.calibratedOn()),
+                                        String.join(", ", failure.inspectionNumbers())))));
         return new NcrOutcome(ncr.getId(), ncr.getNcrNumber(), ncr.getStatus().name(), ncr.getStatus().isFinished(),
                 List.of());
     }
@@ -345,7 +372,7 @@ public class NcrService implements AttachmentPolicy {
                 NonConformance.Severity.valueOf(complaint.severity()),
                 "Customer complaint from %s about %s".formatted(complaint.customerName(), complaint.dispatchNumber()),
                 "%s reported on %s (reference %s) about dispatch %s (%s): %s".formatted(
-                        complaint.customerName(), complaint.receivedOn(), complaint.reference(),
+                        complaint.customerName(), DayLabels.label(complaint.receivedOn()), complaint.reference(),
                         complaint.dispatchNumber(), String.join(", ", complaint.lines()), complaint.description())));
         return new NcrOutcome(ncr.getId(), ncr.getNcrNumber(), ncr.getStatus().name(), false, List.of());
     }
@@ -442,7 +469,7 @@ public class NcrService implements AttachmentPolicy {
                 ncr.getStatus().isFinished(),
                 capas.findAnsweringNcr(ncr.getId()).stream()
                         .map(capa -> new LinkedCapa(
-                                capa.getId(), capa.getCapaNumber(), capa.getTitle(), capa.getStatus().name()))
+                                capa.getId(), capa.getCapaNumber(), capa.getTitle(), capa.getStatus().name(), null))
                         .toList())));
     }
 
@@ -655,10 +682,13 @@ public class NcrService implements AttachmentPolicy {
         }
         if (request.rejectedUomId() != null) {
             materials.requireUnit(request.rejectedUomId());
+            materials.requireWholeInUnit("The rejected quantity", request.rejectedUomId(), request.rejectedQuantity());
             return request.rejectedUomId();
         }
-        return request.materialId() == null ? null
+        UUID unit = request.materialId() == null ? null
                 : materials.references(Set.of(request.materialId())).get(request.materialId()).uomId();
+        materials.requireWholeInUnit("The rejected quantity", unit, request.rejectedQuantity());
+        return unit;
     }
 
     private void requireCategory(UUID id) {
@@ -710,8 +740,11 @@ public class NcrService implements AttachmentPolicy {
 
     private NcrDetail toDetail(NonConformance ncr) {
         Map<UUID, String> members = access.names();
+        Map<UUID, String> linkNotes = new java.util.HashMap<>();
+        capas.linkNotesOfNcr(ncr.getId()).forEach(row -> linkNotes.put((UUID) row[0], (String) row[1]));
         List<LinkedCapa> linked = capas.findAnsweringNcr(ncr.getId()).stream()
-                .map(capa -> new LinkedCapa(capa.getId(), capa.getCapaNumber(), capa.getTitle(), capa.getStatus().name()))
+                .map(capa -> new LinkedCapa(capa.getId(), capa.getCapaNumber(), capa.getTitle(), capa.getStatus().name(),
+                        linkNotes.get(capa.getId())))
                 .toList();
         List<StatusChange> changes = history.findByNcrIdOrderByCreatedAt(ncr.getId()).stream()
                 .map(change -> new StatusChange(change.getFromStatus(), change.getToStatus(), change.getNote(),

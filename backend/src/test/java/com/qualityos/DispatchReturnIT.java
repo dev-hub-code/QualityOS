@@ -250,6 +250,12 @@ class DispatchReturnIT extends TraceabilityFixture {
 
         batch = serialBatch;
         inspectReturn(item, "20.0", "ACCEPT");
+        // It is on hand again, but its customer knew it by that number.
+        as(owner, postJson("/api/v1/material-corrections", Map.of("productionBatchId", serialBatch,
+                "serialNumbers", List.of(first), "reason", "Typed wrong")))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(
+                        org.hamcrest.Matchers.containsString("has come back from a customer")));
         dispatch(customer(), serialBatch, "1", List.of(first)).andExpect(status().isCreated());
     }
 

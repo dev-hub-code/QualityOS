@@ -17,7 +17,13 @@ public interface FinishedProductRepository extends JpaRepository<FinishedProduct
 
     long countByProductionBatchId(UUID batchId);
 
-    long countByProductionBatchIdAndDispatchItemIdIsNull(UUID batchId);
+    long countByProductionBatchIdAndDispatchItemIdIsNullAndTransferItemIdIsNull(UUID batchId);
+
+    long countByProductionBatchIdAndTransferItemIdIsNull(UUID batchId);
+
+    boolean existsByDispatchItemId(UUID dispatchItemId);
+
+    List<FinishedProduct> findByTransferItemId(UUID transferItemId);
 
     List<FinishedProduct> findBySerialNumberIn(Collection<String> serialNumbers);
 

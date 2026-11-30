@@ -295,6 +295,11 @@ export interface Product {
   uomId: string;
   currentRevision: string;
   version: number;
+  shelfLifeDays: number | null;
+  expiresWithContents: boolean;
+  serialTracking: "ORGANISATION" | "ALWAYS" | "NEVER";
+  yieldMinPercent: string | null;
+  yieldMaxPercent: string | null;
 }
 
 export interface ProductRevision {
@@ -338,7 +343,11 @@ export interface PurchaseOrderItem {
   uomId: string;
   orderedQuantity: string;
   receivedQuantity: string;
+  /** Per the unit ordered in: enteredUomId when there is one, otherwise uomId. */
   unitPrice: string | null;
+  /** What was ordered when in another unit than the material's, such as 4 DRUM; orderedQuantity is then 800 KG. */
+  enteredQuantity: string | null;
+  enteredUomId: string | null;
 }
 
 export interface PurchaseOrder {
@@ -371,9 +380,13 @@ export interface ReceiptItem {
   supplierBatch: string;
   internalBatch: string;
   quantity: string;
+  uomId: string;
   inspectionStatus: string;
   /** The lot's last day of use, or null when it does not expire. */
   expiryDate: string | null;
+  /** As counted, such as 2 DRUM, when not in the material's own unit; quantity is then 400 KG. */
+  enteredQuantity: string | null;
+  enteredUomId: string | null;
 }
 
 export interface Receipt {
@@ -511,6 +524,11 @@ export interface Inspection {
   materialName: string;
   batchNumber: string;
   quantity: string;
+  /** The unit of quantity: the lot's material's, or the batch's product's. */
+  uomId: string;
+  /** The lot as received when counted in another unit, such as 2 REEL for 8000 PCS; else null. */
+  enteredQuantity: string | null;
+  enteredUomId: string | null;
   sampleSize: number;
   /** Under double sampling: the first sample was inconclusive, and the sample size now counts both. */
   secondSampleDrawn: boolean;
@@ -652,7 +670,7 @@ export interface Ncr extends NcrSummary {
   capaRequired: boolean;
   /** A CAPA raised on this NCR must have its fix verified. */
   effectivenessRequired: boolean;
-  capas: { id: string; capaNumber: string; title: string; status: string }[];
+  capas: { id: string; capaNumber: string; title: string; status: string; linkNote: string | null }[];
   history: StatusChange[];
 }
 
@@ -697,6 +715,8 @@ export interface Capa extends CapaSummary {
     at: string;
   }[];
   history: StatusChange[];
+  /** NCRs linked to this CAPA after it was raised, because they share its root cause. */
+  linkedNcrs: { id: string; ncrNumber: string; status: string; note: string }[];
 }
 
 export interface Customer {
@@ -712,6 +732,7 @@ export interface Customer {
 
 export interface ReleasedLot {
   itemId: string;
+  materialId: string;
   materialCode: string;
   materialName: string;
   internalBatch: string;
@@ -735,10 +756,15 @@ export interface ProductionBatch {
   plannedQuantity: string;
   producedQuantity: string | null;
   availableQuantity: string;
+  expiryDate: string | null;
+  expired: boolean;
+  yieldReason: string | null;
 }
 
 export interface BatchDetail {
   batch: ProductionBatch;
+  /** Its units may have serial numbers. */
+  takesSerials: boolean;
   consumptions: {
     id: string;
     sourceBatch: string;
@@ -772,6 +798,12 @@ export interface Dispatch {
     quantity: string;
     returnedQuantity: string;
     expectedQuantity: string;
+    /** The unit the batch is counted in, such as LTR or PCS. */
+    unit: string | null;
+    batchId: string;
+    productId: string;
+    /** As typed in another unit, such as "5 CTN". */
+    entered: string | null;
   }[];
   reversalReason: string | null;
   reversedAt: string | null;
@@ -789,6 +821,8 @@ export interface ReversalSummary {
   pendingQuantity: string;
   acceptedQuantity: string;
   rejectedQuantity: string;
+  /** The same quantities by unit, such as "400 LTR · 5 PCS". The numbers above add up lines of any unit. */
+  labels: { dispatched: string; reversed: string; pending: string; remaining: string };
 }
 
 /** One entry of the organisation's own audit trail. {@code actor} is null for an event the system raised itself. */
@@ -857,11 +891,17 @@ export interface TraceReport {
 export interface CorrectionSummary {
   id: string;
   correctionNumber: string;
-  targetType: "LOT" | "CONSUMPTION";
+  targetType: "LOT" | "CONSUMPTION" | "SERIALS";
   status: string;
   subject: string;
   reason: string;
   requestedByName: string | null;
+}
+
+export interface DataCheck {
+  code: string;
+  total: number;
+  records: { reference: string; detail: string; link: string }[];
 }
 
 export interface CorrectionDetail extends CorrectionSummary {
@@ -898,6 +938,8 @@ export interface DispatchReturn {
     serialNumbers: string[];
     status: string;
     disposition: string | null;
+    unit: string | null;
+    entered: string | null;
   }[];
   /** The NCR the return raised as a quality complaint, if any. */
   ncrId: string | null;
@@ -914,6 +956,16 @@ export interface RecallLine {
   quantity: string;
   returnedQuantity: string;
   outstandingQuantity: string;
+  /** The unit of what this line sent, such as M or PCS: a dispatch of two units is two lines. */
+  unit: string | null;
+}
+
+/** Recall quantities by unit, such as "100.5 M · 5 PCS": units are never added together. */
+export interface RecallTotals {
+  dispatched: string;
+  returned: string;
+  outstanding: string;
+  oneUnit: boolean;
 }
 
 export interface SerialSearchResult {
@@ -976,6 +1028,9 @@ export interface ClosureReview {
   outstandingQuantity: string;
   capaStatus: string | null;
   blockers: string[];
+  totals: RecallTotals;
+  /** Recalled stock not yet rejected that is still in the organisation's plants, such as "PB-2026-00002 (GM100): 104 PCS". */
+  stockOnHand: string[];
 }
 
 export interface RecallDetail {
@@ -1015,6 +1070,7 @@ export interface RecallDashboard {
   dispatchedQuantity: string;
   returnedQuantity: string;
   outstandingQuantity: string;
+  totals: RecallTotals;
 }
 
 export interface RecallContact {
@@ -1036,6 +1092,7 @@ export interface RecallContact {
   quantity: string;
   returnedQuantity: string;
   outstandingQuantity: string;
+  totals: RecallTotals;
 }
 
 export interface RecallHistoryEntry {
@@ -1081,6 +1138,7 @@ export interface RecallReport {
     quantity: string;
     returnedQuantity: string;
     outstandingQuantity: string;
+    totals: RecallTotals;
   }[];
   dispatches: RecallLine[];
   serialNumbers: string[];
@@ -2015,6 +2073,9 @@ export interface BomLine {
   componentName: string;
   quantity: string;
   uomId: string;
+  /** The quantity in the component's own unit, such as 9 PCS for 0.00225 REEL; null when the line is in it. */
+  stockQuantity: string | null;
+  stockUomId: string | null;
   scrapPercent: string;
   scales: boolean;
   notes: string | null;
@@ -2156,6 +2217,10 @@ export interface WorkOrder {
   productionLineCode: string | null;
   quantity: string;
   uomId: string;
+  /** The quantity as typed in another unit, such as "5 CTN". */
+  entered?: string | null;
+  enteredQuantity?: string | null;
+  enteredUomId?: string | null;
   plannedStart: string;
   plannedEnd: string;
   priority: WorkOrderPriority;
@@ -2166,6 +2231,11 @@ export interface WorkOrder {
   planId: string | null;
   planNumber: string | null;
   planLineId: string | null;
+  createdBy: string | null;
+  overPlanReason: string | null;
+  /** What was planned and ordered on the plan line when going above it was approved. */
+  overPlanPlanned: string | null;
+  overPlanOrdered: string | null;
   productionBatchId: string | null;
   productionBatchNumber: string | null;
   submittedBy: string | null;
@@ -2646,6 +2716,9 @@ export interface WorkOrderCompletion {
   closesAs: "COMPLETED" | "PARTIALLY_COMPLETED" | null;
   completedAt: string | null;
   completedByName: string | null;
+  /** What the product expects of what was ordered, in percent; null when anything will do. */
+  yieldMin: string | null;
+  yieldMax: string | null;
 }
 
 /** How a batch was made, when a work order made it. */
@@ -2944,6 +3017,8 @@ export interface TransferLine {
   uomId: string;
   receivedId: string | null;
   receivedNumber: string | null;
+  unit: string | null;
+  entered: string | null;
 }
 
 export interface StockTransfer {
@@ -3017,4 +3092,19 @@ export interface ReportExport {
   failure: string | null;
   requestedAt: string;
   expiresAt: string | null;
+}
+
+/** "1 {unitCode} = {factor} of the item's own unit", for one material or product. */
+export interface UnitConversion {
+  id: string;
+  uomId: string;
+  unitCode: string;
+  factor: string;
+}
+
+/** A material's or product's own unit, its conversions, and every unit its quantities may be entered in. */
+export interface ItemUnits {
+  stockUnitId: string;
+  conversions: UnitConversion[];
+  enterableUnitIds: string[];
 }

@@ -23,13 +23,16 @@ public final class CompletionDtos {
      * @param shortReason needed when less is received than ordered, beyond the organisation's tolerance
      * @param varianceReason needed when a material was used more or less than the received quantity needed, beyond
      *     the organisation's tolerance
+     * @param yieldReason needed when the yield is outside what the product expects; the reason it is short will do
+     *     for a low one
      * @param serialNumbers one per unit when the organisation tracks serials for discrete products
      */
     public record ReceiptRequest(
             @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 6) BigDecimal quantity,
             @Size(max = 1000) String shortReason,
             @Size(max = 1000) String varianceReason,
-            @Size(max = 1000) List<@NotBlank @Size(max = 100) String> serialNumbers) {
+            @Size(max = 10000) List<@NotBlank @Size(max = 100) String> serialNumbers,
+            @Size(max = 1000) String yieldReason) {
     }
 
     /** @param reason needed when the order closes short */
@@ -76,7 +79,10 @@ public final class CompletionDtos {
             List<String> closeBlockers,
             WorkOrder.Status closesAs,
             Instant completedAt,
-            String completedByName) {
+            String completedByName,
+            /* What the product expects a batch to make of what was ordered, in percent; null when anything will do. */
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal yieldMin,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal yieldMax) {
     }
 
     public record ReceiptResponse(

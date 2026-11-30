@@ -6,6 +6,7 @@ import { useState } from "react";
 import { FormError } from "@/components/forms/field";
 import { ProductManufacturing } from "@/components/manufacturing/product-manufacturing";
 import { AttachmentPanel } from "@/components/records/attachment-panel";
+import { UnitConversions } from "@/components/records/item-units";
 import {
   Details,
   PageHeader,
@@ -76,6 +77,26 @@ export default function ProductPage() {
           items={[
             ["Type", product.productType === "FINISHED" ? "Finished" : "Semi-finished"],
             ["Unit", units.label(product.uomId)],
+            [
+              "Shelf life",
+              [
+                product.shelfLifeDays ? `${product.shelfLifeDays} days from completion` : "",
+                product.expiresWithContents ? "No later than what it is made from" : "",
+              ]
+                .filter(Boolean)
+                .join(". ") || "Batches do not expire",
+            ],
+            [
+              "Serial numbers",
+              { ORGANISATION: "As the manufacturing settings say", ALWAYS: "Every unit has one", NEVER: "None" }[
+                product.serialTracking
+              ],
+            ],
+            [
+              "Expected yield",
+              product.yieldMinPercent &&
+                `${formatQuantity(product.yieldMinPercent)}% to ${formatQuantity(product.yieldMaxPercent)}%`,
+            ],
             ["Description", product.description],
           ]}
         />
@@ -132,6 +153,7 @@ export default function ProductPage() {
       </Section>
       {canSeeManufacturing && <ProductManufacturing productId={id} />}
       {canTrace && <ProductBatches productId={id} />}
+      <UnitConversions itemId={id} canManage={canManage} />
       <AttachmentPanel entityType="PRODUCT" entityId={id} canManage={canManage} />
       {dialog === "edit" && (
         <RecordDialog

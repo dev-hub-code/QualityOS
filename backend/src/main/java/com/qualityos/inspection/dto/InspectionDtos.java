@@ -62,7 +62,8 @@ public final class InspectionDtos {
     public record SendBackRequest(@NotBlank @Size(max = 1000) String note) {
     }
 
-    public record DispositionRequest(@NotNull Inspection.Disposition disposition, @Size(max = 1000) String note) {
+    public record DispositionRequest(@NotNull Inspection.Disposition disposition, @Size(max = 1000) String note,
+            @Size(max = 500) String recallReleaseReason) {
     }
 
     public record InspectionSummary(
@@ -91,6 +92,11 @@ public final class InspectionDtos {
             String materialName,
             String batchNumber,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
+            /* The unit of quantity: the lot's material's, or the batch's product's. */
+            UUID uomId,
+            /* The lot as it was received when counted in another unit, such as 2 REEL for 8000 PCS; else both null. */
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal enteredQuantity,
+            UUID enteredUomId,
             int sampleSize,
             /* Under double sampling: the first sample was inconclusive, and the sample size includes the second. */
             boolean secondSampleDrawn,

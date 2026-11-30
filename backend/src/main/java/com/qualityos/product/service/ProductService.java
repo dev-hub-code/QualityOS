@@ -13,6 +13,7 @@ import com.qualityos.material.dto.MaterialDtos.MaterialReference;
 import com.qualityos.material.dto.MaterialDtos.SaveSpecificationRequest;
 import com.qualityos.material.dto.MaterialDtos.SpecificationResponse;
 import com.qualityos.material.service.MaterialService;
+import com.qualityos.product.dto.ProductDtos;
 import com.qualityos.product.dto.ProductDtos.AddMaterialRequest;
 import com.qualityos.product.dto.ProductDtos.AddRevisionRequest;
 import com.qualityos.product.dto.ProductDtos.BillOfMaterialResponse;
@@ -56,6 +57,7 @@ public class ProductService implements AttachmentPolicy {
     private final AuditService audit;
     private final List<ArchiveGuard> archiveGuards;
     private final com.qualityos.organization.service.OrganizationClock clock;
+    private final com.qualityos.material.service.UnitChangeGuard unitGuard;
 
     ProductService(
             ProductRepository products,
@@ -66,8 +68,10 @@ public class ProductService implements AttachmentPolicy {
             ProductMapper mapper,
             AuditService audit,
             List<ArchiveGuard> archiveGuards,
-            com.qualityos.organization.service.OrganizationClock clock) {
+            com.qualityos.organization.service.OrganizationClock clock,
+            com.qualityos.material.service.UnitChangeGuard unitGuard) {
         this.clock = clock;
+        this.unitGuard = unitGuard;
         this.products = products;
         this.revisions = revisions;
         this.specifications = specifications;
@@ -102,7 +106,7 @@ public class ProductService implements AttachmentPolicy {
     @Transactional
     public ProductResponse create(SaveProductRequest request) {
         String code = request.code().trim();
-        if (products.existsByCode(code)) {
+        if (products.existsByCodeIgnoreCase(code)) {
             throw new ConflictException("A product with this code already exists.");
         }
         Product product = new Product(code);
@@ -119,6 +123,9 @@ public class ProductService implements AttachmentPolicy {
         Product product = load(id);
         var before = audit.state(mapper.toResponse(product));
         product.requireVersion(request.version());
+        unitGuard.requireProductUnitFree(product.getCode(),
+                product.getUomId() == null ? null : materials.unitCode(product.getUomId()), id,
+                product.getUomId(), request.uomId());
         apply(product, request);
         products.saveAndFlush(product);
         audit.recordChange("PRODUCT_UPDATED", "Product", id, before, audit.state(mapper.toResponse(product)));
@@ -186,6 +193,7 @@ public class ProductService implements AttachmentPolicy {
         load(id);
         MaterialReference material = materials.requireActive(request.materialId());
         materials.requireUnit(request.uomId());
+        requireSameKind(material, request.uomId());
         if (productMaterials.existsByProductIdAndMaterialId(id, request.materialId())) {
             throw new ConflictException("This material is already mapped to the product.");
         }
@@ -194,6 +202,17 @@ public class ProductService implements AttachmentPolicy {
         audit.record("PRODUCT_MATERIAL_ADDED", "Product", id, null, Map.of("material", material.code(),
                 "quantityPerUnit", request.quantityPerUnit().toPlainString()));
         return toResponse(mapping, material);
+    }
+
+    /** A material kept in kilograms is listed in a unit of weight, not of volume or count. */
+    private void requireSameKind(MaterialReference material, UUID uomId) {
+        try {
+            materials.convert(java.math.BigDecimal.ONE, uomId, material.uomId(), material.id());
+        } catch (com.qualityos.common.exception.BusinessRuleException e) {
+            throw new com.qualityos.common.exception.BusinessRuleException(
+                    "%s is kept in %s. %s".formatted(material.code(), materials.unitCode(material.uomId()),
+                            e.getMessage()));
+        }
     }
 
     @Transactional
@@ -214,6 +233,26 @@ public class ProductService implements AttachmentPolicy {
             throw new BusinessRuleException("Product %s is archived.".formatted(product.getCode()));
         }
         return new ProductReference(product.getId(), product.getCode(), product.getName(), product.getUomId());
+    }
+
+    /** Whether units of the product may have serial numbers: not what is weighed or poured, nor what is set to none. */
+    @Transactional(readOnly = true)
+    public boolean takesSerials(UUID id) {
+        Product product = load(id);
+        return product.getSerialTracking() != Product.SerialTracking.NEVER && counted(product.getUomId());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean counted(UUID uomId) {
+        return materials.listUnits().stream().anyMatch(unit ->
+                unit.id().equals(uomId) && "Count".equalsIgnoreCase(unit.dimension()));
+    }
+
+    @Transactional(readOnly = true)
+    public ProductDtos.BatchRules batchRules(UUID id) {
+        Product product = load(id);
+        return new ProductDtos.BatchRules(product.getShelfLifeDays(), product.isExpiresWithContents(),
+                product.getSerialTracking().name(), product.getYieldMinPercent(), product.getYieldMaxPercent());
     }
 
     @Transactional(readOnly = true)
@@ -268,6 +307,22 @@ public class ProductService implements AttachmentPolicy {
         product.setProductType(parseType(request.productType()));
         product.setCategoryId(request.categoryId());
         product.setUomId(request.uomId());
+        product.setShelfLifeDays(request.shelfLifeDays());
+        Product.SerialTracking serials = request.serialTracking() == null ? Product.SerialTracking.ORGANISATION
+                : request.serialTracking();
+        if (serials == Product.SerialTracking.ALWAYS && !counted(request.uomId())) {
+            throw new BusinessRuleException("Only a product counted in pieces can have serial numbers.");
+        }
+        product.setSerialTracking(serials);
+        if ((request.yieldMinPercent() == null) != (request.yieldMaxPercent() == null)) {
+            throw new BusinessRuleException("Give both the lowest and the highest expected yield, or neither.");
+        }
+        if (request.yieldMinPercent() != null && request.yieldMinPercent().compareTo(request.yieldMaxPercent()) > 0) {
+            throw new BusinessRuleException("The lowest expected yield cannot be above the highest.");
+        }
+        product.setYieldMinPercent(request.yieldMinPercent());
+        product.setYieldMaxPercent(request.yieldMaxPercent());
+        product.setExpiresWithContents(Boolean.TRUE.equals(request.expiresWithContents()));
     }
 
     private static Product.Type parseType(String value) {

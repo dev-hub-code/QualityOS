@@ -4,10 +4,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { applyServerErrors } from "@/components/forms/apply-server-errors";
 import { Field, FormError } from "@/components/forms/field";
-import { PageHeader, Section, useApprovedSuppliers, useFacilities, useMaterials } from "@/components/records/parts";
+import { ItemUnitField } from "@/components/records/item-units";
+import {
+  PageHeader,
+  QueryState,
+  Section,
+  useApprovedSuppliers,
+  useFacilities,
+  useMaterials,
+} from "@/components/records/parts";
+import { useMe } from "@/hooks/use-me";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
@@ -18,7 +27,17 @@ import { today } from "@/lib/dates";
 
 const SELECT_CLASS = "h-9 w-full rounded-xl border border-input bg-white/70 px-2 text-sm";
 
+/** Opened by its address, the form still needs the permission: without it, its pickers load nothing. */
 export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
+  const me = useMe();
+  if (!me.data) return <QueryState error={me.error} />;
+  if (!me.data.permissions.includes("PURCHASE_MANAGE")) {
+    return <p>You do not have permission to do this.</p>;
+  }
+  return <PurchaseOrderEditor order={order} />;
+}
+
+function PurchaseOrderEditor({ order }: { order?: PurchaseOrder }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const suppliers = useApprovedSuppliers();
@@ -41,8 +60,9 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
           expectedDate: order.expectedDate ?? "",
           items: order.items.map((item) => ({
             materialId: item.materialId,
-            quantity: formatQuantity(item.orderedQuantity),
+            quantity: formatQuantity(item.enteredQuantity ?? item.orderedQuantity),
             unitPrice: formatQuantity(item.unitPrice),
+            uomId: item.enteredUomId ?? "",
           })),
         }
       : {
@@ -50,10 +70,11 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
           facilityId: "",
           orderDate: today(),
           expectedDate: "",
-          items: [{ materialId: "", quantity: "", unitPrice: "" }],
+          items: [{ materialId: "", quantity: "", unitPrice: "", uomId: "" }],
         },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
+  const lines = useWatch({ control, name: "items" });
 
   async function onSubmit(values: PurchaseOrderValues) {
     setFormError("");
@@ -61,7 +82,7 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
       const payload = {
         ...values,
         expectedDate: values.expectedDate || null,
-        items: values.items.map((item) => ({ ...item, unitPrice: item.unitPrice || null })),
+        items: values.items.map((item) => ({ ...item, unitPrice: item.unitPrice || null, uomId: item.uomId || null })),
       };
       const saved = order
         ? await api.put<PurchaseOrder>(`/purchase-orders/${order.id}`, { ...payload, version: order.version })
@@ -76,7 +97,12 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
   return (
     <div className="space-y-6">
       <PageHeader title={order ? `Edit ${order.poNumber}` : "New purchase order"} />
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+      <form
+      // A message from the last attempt goes, even when this one stops in the browser.
+      onSubmit={(event) => {
+        setFormError("");
+        return handleSubmit(onSubmit)(event);
+      }} className="space-y-6" noValidate>
         <FormError message={formError} />
         <Section title="Order">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -115,7 +141,7 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => append({ materialId: "", quantity: "", unitPrice: "" })}
+              onClick={() => append({ materialId: "", quantity: "", unitPrice: "", uomId: "" })}
             >
               Add item
             </Button>
@@ -123,7 +149,7 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
         >
           <div className="space-y-4">
             {fields.map((field, index) => (
-              <div key={field.id} className="grid items-end gap-3 sm:grid-cols-[1fr_10rem_10rem_auto]">
+              <div key={field.id} className="grid items-end gap-3 sm:grid-cols-[1fr_9rem_9rem_9rem_auto]">
                 <div className="space-y-1.5">
                   <Label htmlFor={`material-${index}`}>Material</Label>
                   <select id={`material-${index}`} className={SELECT_CLASS} {...register(`items.${index}.materialId`)}>
@@ -145,8 +171,13 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
                   error={errors.items?.[index]?.quantity}
                   {...register(`items.${index}.quantity`)}
                 />
+                <ItemUnitField
+                  itemId={lines?.[index]?.materialId || undefined}
+                  id={`unit-${index}`}
+                  registration={register(`items.${index}.uomId`)}
+                />
                 <Field
-                  label="Unit price"
+                  label="Price per unit"
                   id={`price-${index}`}
                   inputMode="decimal"
                   error={errors.items?.[index]?.unitPrice}

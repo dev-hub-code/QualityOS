@@ -125,8 +125,10 @@ public class DispatchController {
 
     @PostMapping("/dispatches/{id}/reverse")
     @PreAuthorize(Require.TRACEABILITY_MANAGE)
-    public ApiResponse<DispatchResponse> reverse(@PathVariable UUID id, @Valid @RequestBody ReverseRequest request) {
-        return ApiResponse.ok(dispatches.reverse(id, request.reason()));
+    public ApiResponse<DispatchResponse> reverse(
+            @PathVariable UUID id, @Valid @RequestBody ReverseRequest request, Authentication caller) {
+        return ApiResponse.ok(dispatches.reverse(id, request.reason(), caller.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).collect(Collectors.toSet())));
     }
 
     @PostMapping("/dispatches/{id}/shipment")
@@ -175,6 +177,13 @@ public class DispatchController {
     @PreAuthorize(Require.TRACEABILITY_MANAGE)
     public ApiResponse<ReversalView> cancelReturn(@PathVariable UUID id) {
         return ApiResponse.ok(returns.cancel(id));
+    }
+
+    /** For the inspection queue: received returns whose goods still wait for their inspection. */
+    @GetMapping("/dispatch-reversals/awaiting-inspection")
+    @PreAuthorize(Require.INSPECTION_CREATE)
+    public ApiResponse<List<ReversalView>> returnsAwaitingInspection() {
+        return ApiResponse.ok(returns.awaitingInspection());
     }
 
     @GetMapping("/dispatch-reversals/{id}")

@@ -43,6 +43,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,6 +114,7 @@ public class TraceabilityService {
     private final InspectionService inspections;
     private final NcrService ncrs;
     private final FacilityScope scope;
+    private final com.qualityos.material.service.MaterialService materials;
 
     TraceabilityService(
             JdbcTemplate jdbc,
@@ -128,7 +130,8 @@ public class TraceabilityService {
             ProductService products,
             InspectionService inspections,
             NcrService ncrs,
-            FacilityScope scope) {
+            FacilityScope scope,
+            com.qualityos.material.service.MaterialService materials) {
         this.jdbc = jdbc;
         this.batches = batches;
         this.relationships = relationships;
@@ -143,6 +146,7 @@ public class TraceabilityService {
         this.inspections = inspections;
         this.ncrs = ncrs;
         this.scope = scope;
+        this.materials = materials;
     }
 
     /** Finds lots, batches and serial numbers by any number a person is likely to have in hand. */
@@ -257,10 +261,10 @@ public class TraceabilityService {
                 .filter(dispatch -> dispatch.reversalReason() == null)
                 .map(DispatchResponse::customerName)
                 .distinct().sorted().toList();
-        Set<String> tracedBatches = views.values().stream().map(ProductionBatchView::batchNumber).collect(Collectors.toSet());
+        Map<String, String> tracedBatches = unitsOf(views.values());
         List<RecallLine> recall = shipped.stream()
                 .filter(dispatch -> dispatch.reversalReason() == null)
-                .map(dispatch -> recallLine(dispatch, tracedBatches))
+                .flatMap(dispatch -> recallLines(dispatch, tracedBatches).stream())
                 .toList();
         List<String> unconfirmed = recall.stream()
                 .filter(line -> line.shippedOn() == null)
@@ -459,15 +463,33 @@ public class TraceabilityService {
                 batch.uomId(), batch.status(), null, null, null, null);
     }
 
-    private static RecallLine recallLine(DispatchResponse dispatch, Set<String> batches) {
-        List<DispatchLine> lines = dispatch.lines().stream()
-                .filter(line -> batches.contains(line.batchNumber()))
-                .toList();
-        BigDecimal quantity = lines.stream().map(DispatchLine::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal returned = lines.stream().map(DispatchLine::returnedQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new RecallLine(dispatch.id(), dispatch.dispatchNumber(), dispatch.customerId(), dispatch.customerName(),
-                dispatch.dispatchedOn(),
-                dispatch.shippedOn(), quantity, returned, quantity.subtract(returned));
+    /** Each batch's unit, by batch number. */
+    private Map<String, String> unitsOf(Collection<ProductionBatchView> views) {
+        Map<UUID, String> codes = new HashMap<>();
+        Map<String, String> units = new HashMap<>();
+        views.forEach(view -> units.put(view.batchNumber(), view.uomId() == null ? ""
+                : codes.computeIfAbsent(view.uomId(), id -> Objects.requireNonNullElse(materials.unitCode(id), ""))));
+        return units;
+    }
+
+    /**
+     * What one dispatch sent of the traced batches, one line for each unit: metres of wire and coils of it are not
+     * added together.
+     */
+    private static List<RecallLine> recallLines(DispatchResponse dispatch, Map<String, String> units) {
+        Map<String, List<DispatchLine>> byUnit = dispatch.lines().stream()
+                .filter(line -> units.containsKey(line.batchNumber()))
+                .collect(Collectors.groupingBy(line -> units.get(line.batchNumber()), java.util.LinkedHashMap::new,
+                        Collectors.toList()));
+        return byUnit.entrySet().stream().map(entry -> {
+            BigDecimal quantity = entry.getValue().stream().map(DispatchLine::quantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal returned = entry.getValue().stream().map(DispatchLine::returnedQuantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            return new RecallLine(dispatch.id(), dispatch.dispatchNumber(), dispatch.customerId(),
+                    dispatch.customerName(), dispatch.dispatchedOn(), dispatch.shippedOn(), quantity, returned,
+                    quantity.subtract(returned), entry.getKey().isEmpty() ? null : entry.getKey());
+        }).toList();
     }
 
     /** Every customer a unit reached, oldest first. Traces follow batches, so this answers it for a single unit. */
@@ -507,11 +529,12 @@ public class TraceabilityService {
         List<ProductionBatchView> views = production.views(all).stream()
                 .sorted(Comparator.comparing(ProductionBatchView::batchNumber))
                 .toList();
-        Set<String> numbers = views.stream().map(ProductionBatchView::batchNumber).collect(Collectors.toSet());
+        Map<String, String> units = unitsOf(views);
+        Set<String> numbers = units.keySet();
         List<DispatchResponse> shipped = dispatches.forBatches(List.copyOf(all)).stream()
                 .filter(dispatch -> dispatch.reversalReason() == null)
                 .toList();
-        List<RecallLine> lines = shipped.stream().map(dispatch -> recallLine(dispatch, numbers)).toList();
+        List<RecallLine> lines = shipped.stream().flatMap(dispatch -> recallLines(dispatch, units).stream()).toList();
         List<String> serials = finishedProducts.findByProductionBatchIdInOrderBySerialNumber(all).stream()
                 .map(FinishedProduct::getSerialNumber)
                 .toList();
@@ -520,5 +543,44 @@ public class TraceabilityService {
         return new RecallScope(views, shipped, lines, serials,
                 permissions.contains(Permissions.INSPECTION_VIEW) ? inspected : List.of(),
                 permissions.contains(Permissions.NCR_VIEW) ? raised : List.of());
+    }
+
+    /**
+     * Goods of these batches that are neither with a customer nor in stock: returns not decided yet, and transfers not
+     * received yet. Each reads such as "RET-2026-00003 (PB-2026-00002): 30 PCS".
+     */
+    @Transactional(readOnly = true)
+    public List<String> undecided(Collection<UUID> batchIds) {
+        if (batchIds.isEmpty()) {
+            return List.of();
+        }
+        String in = String.join(",", java.util.Collections.nCopies(batchIds.size(), "?"));
+        String sql = """
+                SELECT r.reversal_number AS number, i.production_batch_id AS batch_id, i.quantity
+                FROM dispatch_reversal_items i
+                JOIN dispatch_reversals r ON r.tenant_id = i.tenant_id AND r.id = i.reversal_id
+                WHERE i.tenant_id = ? AND i.status IN ('EXPECTED', 'RETURN_RECEIVED', 'PENDING_INSPECTION')
+                  AND i.production_batch_id IN (%1$s)
+                UNION ALL
+                SELECT t.transfer_number, i.source_batch_id, i.quantity
+                FROM stock_transfer_items i
+                JOIN stock_transfers t ON t.tenant_id = i.tenant_id AND t.id = i.transfer_id
+                WHERE i.tenant_id = ? AND t.status = 'IN_TRANSIT' AND i.source_batch_id IN (%1$s)
+                ORDER BY 1
+                """.formatted(in);
+        UUID tenant = TenantContext.getCurrentTenantId();
+        List<Object> args = new ArrayList<>();
+        for (int part = 0; part < 2; part++) {
+            args.add(tenant);
+            args.addAll(batchIds);
+        }
+        Map<UUID, ProductionBatchView> views = production.views(Set.copyOf(batchIds)).stream()
+                .collect(Collectors.toMap(ProductionBatchView::id, view -> view));
+        return jdbc.query(sql, (row, n) -> {
+            ProductionBatchView batch = views.get(row.getObject("batch_id", UUID.class));
+            return "%s (%s): %s".formatted(row.getString("number"), batch.batchNumber(),
+                    com.qualityos.common.util.Quantities.label(row.getBigDecimal("quantity"),
+                            materials.unitCode(batch.uomId())));
+        }, args.toArray());
     }
 }

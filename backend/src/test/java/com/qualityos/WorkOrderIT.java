@@ -290,6 +290,27 @@ class WorkOrderIT extends TraceabilityFixture {
                 .andExpect(jsonPath("$.data.operations").isEmpty());
     }
 
+    /** Round 9: an order planned for yesterday, and its routing approved today, says how to release it. */
+    @Test
+    void aRevisionTakingEffectAfterThePlannedStartIsNamed() throws Exception {
+        String facility = facility(owner);
+        String product = product("PCS");
+        change(owner, "/settings", Map.of("manufacturingModel", "DISCRETE", "separateApprover", true,
+                "workOrderRequiresBom", false, "workOrderRequiresRouting", true)).andExpect(status().isOk());
+        Map<String, Object> yesterday = order(product, facility, "4");
+        yesterday.put("plannedStart", LocalDate.now().minusDays(1).toString());
+        String order = create(owner, yesterday);
+        send(owner, "/work-orders/" + order + "/submit", Map.of()).andExpect(status().isOk());
+        send(approver, "/work-orders/" + order + "/approve", Map.of()).andExpect(status().isOk());
+        approvedRouting(product, workCenter(facility));
+
+        send(approver, "/work-orders/" + order + "/release", Map.of())
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString(
+                        "Revision 1 takes effect on " + com.qualityos.common.util.DayLabels.label(LocalDate.now())
+                                + ": reschedule the order to start on or after that day.")));
+    }
+
     @Test
     void cancellingAnApprovedOrderNeedsAnApprover() throws Exception {
         String facility = facility(owner);
@@ -359,8 +380,11 @@ class WorkOrderIT extends TraceabilityFixture {
         otherProduct.put("productId", product("PCS"));
         send(owner, "/work-orders", otherProduct).andExpect(status().isUnprocessableContent());
 
-        // Ordering beyond the plan is allowed and shown.
+        // Ordering beyond the plan needs a reason, and is shown.
         fromLine.put("quantity", "50");
+        send(owner, "/work-orders", fromLine).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString("100 is planned and this makes 110")));
+        fromLine.put("overPlanReason", "Customer raised the order");
         create(owner, fromLine);
         as(owner, get(API + path))
                 .andExpect(jsonPath("$.data.lines[0].orderedQuantity").value("110.000000"))
@@ -382,6 +406,69 @@ class WorkOrderIT extends TraceabilityFixture {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.plan.status").value("CLOSED"));
         send(owner, "/work-orders", fromLine).andExpect(status().isUnprocessableContent());
+    }
+
+    /** An approved plan line for 100. */
+    private Map<String, Object> planned(String quantity, String reason) throws Exception {
+        String facility = facility(owner);
+        String product = product("PCS");
+        String path = "/production-plans/" + plan(facility);
+        String line = JsonPath.read(body(send(owner, path + "/lines", Map.of("productId", product,
+                "quantity", "100", "dueDate", LocalDate.now().plusDays(5).toString()))
+                .andExpect(status().isCreated())), "$.data.lines[0].id");
+        send(approver, path + "/approve", Map.of()).andExpect(status().isOk());
+        Map<String, Object> request = order(product, facility, quantity);
+        request.put("planLineId", line);
+        if (reason != null) {
+            request.put("overPlanReason", reason);
+        }
+        return request;
+    }
+
+    @Test
+    void goingAboveThePlanIsApprovedBySomeoneElseWhateverTheRule() throws Exception {
+        change(owner, "/settings", Map.of("manufacturingModel", "HYBRID", "separateApprover", false))
+                .andExpect(status().isOk());
+        Session raiser = addMember(owner, "PRODUCTION_MANAGER");
+        String id = create(raiser, planned("130", "Customer raised the order"));
+        String path = "/work-orders/" + id;
+        send(owner, path + "/submit", Map.of()).andExpect(status().isOk());
+        for (Session refused : List.of(raiser, owner)) {
+            send(refused, path + "/approve", Map.of("note", "Fine"))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.message").value(containsString("neither raised nor submitted")));
+        }
+        send(approver, path + "/approve", Map.of()).andExpect(status().isOk());
+        as(owner, get(API + path))
+                .andExpect(jsonPath("$.data.workOrder.overPlanReason").value("Customer raised the order"))
+                .andExpect(jsonPath("$.data.workOrder.overPlanPlanned").value("100.000000"))
+                .andExpect(jsonPath("$.data.workOrder.overPlanOrdered").value("130.000000"));
+        assertThat(asDatabaseSuperuser().queryForObject("SELECT count(*) FROM audit_logs WHERE tenant_id = ? "
+                + "AND action = 'WORK_ORDER_OVER_PLAN_APPROVED'", Long.class, owner.tenantId())).isEqualTo(1);
+    }
+
+    @Test
+    void anOrderWithinThePlanNeedsNoReasonAndKeepsNone() throws Exception {
+        Map<String, Object> request = planned("100", "Not needed");
+        String id = create(owner, request);
+        as(owner, get(API + "/work-orders/" + id)).andExpect(jsonPath("$.data.workOrder.overPlanReason").doesNotExist());
+        request.put("quantity", "101");
+        request.remove("overPlanReason");
+        change(owner, "/work-orders/" + id, request).andExpect(status().isUnprocessableContent());
+        send(owner, "/work-orders/" + id + "/submit", Map.of()).andExpect(status().isOk());
+        send(approver, "/work-orders/" + id + "/approve", Map.of()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.workOrder.overPlanPlanned").doesNotExist());
+    }
+
+    @Test
+    void anOrderFromBeforeTheRuleIsNotApprovedAboveThePlanWithoutAReason() throws Exception {
+        String id = create(owner, planned("130", "Customer raised the order"));
+        asDatabaseSuperuser().update("UPDATE work_orders SET over_plan_reason = NULL WHERE id = ?::uuid", id);
+        as(owner, get("/api/v1/data-checks"))
+                .andExpect(jsonPath("$.data[?(@.code=='ORDER_OVER_PLAN_WITHOUT_REASON')].total").value(1));
+        send(owner, "/work-orders/" + id + "/submit", Map.of()).andExpect(status().isOk());
+        send(approver, "/work-orders/" + id + "/approve", Map.of()).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(containsString("does not say why")));
     }
 
     @Test

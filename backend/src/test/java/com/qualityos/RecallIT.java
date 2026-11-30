@@ -72,6 +72,29 @@ class RecallIT extends TraceabilityFixture {
                 .andExpect(status().isCreated());
     }
 
+    /** Records a return, and answers the returned item's id. */
+    private String returnOf(String quantity) throws Exception {
+        return JsonPath.read(body(as(owner, postJson("/api/v1/dispatches/" + dispatch + "/reversals", Map.of(
+                                "returnReference", "RMA-" + code(), "reversalDate", TODAY, "reason", "Recall",
+                                "items", List.of(Map.of("dispatchItemId", line, "quantity", quantity)))))
+                        .andExpect(status().isCreated())), "$.data.items[0].id");
+    }
+
+    private void decideReturn(String item, String disposition) throws Exception {
+        String path = "/api/v1/inspections/"
+                + idOf(body(inspect("returnItemId", item, "FQC").andExpect(status().isCreated())));
+        as(owner, postJson(path + "/execute", Map.of("results", List.of(
+                        Map.of("parameterCode", "DIA", "sampleNumber", 1, "valueNumeric", "20.0")))))
+                .andExpect(status().isOk());
+        as(owner, postJson(path + "/submit", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/approve", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/disposition", Map.of("disposition", disposition))).andExpect(status().isOk());
+    }
+
+    private void returnAllRejected() throws Exception {
+        decideReturn(returnOf("100"), "REJECT");
+    }
+
     private ResultActions requestClosure(Session session, String recall, boolean acceptOutstanding) throws Exception {
         return as(session, postJson("/api/v1/recalls/" + recall + "/request-closure",
                 Map.of("note", "All accounted for", "acceptOutstanding", acceptOutstanding)));
@@ -224,7 +247,151 @@ class RecallIT extends TraceabilityFixture {
     @Test
     void identifyingCustomersIsNotEnoughToClose() throws Exception {
         String recall = start();
-        requestClosure(owner, recall, true).andExpect(status().isUnprocessableContent());
+        requestClosure(owner, recall, true).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString(
+                        "Mark each one resolved, or record an exception")));
+    }
+
+    /** 100 made, 40 dispatched to the customer and shipped: 60 stay in stock. */
+    private String recallOfPartlyDispatchedBatch(String made) throws Exception {
+        ship(idOf(body(dispatch(customer, made, "40", List.of()).andExpect(status().isCreated()))))
+                .andExpect(status().isOk());
+        String recall = idOf(body(as(owner, postJson("/api/v1/recalls", Map.of(
+                        "batchNumbers", List.of(numberOf(made)), "recallDate", TODAY,
+                        "reason", "Salmonella in a retained sample", "instructions", "Stop sale and return all stock")))
+                .andExpect(status().isCreated())));
+        attempt(recall, "PHONE", "REACHED").andExpect(status().isCreated());
+        acknowledge(recall).andExpect(status().isCreated());
+        contactStatus(recall, "RESOLVED").andExpect(status().isOk());
+        return recall;
+    }
+
+    @Test
+    void recalledStockStillOnHandMustBeRejectedBeforeClosure() throws Exception {
+        String made = releasedBatch(releasedLot("100").id(), "100", "100");
+        String recall = recallOfPartlyDispatchedBatch(made);
+        as(owner, get("/api/v1/recalls/" + recall))
+                .andExpect(jsonPath("$.data.review.stockOnHand[0]").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.startsWith(numberOf(made) + " ("),
+                        org.hamcrest.Matchers.endsWith(": 60 PCS"))));
+        requestClosure(owner, recall, true).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString(
+                        "Recalled stock is still in your plants")))
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString(numberOf(made))));
+
+        inspectBatch(made, "OQC", "20.0", "REJECT");
+        as(owner, get("/api/v1/recalls/" + recall)).andExpect(jsonPath("$.data.review.stockOnHand").isEmpty());
+        requestClosure(owner, recall, true).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING_CLOSURE"));
+    }
+
+    @Test
+    void recalledStockClearedForSaleIsConfirmedWithTheClosureRequest() throws Exception {
+        String made = releasedBatch(releasedLot("100").id(), "100", "100");
+        String recall = recallOfPartlyDispatchedBatch(made);
+        as(owner, postJson("/api/v1/recalls/" + recall + "/request-closure", Map.of(
+                        "note", "Retained samples retested negative; stock cleared by the lab",
+                        "acceptOutstanding", true, "releaseStock", true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING_CLOSURE"));
+    }
+
+    @Test
+    void stockBackOnHandAfterTheRequestStopsApprovalUntilItIsConfirmed() throws Exception {
+        String recall = resolved();
+        requestClosure(owner, recall, true).andExpect(status().isOk());
+
+        // The customer sends everything back and it passes inspection, so the recalled batch is in stock again.
+        String item = JsonPath.read(body(as(owner, postJson("/api/v1/dispatches/" + dispatch + "/reversals", Map.of(
+                                "returnReference", "RMA-" + code(), "reversalDate", TODAY, "reason", "Recall",
+                                "items", List.of(Map.of("dispatchItemId", line, "quantity", "100")))))
+                        .andExpect(status().isCreated())), "$.data.items[0].id");
+        String inspection = idOf(body(inspect("returnItemId", item, "FQC").andExpect(status().isCreated())));
+        String path = "/api/v1/inspections/" + inspection;
+        as(owner, postJson(path + "/execute", Map.of("results", List.of(
+                        Map.of("parameterCode", "DIA", "sampleNumber", 1, "valueNumeric", "20.0")))))
+                .andExpect(status().isOk());
+        as(owner, postJson(path + "/submit", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/approve", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/disposition", Map.of("disposition", "ACCEPT"))).andExpect(status().isOk());
+
+        String close = "/api/v1/recalls/" + recall + "/close";
+        as(owner, get("/api/v1/recalls/" + recall))
+                .andExpect(jsonPath("$.data.review.stockOnHand[0]").value(containsString(": 100 PCS")))
+                .andExpect(jsonPath("$.data.review.blockers[0]").value(containsString("Recalled stock is still")));
+        as(manager, postJson(close, Map.of())).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.allOf(
+                        containsString("Recalled stock is still in your plants"),
+                        containsString("Send the request back"))));
+
+        as(manager, postJson("/api/v1/recalls/" + recall + "/send-back", Map.of("reason", "Returned stock is back")))
+                .andExpect(status().isOk());
+        as(owner, postJson("/api/v1/recalls/" + recall + "/request-closure", Map.of(
+                        "note", "Returned shafts retested and cleared", "releaseStock", true)))
+                .andExpect(status().isOk());
+        as(manager, postJson(close, Map.of())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CLOSED"));
+    }
+
+    @Test
+    void goodsReturnedByOneCustomerDoNotHideGoodsSentToAnother() throws Exception {
+        String made = releasedBatch(releasedLot("100").id(), "100", "100");
+        String recall = recallOfPartlyDispatchedBatch(made);
+        as(owner, postJson("/api/v1/recalls/" + recall + "/request-closure", Map.of(
+                        "note", "Cleared by the lab", "acceptOutstanding", true, "releaseStock", true)))
+                .andExpect(status().isOk());
+
+        // 10 come back and 10 others go out by override to the same, settled customer: the total is unchanged.
+        String shipped = body(as(owner, get("/api/v1/recalls/" + recall + "/customers")));
+        assertThat(shipped).contains("RESOLVED");
+        String first = JsonPath.read(body(as(owner, get("/api/v1/dispatches?size=50"))),
+                "$.data.items[?(@.lines[0].batchNumber == '" + numberOf(made) + "')].id").toString()
+                .replaceAll("[\\[\\]\"]", "");
+        dispatch = first;
+        line = JsonPath.read(body(as(owner, get("/api/v1/dispatches/" + first))), "$.data.lines[0].id");
+        decideReturn(returnOf("10"), "REJECT");
+        as(owner, postJson("/api/v1/dispatches", Map.of(
+                        "customerId", customer, "dispatchedOn", TODAY, "recallOverrideReason", "Urgent replacement",
+                        "items", List.of(Map.of("productionBatchId", made, "quantity", "10", "serialNumbers", List.of())))))
+                .andExpect(status().isCreated());
+
+        as(manager, postJson("/api/v1/recalls/" + recall + "/close", Map.of()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.allOf(
+                        containsString("Goods remain with customers"), containsString("Send the request back"))));
+    }
+
+    @Test
+    void aReturnNotYetDecidedStopsClosure() throws Exception {
+        String recall = resolved();
+        String item = returnOf("100");
+        requestClosure(owner, recall, true).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.allOf(
+                        containsString("still being returned or moved"), containsString(": 100 PCS"))));
+        decideReturn(item, "REJECT");
+        requestClosure(owner, recall, true).andExpect(status().isOk());
+    }
+
+    @Test
+    void aTransferNotYetReceivedStopsClosureAndApproval() throws Exception {
+        String made = releasedBatch(releasedLot("100").id(), "100", "100");
+        String from = JsonPath.read(body(as(owner, get("/api/v1/production-batches/" + made))),
+                "$.data.batch.facilityId");
+        String transfer = idOf(body(as(owner, postJson("/api/v1/stock-transfers", Map.of(
+                        "fromFacilityId", from, "toFacilityId", facility(owner), "sentOn", TODAY,
+                        "items", List.of(Map.of("batchId", made, "quantity", "20")))))
+                .andExpect(status().isCreated())));
+        String recall = recallOfPartlyDispatchedBatch(made);
+        Map<String, Object> request = Map.of(
+                "note", "Cleared by the lab", "acceptOutstanding", true, "releaseStock", true);
+        String path = "/api/v1/recalls/" + recall;
+        as(owner, postJson(path + "/request-closure", request)).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.allOf(
+                        containsString("still being returned or moved"), containsString(": 20 PCS"))));
+        as(owner, postJson("/api/v1/stock-transfers/" + transfer + "/receive", Map.of("receivedOn", TODAY)))
+                .andExpect(status().isOk());
+        as(owner, postJson(path + "/request-closure", request)).andExpect(status().isOk());
+        as(manager, postJson(path + "/close", Map.of())).andExpect(status().isOk());
     }
 
     @Test
@@ -239,7 +406,7 @@ class RecallIT extends TraceabilityFixture {
     @Test
     void aSoleMemberClosesTheirOwnRecallWithAReason() throws Exception {
         String recall = resolved();
-        returnAll();
+        returnAllRejected();
         requestClosure(owner, recall, false).andExpect(status().isOk());
         String path = "/api/v1/recalls/" + recall + "/close";
         as(owner, postJson(path, Map.of())).andExpect(status().isUnprocessableContent());
@@ -256,7 +423,7 @@ class RecallIT extends TraceabilityFixture {
     @Test
     void closureNeedsASecondPersonAndIsFinal() throws Exception {
         String recall = resolved();
-        returnAll();
+        returnAllRejected();
         requestClosure(owner, recall, false).andExpect(status().isOk());
         attempt(recall, "PHONE", "REACHED").andExpect(status().isUnprocessableContent());
 
@@ -387,6 +554,41 @@ class RecallIT extends TraceabilityFixture {
     }
 
     @Test
+    void quantitiesOfDifferentUnitsAreShownSideBySideNotAdded() throws Exception {
+        // Wire is made in metres and sold by the metre; coils of it are counted.
+        String wire = idOf(body(as(owner, postJson("/api/v1/products", Map.of("code", code(), "name", "FR wire",
+                        "productType", "SEMI_FINISHED", "uomId", unitId(owner, "M"))))
+                .andExpect(status().isCreated())));
+        String bulk = JsonPath.read(body(as(owner, postJson("/api/v1/production-batches", Map.of(
+                        "productId", wire, "facilityId", facility(owner), "plannedQuantity", "500")))
+                .andExpect(status().isCreated())), "$.data.batch.id");
+        consumeLot(bulk, releasedLot("10").id(), "10").andExpect(status().isOk());
+        complete(bulk, "500").andExpect(status().isOk());
+        inspectBatch(bulk, "FQC", "20.0", "ACCEPT");
+        String coils = startBatch(product());
+        as(owner, postJson("/api/v1/production-batches/" + coils + "/consume",
+                        Map.of("parentBatchId", bulk, "quantity", "450")))
+                .andExpect(status().isOk());
+        complete(coils, "5").andExpect(status().isOk());
+        inspectBatch(coils, "FQC", "20.0", "ACCEPT");
+        dispatch(customer, bulk, "40.5", List.of()).andExpect(status().isCreated());
+        dispatch(customer, coils, "5", List.of()).andExpect(status().isCreated());
+        batch = bulk;
+        String recall = start();
+
+        as(owner, get("/api/v1/recalls/" + recall + "/dashboard"))
+                .andExpect(jsonPath("$.data.totals.outstanding").value(org.hamcrest.Matchers.allOf(
+                        containsString("40.5 M"), containsString("5 PCS"))))
+                .andExpect(jsonPath("$.data.totals.oneUnit").value(false));
+        as(owner, get("/api/v1/recalls/" + recall))
+                .andExpect(jsonPath("$.data.review.totals.dispatched").value(org.hamcrest.Matchers.allOf(
+                        containsString("40.5 M"), containsString("5 PCS"))));
+        as(owner, get("/api/v1/recalls/" + recall + "/customers"))
+                .andExpect(jsonPath("$.data[0].totals.outstanding").value(org.hamcrest.Matchers.allOf(
+                        containsString("40.5 M"), containsString("5 PCS"))));
+    }
+
+    @Test
     void whatIsMadeFromARecalledBatchIsHeldUntilTheRecallCloses() throws Exception {
         String component = releasedBatch(releasedLot("60").id(), "60", "30");
         String assembly = startBatch(product());
@@ -400,7 +602,11 @@ class RecallIT extends TraceabilityFixture {
 
         dispatch(customer, assembly, "1", List.of()).andExpect(jsonPath("$.error.code").value("RECALL_HOLD"));
 
-        requestClosure(owner, recall, false).andExpect(status().isOk());
+        // Its stock is still on hand, so the request confirms it is cleared for sale.
+        requestClosure(owner, recall, false).andExpect(status().isUnprocessableContent());
+        as(owner, postJson("/api/v1/recalls/" + recall + "/request-closure", Map.of(
+                        "note", "Assemblies retested and cleared", "releaseStock", true)))
+                .andExpect(status().isOk());
         dispatch(customer, assembly, "1", List.of()).andExpect(jsonPath("$.error.code").value("RECALL_HOLD"));
         as(manager, postJson("/api/v1/recalls/" + recall + "/close", Map.of())).andExpect(status().isOk());
         dispatch(customer, assembly, "1", List.of()).andExpect(status().isCreated());
@@ -617,5 +823,87 @@ class RecallIT extends TraceabilityFixture {
         as(owner, put("/api/v1/recalls/" + recall + "/capa").contentType("application/json").content("{}"))
                 .andExpect(status().isOk());
         requestClosure(owner, recall, true).andExpect(status().isOk());
+    }
+
+    private String closeRecall(boolean acceptOutstanding) throws Exception {
+        String recall = resolved();
+        requestClosure(owner, recall, acceptOutstanding).andExpect(status().isOk());
+        as(manager, postJson("/api/v1/recalls/" + recall + "/close", Map.of())).andExpect(status().isOk());
+        return recall;
+    }
+
+    /** Inspected and approved, waiting for its disposition. */
+    private String approvedReturn(String item) throws Exception {
+        String path = "/api/v1/inspections/"
+                + idOf(body(inspect("returnItemId", item, "FQC").andExpect(status().isCreated())));
+        as(owner, postJson(path + "/execute", Map.of("results", List.of(
+                        Map.of("parameterCode", "DIA", "sampleNumber", 1, "valueNumeric", "20.0")))))
+                .andExpect(status().isOk());
+        as(owner, postJson(path + "/submit", Map.of())).andExpect(status().isOk());
+        as(manager, postJson(path + "/approve", Map.of())).andExpect(status().isOk());
+        return path + "/disposition";
+    }
+
+    private ResultActions available(String quantity) throws Exception {
+        return as(owner, org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/production-batches/" + batch))
+                .andExpect(jsonPath("$.data.batch.availableQuantity").value(quantity));
+    }
+
+    @Test
+    void goodsBackAfterTheRecallClosedReturnToStockOnlyWithARecallManagersReason() throws Exception {
+        closeRecall(true);
+        String path = approvedReturn(returnOf("40"));
+        // Plant managers record dispositions, and do not manage recalls.
+        Session plant = addMember(owner, "PLANT_MANAGER");
+        as(plant, postJson(path, Map.of("disposition", "ACCEPT", "recallReleaseReason", "Looks fine")))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.error.code").value("RECALL_HOLD"));
+        as(manager, postJson(path, Map.of("disposition", "ACCEPT")))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.error.code").value("RECALL_HOLD"));
+        available("0.000000");
+        as(manager, postJson(path, Map.of("disposition", "ACCEPT", "recallReleaseReason", "Retested, no cracks")))
+                .andExpect(status().isOk());
+        available("40.000000");
+    }
+
+    @Test
+    void goodsBackAfterTheRecallClosedCanAlwaysBeRejected() throws Exception {
+        closeRecall(true);
+        as(manager, postJson(approvedReturn(returnOf("40")), Map.of("disposition", "REJECT")))
+                .andExpect(status().isOk());
+        available("0.000000");
+    }
+
+    @Test
+    void goodsSoldAfterTheRecallClosedReturnNormally() throws Exception {
+        String other = releasedBatch(releasedLot("10").id(), "10", "10");
+        batch = other;
+        String recall = start();
+        as(owner, postJson("/api/v1/recalls/" + recall + "/request-closure",
+                        Map.of("note", "Cleared", "acceptOutstanding", true, "releaseStock", true)))
+                .andExpect(status().isOk());
+        as(manager, postJson("/api/v1/recalls/" + recall + "/close", Map.of())).andExpect(status().isOk());
+        String sold = body(dispatch(customer, other, "10", List.of()).andExpect(status().isCreated()));
+        dispatch = idOf(sold);
+        line = JsonPath.read(sold, "$.data.lines[0].id");
+        ship(dispatch).andExpect(status().isOk());
+        as(manager, postJson(approvedReturn(returnOf("10")), Map.of("disposition", "ACCEPT")))
+                .andExpect(status().isOk());
+        available("10.000000");
+    }
+
+    @Test
+    void anUnshippedDispatchFromBeforeTheRecallIsReversedOnlyByARecallManager() throws Exception {
+        batch = releasedBatch(releasedLot("10").id(), "10", "10");
+        String unshipped = idOf(body(dispatch(customer, batch, "10", List.of()).andExpect(status().isCreated())));
+        closeRecall(true);
+        Session production = addMember(owner, "PRODUCTION_MANAGER");
+        as(production, postJson("/api/v1/dispatches/" + unshipped + "/reverse", Map.of("reason", "Wrong customer")))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.error.code").value("RECALL_HOLD"));
+        as(owner, postJson("/api/v1/dispatches/" + unshipped + "/reverse", Map.of("reason", "Wrong customer")))
+                .andExpect(status().isOk());
     }
 }

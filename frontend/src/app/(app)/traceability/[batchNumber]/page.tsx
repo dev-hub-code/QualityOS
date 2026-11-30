@@ -17,7 +17,7 @@ import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import { formatQuantity, type FieldDef } from "@/lib/record-form";
+import { formatQuantity, formatQuantityIn, type FieldDef } from "@/lib/record-form";
 import type { CorrectionDetail, TimelineEvent, TraceNode, TraceReport } from "@/lib/types";
 import { formatCalendarDay, formatDateTime } from "@/lib/dates";
 
@@ -85,7 +85,7 @@ function CorrectLotDialog({ lot, onClose }: { lot: TraceNode; onClose: () => voi
     { name: "supplierId", label: "Correct supplier (changes the whole receipt)", type: "select", options: suppliers },
     { name: "supplierBatch", label: "Correct supplier batch" },
     { name: "quantity", label: "Correct quantity", type: "decimal" },
-    { name: "uomId", label: "Unit, if not the lot's own", type: "select", options: units.options },
+    { name: "uomId", label: "Unit, if not the lot's own", type: "select", options: units.options, itemUnits: { from: "materialId" } },
     { name: "reason", label: "Why this record is wrong", type: "textarea", required: true },
   ];
   return (
@@ -141,7 +141,7 @@ export default function TraceReportPage() {
             {dispatches.map((dispatch) => (
               <li key={dispatch.id} className="py-2">
                 {dispatch.dispatchNumber} to {dispatch.customerName} on {formatCalendarDay(dispatch.dispatchedOn)}:{" "}
-                {dispatch.lines.map((line) => `${line.batchNumber} × ${formatQuantity(line.quantity)}`).join(", ")}
+                {dispatch.lines.map((line) => `${line.batchNumber} × ${formatQuantityIn(line.quantity, line.unit)}`).join(", ")}
                 {dispatch.reversalReason && ` (reversed: ${dispatch.reversalReason})`}
               </li>
             ))}

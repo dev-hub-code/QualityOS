@@ -45,8 +45,11 @@ public class InspectionController {
     private final InspectionService inspections;
 
     private final InspectionPdf pdf;
+    private final com.qualityos.inspection.service.CertificateOfAnalysis certificates;
 
-    InspectionController(InspectionService inspections, InspectionPdf pdf) {
+    InspectionController(InspectionService inspections, InspectionPdf pdf,
+            com.qualityos.inspection.service.CertificateOfAnalysis certificates) {
+        this.certificates = certificates;
         this.inspections = inspections;
         this.pdf = pdf;
     }
@@ -75,6 +78,18 @@ public class InspectionController {
     @PreAuthorize(Require.INSPECTION_VIEW)
     public ResponseEntity<byte[]> reportPdf(@PathVariable UUID id) {
         InspectionPdf.Document document = pdf.render(id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(document.fileName()).build().toString())
+                .body(document.content());
+    }
+
+    /** A released batch's certificate of analysis; with a dispatch, for the customer it went to. */
+    @GetMapping(value = "/certificate.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize(Require.INSPECTION_VIEW + " and " + Require.TRACEABILITY_VIEW)
+    public ResponseEntity<byte[]> certificate(
+            @RequestParam UUID batchId, @RequestParam(required = false) UUID dispatchId) {
+        InspectionPdf.Document document = certificates.render(batchId, dispatchId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(document.fileName()).build().toString())
@@ -139,7 +154,10 @@ public class InspectionController {
     @PostMapping("/{id}/disposition")
     @PreAuthorize(Require.DISPOSITION_RECORD)
     public ApiResponse<InspectionDetail> disposition(
-            @PathVariable UUID id, @Valid @RequestBody DispositionRequest request) {
-        return ApiResponse.ok(inspections.dispose(id, request));
+            @PathVariable UUID id, @Valid @RequestBody DispositionRequest request,
+            org.springframework.security.core.Authentication caller) {
+        return ApiResponse.ok(inspections.dispose(id, request, caller.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .collect(java.util.stream.Collectors.toSet())));
     }
 }

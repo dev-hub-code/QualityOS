@@ -24,7 +24,12 @@ public final class ProductDtos {
             @NotBlank @Size(max = 20) String productType,
             UUID categoryId,
             @NotNull UUID uomId,
-            Long version) {
+            Long version,
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(36500) Integer shelfLifeDays,
+            Boolean expiresWithContents,
+            com.qualityos.product.entity.Product.SerialTracking serialTracking,
+            @Positive @Digits(integer = 4, fraction = 3) BigDecimal yieldMinPercent,
+            @Positive @Digits(integer = 4, fraction = 3) BigDecimal yieldMaxPercent) {
     }
 
     public record ProductResponse(
@@ -36,7 +41,12 @@ public final class ProductDtos {
             UUID categoryId,
             UUID uomId,
             String currentRevision,
-            long version) {
+            long version,
+            Integer shelfLifeDays,
+            boolean expiresWithContents,
+            String serialTracking,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal yieldMinPercent,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal yieldMaxPercent) {
     }
 
     public record ProductDetail(
@@ -68,6 +78,31 @@ public final class ProductDtos {
             String materialName,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantityPerUnit,
             UUID uomId) {
+    }
+
+    /** What a product asks of its batches. {@code serials} is ORGANISATION, ALWAYS or NEVER. */
+    public record BatchRules(Integer shelfLifeDays, boolean withContents, String serials, BigDecimal yieldMin,
+            BigDecimal yieldMax) {
+
+        public boolean alwaysSerial() {
+            return "ALWAYS".equals(serials);
+        }
+
+        public boolean hasYield() {
+            return yieldMin != null;
+        }
+
+        /** What was made of what was planned, in percent. */
+        public static BigDecimal yield(BigDecimal planned, BigDecimal made) {
+            return made.multiply(BigDecimal.valueOf(100)).divide(planned, 2, java.math.RoundingMode.HALF_UP);
+        }
+
+        /** Compared without rounding, so 89.999 is not within 90. */
+        public boolean yieldInRange(BigDecimal planned, BigDecimal made) {
+            BigDecimal scaled = made.multiply(BigDecimal.valueOf(100));
+            return !hasYield() || scaled.compareTo(planned.multiply(yieldMin)) >= 0
+                    && scaled.compareTo(planned.multiply(yieldMax)) <= 0;
+        }
     }
 
     public record ProductReference(UUID id, String code, String name, UUID uomId) {

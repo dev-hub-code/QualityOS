@@ -83,6 +83,16 @@ public class WorkOrder extends TenantOwnedEntity {
     @Enumerated(EnumType.STRING)
     private Priority priority = Priority.NORMAL;
 
+    /** As typed, when the quantity was entered in another unit than the product is kept in. */
+    private BigDecimal enteredQuantity;
+    private UUID enteredUomId;
+
+    /** Why it takes its plan line above what was planned. */
+    @Setter
+    private String overPlanReason;
+    private BigDecimal overPlanPlanned;
+    private BigDecimal overPlanOrdered;
+
     private UUID planLineId;
     private UUID bomId;
     private UUID routingId;
@@ -122,6 +132,19 @@ public class WorkOrder extends TenantOwnedEntity {
     public WorkOrder(String workOrderNumber, UUID planLineId) {
         this.workOrderNumber = workOrderNumber;
         this.planLineId = planLineId;
+    }
+
+    public void enteredAs(BigDecimal typed, UUID uomId) {
+        // Typed in the item's own unit, there is nothing more to keep.
+        boolean other = uomId != null && typed.compareTo(quantity) != 0;
+        this.enteredQuantity = other ? typed : null;
+        this.enteredUomId = other ? uomId : null;
+    }
+
+    /** What was planned and ordered on its plan line when going above it was approved. */
+    public void overPlanApproved(BigDecimal planned, BigDecimal ordered) {
+        this.overPlanPlanned = planned;
+        this.overPlanOrdered = ordered;
     }
 
     public void requireDraft() {

@@ -30,6 +30,10 @@ public class DispatchReversalItem extends TenantOwnedEntity {
     private UUID productionBatchId;
     private BigDecimal quantity;
 
+    /** As typed, when it was in another unit. */
+    private BigDecimal enteredQuantity;
+    private UUID enteredUomId;
+
     @JdbcTypeCode(SqlTypes.JSON)
     private List<String> serialNumbers = new ArrayList<>();
 
@@ -88,5 +92,13 @@ public class DispatchReversalItem extends TenantOwnedEntity {
     /** A hold leaves the goods in quarantine, and shows why. */
     public void held(String disposition) {
         this.disposition = disposition;
+    }
+
+    public DispatchReversalItem enteredAs(BigDecimal typed, UUID uomId) {
+        // Typed in the item's own unit, there is nothing more to keep.
+        boolean other = uomId != null && typed.compareTo(quantity) != 0;
+        this.enteredQuantity = other ? typed : null;
+        this.enteredUomId = other ? uomId : null;
+        return this;
     }
 }

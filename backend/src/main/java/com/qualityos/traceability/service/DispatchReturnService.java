@@ -1,12 +1,16 @@
 package com.qualityos.traceability.service;
 
+import com.qualityos.traceability.entity.ProductionBatch;
 import com.qualityos.quality.dto.QualityDtos.CustomerReturn;
 import com.qualityos.quality.dto.QualityDtos.NcrOutcome;
 import com.qualityos.quality.service.NcrService;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
+import com.qualityos.common.exception.ErrorCode;
+import com.qualityos.common.exception.QualityOsException;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
+import com.qualityos.common.util.Quantities;
 import com.qualityos.common.persistence.DocumentNumberService;
 import com.qualityos.common.response.PageResponse;
 import com.qualityos.identity.service.FacilityScope;
@@ -79,7 +83,9 @@ public class DispatchReturnService {
     private final DocumentNumberService numbers;
     private final AuditService audit;
     private final FacilityScope scope;
+    private final RecallHolds recallHolds;
     private final NcrService ncrs;
+    private final com.qualityos.material.service.MaterialService materials;
 
     DispatchReturnService(
             DispatchReversalRepository reversals,
@@ -97,7 +103,11 @@ public class DispatchReturnService {
             DocumentNumberService numbers,
             AuditService audit,
             FacilityScope scope,
-            NcrService ncrs) {
+            RecallHolds recallHolds,
+            NcrService ncrs,
+            com.qualityos.material.service.MaterialService materials) {
+        this.materials = materials;
+        this.recallHolds = recallHolds;
         this.ncrs = ncrs;
         this.scope = scope;
         this.reversals = reversals;
@@ -126,6 +136,29 @@ public class DispatchReturnService {
         return PageResponse.from(page, reversal -> views.get(reversal.getId()));
     }
 
+    /** Returns received and not yet inspected, with only their items still waiting, for the inspection queue. */
+    @Transactional(readOnly = true)
+    public List<ReversalView> awaitingInspection() {
+        List<DispatchReversal> waiting = reversals.findByStatusInOrderByCreatedAt(
+                List.of(DispatchReversal.Status.RETURN_RECEIVED, DispatchReversal.Status.PENDING_INSPECTION));
+        java.util.Optional<java.util.Set<UUID>> visible = scope.restriction().map(allowed ->
+                reversals.findWithin(allowed, org.springframework.data.domain.Pageable.unpaged()).stream()
+                        .map(DispatchReversal::getId).collect(Collectors.toSet()));
+        List<DispatchReversal> mine = waiting.stream()
+                .filter(reversal -> visible.map(ids -> ids.contains(reversal.getId())).orElse(true)).toList();
+        return views(mine).stream()
+                .map(view -> withItems(view, view.items().stream()
+                        .filter(item -> DispatchReversalItem.Status.RETURN_RECEIVED.name().equals(item.status())).toList()))
+                .filter(view -> !view.items().isEmpty())
+                .toList();
+    }
+
+    private static ReversalView withItems(ReversalView view, List<ReversalItemView> items) {
+        return new ReversalView(view.id(), view.reversalNumber(), view.dispatchId(), view.dispatchNumber(),
+                view.customerName(), view.returnReference(), view.reversalDate(), view.reason(), view.status(),
+                view.recordedByName(), view.createdAt(), view.closedAt(), items, view.ncrId(), view.ncrNumber());
+    }
+
     @Transactional(readOnly = true)
     public ReversalView get(UUID id) {
         return views(List.of(load(id))).getFirst();
@@ -144,7 +177,9 @@ public class DispatchReturnService {
 
     /** Locks the dispatch first, so that two returns are counted one after the other and neither races a cancellation. */
     @Transactional
-    public ReversalView create(UUID dispatchId, CreateReversalRequest request) {
+    public ReversalView create(UUID dispatchId, CreateReversalRequest original) {
+        requireDispatch(dispatchId);
+        CreateReversalRequest request = inStockUnits(dispatchId, original);
         DispatchRecord dispatch = dispatches.findForUpdate(dispatchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Dispatch", dispatchId));
         scope.require(dispatchItems.facilitiesOf(dispatchId), "Dispatch", dispatchId.toString());
@@ -194,12 +229,20 @@ public class DispatchReturnService {
         Set<String> alreadyReturned = earlier.stream()
                 .flatMap(item -> item.getSerialNumbers().stream())
                 .collect(Collectors.toCollection(HashSet::new));
+        Map<ReturnLineRequest, BigDecimal> typed = new java.util.IdentityHashMap<>();
+        for (int index = 0; index < request.items().size(); index++) {
+            typed.put(request.items().get(index), original.items().get(index).quantity());
+        }
         request.items().forEach(line -> {
             List<String> serials = line.serialNumbers() == null ? List.of() : line.serialNumbers();
             requireSerials(line, serials, alreadyReturned);
+            UUID batchId = lines.get(line.dispatchItemId()).getProductionBatchId();
+            batches.findById(batchId).ifPresent(batch ->
+                    production.requireWholeOfProduct(batch.getProductId(), line.quantity()));
             alreadyReturned.addAll(serials);
             reversalItems.save(new DispatchReversalItem(reversal.getId(), line.dispatchItemId(),
-                    lines.get(line.dispatchItemId()).getProductionBatchId(), line.quantity(), serials, request.isExpected()));
+                    lines.get(line.dispatchItemId()).getProductionBatchId(), line.quantity(), serials, request.isExpected())
+                    .enteredAs(typed.get(line), line.uomId()));
         });
         reversalItems.flush();
         audit.record("DISPATCH_RETURN_RECORDED", ENTITY, reversal.getId(), null,
@@ -209,6 +252,20 @@ public class DispatchReturnService {
             raiseComplaint(reversal, dispatch, request, lines);
         }
         return views(List.of(reversal)).getFirst();
+    }
+
+    /** The same return with each quantity in its product's own unit. */
+    private CreateReversalRequest inStockUnits(UUID dispatchId, CreateReversalRequest request) {
+        Map<UUID, UUID> batchOf = dispatchItems.findByDispatchIdIn(List.of(dispatchId)).stream()
+                .collect(Collectors.toMap(DispatchItem::getId, DispatchItem::getProductionBatchId));
+        Map<UUID, UUID> productOf = batches.findAllById(batchOf.values()).stream()
+                .collect(Collectors.toMap(ProductionBatch::getId, ProductionBatch::getProductId));
+        List<ReturnLineRequest> items = request.items().stream().map(line -> {
+            UUID product = productOf.get(batchOf.get(line.dispatchItemId()));
+            return product == null || line.uomId() == null ? line : new ReturnLineRequest(line.dispatchItemId(),
+                    production.inStockUnit(product, line.quantity(), line.uomId()), line.serialNumbers(), line.uomId());
+        }).toList();
+        return new CreateReversalRequest(request.returnReference(), request.reversalDate(), request.reason(), request.expected(), items, request.qualityComplaint());
     }
 
     /** One NCR for the whole return, placed in the plant that made its first batch. */
@@ -221,7 +278,8 @@ public class DispatchReturnService {
                 .collect(Collectors.toMap(ProductionBatchView::id, Function.identity()));
         List<String> batchNumbers = byBatch.keySet().stream().map(id -> made.get(id).batchNumber()).toList();
         List<String> described = byBatch.entrySet().stream().map(entry -> "%s × %s".formatted(
-                made.get(entry.getKey()).batchNumber(), entry.getValue().stripTrailingZeros().toPlainString())).toList();
+                made.get(entry.getKey()).batchNumber(),
+                Quantities.label(entry.getValue(), materials.unitCode(made.get(entry.getKey()).uomId())))).toList();
         ncrs.raiseFromCustomerReturn(new CustomerReturn(
                 reversal.getId(),
                 reversal.getReversalNumber(),
@@ -289,6 +347,10 @@ public class DispatchReturnService {
 
     private void requireSerials(ReturnLineRequest line, List<String> serials, Set<String> alreadyReturned) {
         if (serials.isEmpty()) {
+            if (finishedProducts.existsByDispatchItemId(line.dispatchItemId())) {
+                throw new BusinessRuleException(
+                        "These goods are tracked by serial number. Give the serial number of each unit returned.");
+            }
             return;
         }
         if (BigDecimal.valueOf(serials.size()).compareTo(line.quantity()) != 0) {
@@ -321,7 +383,36 @@ public class DispatchReturnService {
                 ? "NOT_REVERSED"
                 : reversed.compareTo(dispatched) == 0 ? "FULLY_REVERSED" : "PARTIALLY_REVERSED";
         return new ReversalSummary(dispatchId, status, dispatched, reversed, dispatched.subtract(reversed),
-                expected, reversed.subtract(accepted).subtract(rejected), accepted, rejected);
+                expected, reversed.subtract(accepted).subtract(rejected), accepted, rejected,
+                labels(lines, returned));
+    }
+
+    private record Counted(String unit, BigDecimal quantity) {
+    }
+
+    /** The summary's quantities by unit, as a dispatch may carry batches counted in different units. */
+    private ReversalSummary.Labels labels(List<DispatchItem> lines, List<DispatchReversalItem> returned) {
+        Map<UUID, String> units = new java.util.HashMap<>();
+        production.views(java.util.stream.Stream.concat(
+                        lines.stream().map(DispatchItem::getProductionBatchId),
+                        returned.stream().map(DispatchReversalItem::getProductionBatchId))
+                        .filter(Objects::nonNull).distinct().toList())
+                .forEach(batch -> units.put(batch.id(), materials.unitCode(batch.uomId())));
+        List<Counted> sent = lines.stream()
+                .map(line -> new Counted(units.get(line.getProductionBatchId()), line.getQuantity())).toList();
+        List<Counted> back = returned.stream()
+                .map(item -> new Counted(units.get(item.getProductionBatchId()), item.getQuantity())).toList();
+        List<Counted> pending = returned.stream()
+                .filter(item -> item.getStatus() != DispatchReversalItem.Status.ACCEPTED
+                        && item.getStatus() != DispatchReversalItem.Status.REJECTED)
+                .map(item -> new Counted(units.get(item.getProductionBatchId()), item.getQuantity())).toList();
+        List<Counted> remaining = java.util.stream.Stream.concat(sent.stream(),
+                back.stream().map(row -> new Counted(row.unit(), row.quantity().negate()))).toList();
+        return new ReversalSummary.Labels(total(sent), total(back), total(pending), total(remaining));
+    }
+
+    private static String total(List<Counted> rows) {
+        return Quantities.total(rows, Counted::unit, Counted::quantity);
     }
 
     private static BigDecimal total(List<DispatchReversalItem> items, DispatchReversalItem.Status status) {
@@ -343,6 +434,33 @@ public class DispatchReturnService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void inspectionCancelled(UUID itemId) {
         lockItem(itemId).inspectionCancelled();
+    }
+
+    /**
+     * Goods that left before their recall closed, and come back after it, go back on sale only when someone who can
+     * manage recalls says why. Nothing else would stop them: a closed recall no longer holds its batch.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireRecallRelease(UUID itemId, String reason, Set<String> permissions) {
+        DispatchReversalItem item = lockItem(itemId);
+        DispatchReversal reversal = reversals.findById(item.getReversalId()).orElseThrow();
+        DispatchRecord dispatch = dispatches.findById(reversal.getDispatchId()).orElseThrow();
+        List<String> closed = recallHolds.recallsClosedSince(
+                Set.of(item.getProductionBatchId()), dispatch.getCreatedAt());
+        if (closed.isEmpty()) {
+            return;
+        }
+        String recalls = String.join(", ", closed);
+        if (!permissions.contains(com.qualityos.common.security.Permissions.RECALL_MANAGE)) {
+            throw new QualityOsException(ErrorCode.RECALL_HOLD, "These goods left before recall " + recalls
+                    + " closed. Only someone who can manage recalls may accept them back into stock.");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new QualityOsException(ErrorCode.RECALL_HOLD, "These goods left before recall " + recalls
+                    + " closed. Say why they may go back into stock.");
+        }
+        audit.record("RECALL_STOCK_RESTORED", ENTITY, reversal.getId(), null,
+                Map.of("recalls", closed, "reason", reason.trim(), "quantity", item.getQuantity()));
     }
 
     /**
@@ -412,7 +530,9 @@ public class DispatchReturnService {
                                 ProductionBatchView batch = made.get(item.getProductionBatchId());
                                 return new ReversalItemView(item.getId(), item.getDispatchItemId(), batch.batchNumber(),
                                         batch.productCode(), item.getQuantity(), item.getSerialNumbers(),
-                                        item.getStatus().name(), item.getDisposition());
+                                        item.getStatus().name(), item.getDisposition(),
+                                        materials.unitCode(batch.uomId()),
+                                        production.entered(item.getEnteredQuantity(), item.getEnteredUomId()));
                             }).toList(),
                             raised.containsKey(reversal.getId()) ? raised.get(reversal.getId()).id() : null,
                             raised.containsKey(reversal.getId()) ? raised.get(reversal.getId()).ncrNumber() : null);

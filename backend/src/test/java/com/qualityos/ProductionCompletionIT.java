@@ -292,6 +292,35 @@ class ProductionCompletionIT extends TraceabilityFixture {
                 .andExpect(jsonPath("$.data").doesNotExist());
     }
 
+    /** D18: what a normal loss wasted is not an unusual use of material. */
+    @Test
+    void withinTheExpectedYieldMaterialIssuedForTheOrderNeedsNoReason() throws Exception {
+        settings(Map.of("materialVariancePercent", "5", "completionRequiresFinalInspection", false));
+        asDatabaseSuperuser().update(
+                "UPDATE products SET yield_min_percent = 85, yield_max_percent = 105 WHERE id = ?::uuid", product);
+        for (String good : List.of("9", "8")) {
+            String lot = lotIn("20");
+            String order = started("10");
+            String path = "/work-orders/" + order;
+            send(supervisor, path + "/issues", Map.of("lineNumber", 1, "lotId", lot, "quantity", "10"))
+                    .andExpect(status().isOk());
+            run(order, 0, "10", good, String.valueOf(10 - Integer.parseInt(good)));
+            run(order, 1, good, good, "0");
+            boolean usual = "9".equals(good);
+            assertThat(JsonPath.<Boolean>read(completion(owner, order), "$.data.materials[0].outside")).isEqualTo(!usual);
+            Map<String, Object> request = new HashMap<>(Map.of("shortReason", "Turning loss"));
+            send(supervisor, path + "/receipt", request)
+                    .andExpect(usual ? status().isOk() : status().isUnprocessableContent());
+            if (!usual) {
+                request.put("varianceReason", "Bar for the scrapped shafts");
+                send(supervisor, path + "/receipt", request).andExpect(status().isOk());
+                // The reason it is short explains its low yield too.
+                as(owner, get("/api/v1/production-batches/" + batchOf(order)))
+                        .andExpect(jsonPath("$.data.batch.yieldReason").value("Turning loss"));
+            }
+        }
+    }
+
     /** Found in human testing: started from the batch page, the final inspection left the order unable to close. */
     @Test
     void aFinalInspectionStartedFromTheBatchStillReleasesTheOrder() throws Exception {

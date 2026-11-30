@@ -204,7 +204,7 @@ export default function ProductionPlanPage() {
       {dialog?.kind === "line" && (
         <RecordDialog
           title="Add line"
-          fields={planLineFields(products)}
+          fields={planLineFields(products, units.options)}
           onClose={close}
           onSubmit={(values) => api.post(`${path}/lines`, values).then(refresh)}
         />
@@ -212,7 +212,7 @@ export default function ProductionPlanPage() {
       {dialog?.kind === "editLine" && (
         <RecordDialog
           title="Edit line"
-          fields={planLineFields(products)}
+          fields={planLineFields(products, units.options)}
           record={dialog.line}
           onClose={close}
           onSubmit={(values) => api.put(`${path}/lines/${dialog.line.id}`, values).then(refresh)}
@@ -221,7 +221,7 @@ export default function ProductionPlanPage() {
       {dialog?.kind === "order" && (
         <RecordDialog
           title={`Work order for ${dialog.line.productCode}`}
-          fields={workOrderFields(products, facilities, true)}
+          fields={workOrderFields(products, facilities, true, units.options)}
           record={{
             quantity: Number(dialog.line.remainingQuantity) === 0 ? "" : formatQuantity(dialog.line.remainingQuantity),
             // Today, or the due date when that is already past, so start never falls after end.

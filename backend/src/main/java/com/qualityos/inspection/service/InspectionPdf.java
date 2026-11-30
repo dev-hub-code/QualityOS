@@ -134,7 +134,7 @@ public class InspectionPdf {
         return parameter.nominalValue() == null ? "Reviewer decides" : plain(parameter.nominalValue());
     }
 
-    private static String value(ResultResponse result) {
+    static String value(ResultResponse result) {
         if (result.valueNumeric() != null) {
             return plain(result.valueNumeric());
         }

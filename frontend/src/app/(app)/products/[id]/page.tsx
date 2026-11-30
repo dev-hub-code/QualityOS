@@ -86,6 +86,17 @@ export default function ProductPage() {
                 .filter(Boolean)
                 .join(". ") || "Batches do not expire",
             ],
+            [
+              "Serial numbers",
+              { ORGANISATION: "As the manufacturing settings say", ALWAYS: "Every unit has one", NEVER: "None" }[
+                product.serialTracking
+              ],
+            ],
+            [
+              "Expected yield",
+              product.yieldMinPercent &&
+                `${formatQuantity(product.yieldMinPercent)}% to ${formatQuantity(product.yieldMaxPercent)}%`,
+            ],
             ["Description", product.description],
           ]}
         />

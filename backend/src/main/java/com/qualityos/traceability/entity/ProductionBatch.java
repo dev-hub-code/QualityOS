@@ -12,6 +12,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 /** Nothing leaves a batch until a final inspection has released it. Only inspections can move it past COMPLETED. */
 @Getter
@@ -38,6 +39,10 @@ public class ProductionBatch extends TenantOwnedEntity {
     private BigDecimal usedQuantity = BigDecimal.ZERO;
     private BigDecimal dispatchedQuantity = BigDecimal.ZERO;
     private Instant completedAt;
+
+    /** Why its yield was outside what the product expects. */
+    @Setter
+    private String yieldReason;
 
     /** The last day the batch may be used or shipped, or null when it does not expire. */
     private java.time.LocalDate expiryDate;

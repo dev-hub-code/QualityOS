@@ -73,6 +73,13 @@ function Receipt({ receipt, unit }: { receipt: FinishedGoodsReceipt; unit: strin
   );
 }
 
+/** What came out is unusual for the product, or is not known until it is entered. */
+function yieldMayBeOff(data: WorkOrderCompletion): boolean {
+  if (data.expectedQuantity === null) return true;
+  const percent = (Number(data.expectedQuantity) / Number(data.orderedQuantity)) * 100;
+  return percent < Number(data.yieldMin) || percent > Number(data.yieldMax);
+}
+
 /**
  * Finishing a work order: receiving its finished goods into its batch, which is the stock dispatches draw on, then
  * closing it once its final inspection and any rework are settled.
@@ -105,6 +112,15 @@ export function WorkOrderCompletionPanel({
   const receiveFields: FieldDef[] = [
     ...(data.expectedQuantity === null ? [{ name: "quantity", label: `Quantity made (${unit})`, type: "decimal" as const, required: true }] : []),
     ...(mayBeShort ? [{ name: "shortReason", label: "Why it is short (needed when less was made than ordered)", type: "textarea" as const }] : []),
+    ...(data.yieldMin !== null && yieldMayBeOff(data)
+      ? [
+          {
+            name: "yieldReason",
+            label: `Why the yield is unusual (needed outside ${formatQuantity(data.yieldMin)}% to ${formatQuantity(data.yieldMax)}%)`,
+            type: "textarea" as const,
+          },
+        ]
+      : []),
     // Without operations the quantity made is only known once entered, so whether material use is off is the server's
     // to say: the reason is offered, not required.
     ...(data.expectedQuantity === null

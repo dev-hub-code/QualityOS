@@ -5,7 +5,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DataTable } from "@/components/records/data-table";
-import { PageHeader, RecordLink, StatusBadge, useFacilities, useProducts, useRefresh } from "@/components/records/parts";
+import { PageHeader, RecordLink, StatusBadge, useFacilities, useProducts, useRefresh, useUnits } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/hooks/use-me";
@@ -39,11 +39,13 @@ export default function ProductionBatchesPage() {
   const refresh = useRefresh();
   const products = useProducts();
   const facilities = useFacilities();
+  const units = useUnits();
   const [adding, setAdding] = useState(false);
   const fields: FieldDef[] = [
     { name: "productId", label: "Product", type: "select", required: true, options: products },
     { name: "facilityId", label: "Facility", type: "select", required: true, options: facilities },
     { name: "plannedQuantity", label: "Planned quantity", type: "decimal", required: true },
+    { name: "uomId", label: "Unit, if not the product's own", type: "select", options: units.options },
   ];
   return (
     <div className="space-y-6">

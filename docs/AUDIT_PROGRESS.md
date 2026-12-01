@@ -2,7 +2,7 @@
 
 Progress on the gaps raised in *QualityOS Repository Audit and Functional Flows* (5 November 2026).
 
-Last updated: 17 November 2026. Later reviews (17 November) are in `AUDIT_2026-11-17.md`,
+Last updated: 1 December 2026. Later reviews (17 November) are in `AUDIT_2026-11-17.md`,
 `AUDIT_MANUFACTURING_2026-11-17.md` and `AUDIT_BACKEND_2026-11-17.md`.
 
 ## Done
@@ -15,7 +15,6 @@ Last updated: 17 November 2026. Later reviews (17 November) are in `AUDIT_2026-1
 | #41 | Dispatch of a batch under an open recall is blocked. A user can override with a reason, which is audited, and the customer joins the recall straight away | P1 Recall containment: dispatch after recall start |
 | #42 | A failed calibration raises a MAJOR NCR for the inspections that used the instrument since its last good calibration. Each inspection needs a decision: *Result stands* or *Reinspect*, with a reason | P1 Calibration impact closure |
 | #43 | `audit/` and the documentation PDF are no longer tracked by git | Housekeeping |
-
 | #44 | *Reinspect* holds the goods: a lot goes back to awaiting inspection, and a batch goes on hold, until a new inspection releases them. The calibration's NCR cannot close while any decision is pending | P1 Calibration impact closure |
 
 Everything below marked done was merged after these, between #57 and #128.
@@ -24,13 +23,15 @@ Everything below marked done was merged after these, between #57 and #128.
 
 ### P0: release blockers (deferred until production work starts)
 
-Phase 11 is on hold until you ask for it.
+Phase 11 started on 18 November 2026. Nothing is deployed yet.
 
-- [ ] Production deployment: Terraform, private network, ECS, RDS, S3, Secrets Manager, TLS/WAF, monitoring
-- [ ] Stable JWT signing keys with rotation. Today every backend restart signs everyone out
-- [ ] Backend reachable only through the web proxy, with trusted `X-Forwarded-For` and a rate limit shared across instances
+- [ ] Production deployment (UAT Terraform written, not applied): Terraform, private network, ECS, RDS, S3, Secrets Manager, TLS/WAF, monitoring
+- [x] Stable JWT signing keys with rotation. Only local, dev and SIT fall back to throwaway keys. A rotation is tested by
+  `JwtKeyRotationTest`, not yet against a deployed environment
+- [ ] Backend reachable only through the web proxy, with trusted `X-Forwarded-For` (in the UAT Terraform, holds once
+  deployed). The rate limit shared across instances is done
 - [ ] CI running on every PR, with required checks. GitHub Actions is blocked on the account, so CI has never run
-- [ ] Backups and a measured restore drill (RPO/RTO)
+- [ ] Backups and a measured restore drill (RPO/RTO). The local drill passes; RDS is still to be timed
 
 ### P1: quality process
 
@@ -52,9 +53,10 @@ Phase 11 is on hold until you ask for it.
 
 ### P1: commercial and support
 
-- [x] Two checkouts of one invoice at the same moment share one Cashfree order, a checkout stopped halfway is carried
+- [x] Two checkouts of one invoice at the same moment share one gateway order, a checkout stopped halfway is carried
   on rather than repeated, and a payment without an amount or in another currency is kept for a person (#128)
-- [ ] Cashfree sandbox run: success, failure, duplicate webhook, bad signature, amount mismatch
+- [ ] Razorpay test-mode run (it replaced Cashfree): successful payments are done by hand (human-tested.md, W23);
+  failure, duplicate webhook, bad signature and amount mismatch are tested only against a stand-in
 - [x] Refunds, credit notes and reconciliation
 - [ ] GST invoice reviewed by an accountant
 - [x] Proration and automatic renewal invoices (auto-debit through card or UPI mandates not built)

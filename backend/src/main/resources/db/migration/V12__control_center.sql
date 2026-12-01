@@ -1,7 +1,121 @@
--- Platform operators, entitlements, usage, settings, announcements and support.
+-- Operators, features, usage, announcements, settings and second factor.
 -- ${approle} is the unprivileged role the application connects as.
 
 SET LOCAL check_function_bodies = off;
+
+CREATE TABLE platform_announcements (
+    id uuid NOT NULL,
+    title text NOT NULL,
+    message text NOT NULL,
+    severity text NOT NULL,
+    audience text NOT NULL,
+    starts_on date NOT NULL,
+    ends_on date NOT NULL,
+    active boolean NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- An announcement can also be emailed. Each organisation it reaches is emailed once, on or after its start date.
+    email boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_announcement_audience CHECK ((audience = ANY (ARRAY['ALL'::text, 'TRIAL'::text, 'PAID'::text]))),
+    CONSTRAINT ck_announcement_dates CHECK ((ends_on >= starts_on)),
+    CONSTRAINT ck_announcement_severity CHECK ((severity = ANY (ARRAY['INFO'::text, 'WARNING'::text, 'CRITICAL'::text])))
+);
+
+-- What a plan may include. Whether a feature is actually enforced is decided in PlanAccess, not here.
+CREATE TABLE feature_definitions (
+    id uuid NOT NULL,
+    code text NOT NULL,
+    name text NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    value_type text DEFAULT 'BOOLEAN'::text NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    default_enabled boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid,
+    updated_by uuid,
+    version bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_feature_value_type CHECK ((value_type = ANY (ARRAY['BOOLEAN'::text, 'NUMBER'::text, 'TEXT'::text, 'STRUCTURED'::text])))
+);
+
+-- One row per organisation per day. Only the job writes these, through the function below.
+CREATE TABLE organisation_usage_snapshots (
+    tenant_id uuid NOT NULL,
+    taken_on date NOT NULL,
+    users bigint NOT NULL,
+    facilities bigint NOT NULL,
+    storage_bytes bigint NOT NULL,
+    inspections bigint NOT NULL,
+    attachments bigint NOT NULL
+);
+
+ALTER TABLE ONLY organisation_usage_snapshots FORCE ROW LEVEL SECURITY;
+
+-- Which organisations have been emailed each announcement. Written and read only through the functions below.
+CREATE TABLE platform_announcement_emails (
+    announcement_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    sent_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE ONLY platform_announcement_emails FORCE ROW LEVEL SECURITY;
+
+-- Operators sign in with their password and a code from an authenticator app. The secret behind the codes is kept here,
+-- encrypted by the application, which reaches it only through the functions below: its role has no rights on the table.
+CREATE TABLE platform_second_factors (
+    user_id uuid NOT NULL,
+    secret bytea NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    confirmed_at timestamp with time zone,
+    -- The last time step a code was accepted for, so that a code works once.
+    last_used_step bigint
+);
+
+CREATE TABLE platform_settings (
+    id integer DEFAULT 1 NOT NULL,
+    default_trial_days integer DEFAULT 14 NOT NULL,
+    default_grace_days integer DEFAULT 7 NOT NULL,
+    maintenance_mode boolean DEFAULT false NOT NULL,
+    registration_open boolean DEFAULT true NOT NULL,
+    support_email text,
+    version bigint DEFAULT 0 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_platform_settings_grace CHECK (((default_grace_days >= 0) AND (default_grace_days <= 90))),
+    CONSTRAINT ck_platform_settings_single CHECK ((id = 1)),
+    CONSTRAINT ck_platform_settings_trial CHECK (((default_trial_days >= 0) AND (default_trial_days <= 365)))
+);
+
+-- Each saved state of a plan. Nothing may change or remove one.
+CREATE TABLE subscription_plan_versions (
+    id uuid NOT NULL,
+    plan_id uuid NOT NULL,
+    version bigint NOT NULL,
+    snapshot jsonb NOT NULL,
+    reason text,
+    changed_by uuid,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- The signed-in organisation's announcements to email now, marked as emailed in the same step so each goes once.
+-- The caller sends them in the same transaction, so a failure leaves them unmarked for the next run.
+CREATE FUNCTION claim_announcement_emails() RETURNS TABLE(id uuid, title text, message text, severity text)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+    WITH due AS (
+        SELECT c.id, c.title, c.message, c.severity
+        FROM current_announcements() c
+        JOIN platform_announcements a ON a.id = c.id
+        WHERE a.email
+    ), marked AS (
+        INSERT INTO platform_announcement_emails (announcement_id, tenant_id)
+        SELECT due.id, current_tenant_id() FROM due
+        ON CONFLICT DO NOTHING
+        RETURNING announcement_id
+    )
+    SELECT due.id, due.title, due.message, due.severity FROM due JOIN marked ON marked.announcement_id = due.id;
+$$;
 
 -- What the signed-in organisation should see today. Dates are Indian Standard Time, like the rest of the platform.
 CREATE FUNCTION current_announcements() RETURNS TABLE(id uuid, title text, message text, severity text)
@@ -36,7 +150,9 @@ CREATE FUNCTION organisation_usage_now() RETURNS TABLE(tenant_id uuid, users big
     FROM tenants t;
 $$;
 
--- docs/PLATFORM_ADMIN.md defines every figure here. The dashboard's own figures are reused, so the two cannot disagree.
+-- docs/PLATFORM_ADMIN.md defines every figure here. An organisation without a subscription is the platform's own, not a
+-- customer, so the counts leave it out.
+-- Gross collected, refunds and net collected, apart.
 CREATE FUNCTION platform_analytics(p_start timestamp with time zone, p_end timestamp with time zone, p_zone text) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
@@ -51,7 +167,9 @@ BEGIN
          first_paid AS (
              SELECT i.tenant_id, min(i.paid_at) AS paid_at FROM subscription_invoices i
              WHERE i.status = 'PAID' GROUP BY i.tenant_id),
-         cohort AS (SELECT t.id FROM tenants t WHERE t.created_at >= p_start AND t.created_at < p_end),
+         cohort AS (SELECT t.id FROM tenants t
+                    WHERE t.created_at >= p_start AND t.created_at < p_end
+                      AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.tenant_id = t.id)),
          lost AS (
              SELECT o.tenant_id, GREATEST(o.monthly - COALESCE(c.monthly, 0), 0) AS amount, c.tenant_id IS NULL AS gone
              FROM opened o LEFT JOIN closed c ON c.tenant_id = o.tenant_id)
@@ -77,32 +195,11 @@ BEGIN
     ) INTO result;
     RETURN result || jsonb_build_object(
         'outstanding', dashboard -> 'outstanding', 'collected', dashboard -> 'collected',
+        'refunded', dashboard -> 'refunded', 'netCollected', dashboard -> 'netCollected',
         'collectionRate', dashboard -> 'collectionRate', 'plans', dashboard -> 'plans',
         'months', dashboard -> 'months');
 END;
 $$;
-
-
-SET default_tablespace = '';
-
-SET default_table_access_method = heap;
-
-CREATE TABLE platform_announcements (
-    id uuid NOT NULL,
-    title text NOT NULL,
-    message text NOT NULL,
-    severity text NOT NULL,
-    audience text NOT NULL,
-    starts_on date NOT NULL,
-    ends_on date NOT NULL,
-    active boolean NOT NULL,
-    version bigint DEFAULT 0 NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_announcement_audience CHECK ((audience = ANY (ARRAY['ALL'::text, 'TRIAL'::text, 'PAID'::text]))),
-    CONSTRAINT ck_announcement_dates CHECK ((ends_on >= starts_on)),
-    CONSTRAINT ck_announcement_severity CHECK ((severity = ANY (ARRAY['INFO'::text, 'WARNING'::text, 'CRITICAL'::text])))
-);
 
 CREATE FUNCTION platform_announcement_list() RETURNS SETOF platform_announcements
     LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -115,7 +212,7 @@ END;
 $$;
 
 -- With no id it creates. Returns nothing when the record has moved on, or was never there.
-CREATE FUNCTION platform_announcement_save(p_id uuid, p_title text, p_message text, p_severity text, p_audience text, p_starts date, p_ends date, p_active boolean, p_version bigint) RETURNS uuid
+CREATE FUNCTION platform_announcement_save(p_id uuid, p_title text, p_message text, p_severity text, p_audience text, p_starts date, p_ends date, p_active boolean, p_email boolean, p_version bigint) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -124,13 +221,13 @@ DECLARE
 BEGIN
     PERFORM require_platform_role(ARRAY['SUPER_ADMIN', 'SUPPORT_ADMIN']);
     IF p_id IS NULL THEN
-        INSERT INTO platform_announcements (id, title, message, severity, audience, starts_on, ends_on, active)
-        VALUES (gen_random_uuid(), p_title, p_message, p_severity, p_audience, p_starts, p_ends, p_active)
+        INSERT INTO platform_announcements (id, title, message, severity, audience, starts_on, ends_on, active, email)
+        VALUES (gen_random_uuid(), p_title, p_message, p_severity, p_audience, p_starts, p_ends, p_active, p_email)
         RETURNING id INTO saved;
     ELSE
         UPDATE platform_announcements
         SET title = p_title, message = p_message, severity = p_severity, audience = p_audience, starts_on = p_starts,
-            ends_on = p_ends, active = p_active, version = version + 1, updated_at = now()
+            ends_on = p_ends, active = p_active, email = p_email, version = version + 1, updated_at = now()
         WHERE id = p_id AND version = p_version
         RETURNING id INTO saved;
     END IF;
@@ -178,12 +275,14 @@ $$;
 
 -- What was under contract at a moment: the latest paid invoice covering it, for each organisation, without tax and
 -- with an annual invoice spread over twelve months. docs/PLATFORM_ADMIN.md defines every figure built on this.
+-- What recurs is the price agreed. Credit for unused time lowers one invoice, not the contract.
 CREATE FUNCTION platform_contracts_at(p_at timestamp with time zone) RETURNS TABLE(tenant_id uuid, plan_name text, monthly numeric)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
     SELECT DISTINCT ON (i.tenant_id) i.tenant_id, i.plan_name,
-           CASE i.billing_cycle WHEN 'ANNUAL' THEN i.amount / 12 ELSE i.amount END
+           CASE i.billing_cycle WHEN 'ANNUAL' THEN COALESCE(i.list_price, i.amount) / 12
+                ELSE COALESCE(i.list_price, i.amount) END
     FROM subscription_invoices i
     JOIN subscriptions s ON s.tenant_id = i.tenant_id
     WHERE i.status = 'PAID' AND i.period_starts_at <= p_at AND i.period_ends_at > p_at
@@ -200,6 +299,7 @@ DECLARE
     mrr NUMERIC;
     paying_at_start BIGINT;
     cancelled BIGINT;
+    refunded NUMERIC;
     result JSONB;
 BEGIN
     PERFORM require_platform_admin();
@@ -209,6 +309,11 @@ BEGIN
     SELECT COALESCE(sum(c.monthly), 0) INTO mrr FROM platform_contracts_at(now()) c;
     SELECT count(*) INTO paying_at_start FROM platform_contracts_at(p_start);
     SELECT count(*) INTO cancelled FROM subscriptions WHERE cancelled_at >= p_start AND cancelled_at < p_end;
+
+    -- Only refunds of money that was counted: what was sent back from review was never collected.
+    SELECT COALESCE(sum(r.amount), 0) INTO refunded FROM refunds r
+    WHERE r.status = 'SUCCEEDED' AND r.credit_note_id IS NOT NULL
+      AND r.refunded_on >= (p_start AT TIME ZONE p_zone)::DATE AND r.refunded_on < (p_end AT TIME ZONE p_zone)::DATE;
 
     SELECT jsonb_build_object(
         'organisations', (SELECT count(*) FROM subscriptions),
@@ -223,6 +328,9 @@ BEGIN
         'outstandingInvoices', (SELECT count(*) FROM subscription_invoices WHERE status = 'ISSUED'),
         'collected', (SELECT COALESCE(sum(amount), 0) FROM payment_transactions
                       WHERE status = 'SUCCEEDED' AND occurred_at >= p_start AND occurred_at < p_end),
+        'refunded', refunded,
+        'netCollected', (SELECT COALESCE(sum(amount), 0) FROM payment_transactions
+                         WHERE status = 'SUCCEEDED' AND occurred_at >= p_start AND occurred_at < p_end) - refunded,
         'collectionRate', (SELECT round(100 * sum(total) FILTER (WHERE status = 'PAID') / NULLIF(sum(total), 0), 1)
                            FROM subscription_invoices
                            WHERE status <> 'VOID'
@@ -237,7 +345,9 @@ BEGIN
                 'month', to_char(b.month, 'YYYY-MM'),
                 'mrr', (SELECT COALESCE(round(sum(c.monthly), 2), 0) FROM platform_contracts_at(b.point) c),
                 'paying', (SELECT count(*) FROM platform_contracts_at(b.point)),
-                'registered', (SELECT count(*) FROM tenants t WHERE t.created_at >= b.opens AND t.created_at < b.closes),
+                'registered', (SELECT count(*) FROM tenants t
+                               WHERE t.created_at >= b.opens AND t.created_at < b.closes
+                                 AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.tenant_id = t.id)),
                 'converted', (SELECT count(*) FROM tenants t
                               WHERE t.created_at >= b.opens AND t.created_at < b.closes
                                 AND EXISTS (SELECT 1 FROM subscription_invoices i
@@ -339,6 +449,7 @@ END;
 $$;
 
 -- Billing notices only. Quality notifications stay with the organisation.
+-- Refund and renewal notices are billing notices too.
 CREATE FUNCTION platform_notification_page(p_type text, p_limit integer, p_offset integer) RETURNS TABLE(id uuid, sent_at timestamp with time zone, type text, title text, organisation text, tenant_id uuid, recipient text, email_status text, total bigint)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
@@ -351,7 +462,8 @@ BEGIN
     FROM notifications n
     JOIN tenants t ON t.id = n.tenant_id
     LEFT JOIN users u ON u.id = n.user_id
-    WHERE n.type = ANY (ARRAY['SUBSCRIPTION_EXPIRY', 'PAYMENT_RECEIVED', 'INVOICE_OVERDUE', 'PLAN_CHANGED'])
+    WHERE n.type = ANY (ARRAY['SUBSCRIPTION_EXPIRY', 'PAYMENT_RECEIVED', 'INVOICE_OVERDUE', 'PLAN_CHANGED',
+                              'REFUND_ISSUED', 'RENEWAL_INVOICE'])
       AND (p_type IS NULL OR n.type = p_type)
     ORDER BY n.created_at DESC, n.id DESC
     LIMIT p_limit OFFSET p_offset;
@@ -410,7 +522,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION platform_operators() RETURNS TABLE(user_id uuid, email text, full_name text, role text, added_at timestamp with time zone, deactivated_at timestamp with time zone, added_by text, last_activity timestamp with time zone)
+CREATE FUNCTION platform_operators() RETURNS TABLE(user_id uuid, email text, full_name text, role text, added_at timestamp with time zone, deactivated_at timestamp with time zone, added_by text, last_activity timestamp with time zone, second_factor text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -419,10 +531,12 @@ BEGIN
     PERFORM require_platform_role(ARRAY['SUPER_ADMIN', 'READ_ONLY_AUDITOR']);
     RETURN QUERY
     SELECT a.user_id, u.email, u.full_name, a.role, a.created_at, a.deactivated_at, b.email,
-           (SELECT max(l.occurred_at) FROM audit_logs l WHERE l.user_id = a.user_id)
+           (SELECT max(l.occurred_at) FROM audit_logs l WHERE l.user_id = a.user_id),
+           CASE WHEN f.user_id IS NULL THEN 'NONE' WHEN f.confirmed_at IS NULL THEN 'PENDING' ELSE 'ENROLLED' END
     FROM platform_admins a
     JOIN users u ON u.id = a.user_id
     LEFT JOIN users b ON b.id = a.added_by
+    LEFT JOIN platform_second_factors f ON f.user_id = a.user_id
     ORDER BY a.deactivated_at IS NOT NULL, u.email;
 END;
 $$;
@@ -483,6 +597,97 @@ CREATE FUNCTION platform_recently_reauthenticated() RETURNS boolean
                      AND reauthenticated_until > now());
 $$;
 
+-- Starts enrolment, or starts it again with a new secret. An enrolled factor is only taken away by a reset.
+CREATE FUNCTION platform_second_factor_begin(p_secret bytea) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+    PERFORM require_platform_admin();
+    IF EXISTS (SELECT 1 FROM platform_second_factors
+               WHERE user_id = current_app_user_id() AND confirmed_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'second factor already enrolled' USING ERRCODE = 'check_violation';
+    END IF;
+    INSERT INTO platform_second_factors (user_id, secret) VALUES (current_app_user_id(), p_secret)
+    ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, created_at = now(), last_used_step = NULL;
+END;
+$$;
+
+CREATE FUNCTION platform_second_factor_confirm(p_step bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+    PERFORM require_platform_admin();
+    UPDATE platform_second_factors SET confirmed_at = now(), last_used_step = p_step
+    WHERE user_id = current_app_user_id() AND confirmed_at IS NULL;
+    RETURN FOUND;
+END;
+$$;
+
+-- At sign-in there is no session yet, so this takes the account. Only an active operator's enrolled factor counts:
+-- anyone else signs in with their password alone.
+CREATE FUNCTION platform_second_factor_for_login(p_user uuid) RETURNS bytea
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+    RETURN (SELECT f.secret FROM platform_second_factors f
+            JOIN platform_admins a ON a.user_id = f.user_id
+            WHERE f.user_id = p_user AND f.confirmed_at IS NOT NULL AND a.deactivated_at IS NULL);
+END;
+$$;
+
+-- The current operator's unconfirmed secret, to check the first code against. Null once enrolled or before starting.
+CREATE FUNCTION platform_second_factor_pending() RETURNS bytea
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+    PERFORM require_platform_admin();
+    RETURN (SELECT secret FROM platform_second_factors WHERE user_id = current_app_user_id() AND confirmed_at IS NULL);
+END;
+$$;
+
+-- For a lost device. A Super Admin takes the factor away, and the operator enrols again on their next visit.
+CREATE FUNCTION platform_second_factor_reset(p_user uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+    PERFORM require_platform_role(ARRAY['SUPER_ADMIN']);
+    IF NOT EXISTS (SELECT 1 FROM platform_admins WHERE user_id = p_user) THEN
+        RETURN 'NOT_FOUND';
+    END IF;
+    DELETE FROM platform_second_factors WHERE user_id = p_user;
+    RETURN 'OK';
+END;
+$$;
+
+-- NONE, PENDING (a secret was issued and no code has confirmed it) or ENROLLED, for the current operator.
+CREATE FUNCTION platform_second_factor_state() RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+    PERFORM require_platform_admin();
+    RETURN COALESCE((SELECT CASE WHEN confirmed_at IS NULL THEN 'PENDING' ELSE 'ENROLLED' END
+                     FROM platform_second_factors WHERE user_id = current_app_user_id()), 'NONE');
+END;
+$$;
+
+-- Spends a code. False when that step, or a later one, was already used, so a code seen once is no use again.
+CREATE FUNCTION platform_second_factor_use(p_user uuid, p_step bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+    UPDATE platform_second_factors SET last_used_step = p_step
+    WHERE user_id = p_user AND confirmed_at IS NOT NULL AND (last_used_step IS NULL OR last_used_step < p_step);
+    RETURN FOUND;
+END;
+$$;
+
 CREATE FUNCTION platform_settings_save(p_trial integer, p_grace integer, p_maintenance boolean, p_registration boolean, p_support text, p_version bigint) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
@@ -534,7 +739,8 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION platform_support_note(p_id uuid, p_body text) RETURNS text
+-- A shared note is a reply the customer sees. Only a ticket the customer raised can have one.
+CREATE FUNCTION platform_support_note(p_id uuid, p_body text, p_shared boolean) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -549,14 +755,17 @@ BEGIN
     IF ticket.status = 'CLOSED' THEN
         RETURN 'CLOSED';
     END IF;
-    INSERT INTO support_notes (id, ticket_id, author_id, body)
-    VALUES (gen_random_uuid(), p_id, current_app_user_id(), p_body);
+    IF p_shared AND NOT ticket.raised_by_customer THEN
+        RETURN 'INTERNAL';
+    END IF;
+    INSERT INTO support_notes (id, ticket_id, author_id, body, shared)
+    VALUES (gen_random_uuid(), p_id, current_app_user_id(), p_body, p_shared);
     UPDATE support_tickets SET updated_at = now() WHERE id = p_id;
     RETURN 'OK';
 END;
 $$;
 
-CREATE FUNCTION platform_support_notes(p_id uuid) RETURNS TABLE(id uuid, author text, body text, created_at timestamp with time zone)
+CREATE FUNCTION platform_support_notes(p_id uuid) RETURNS TABLE(id uuid, author text, body text, shared boolean, created_at timestamp with time zone)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -564,7 +773,7 @@ CREATE FUNCTION platform_support_notes(p_id uuid) RETURNS TABLE(id uuid, author 
 BEGIN
     PERFORM require_platform_admin();
     RETURN QUERY
-    SELECT n.id, u.email, n.body, n.created_at
+    SELECT n.id, u.email, n.body, n.shared, n.created_at
     FROM support_notes n JOIN users u ON u.id = n.author_id
     WHERE n.ticket_id = p_id
     ORDER BY n.created_at, n.id;
@@ -614,7 +823,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION platform_support_tickets(p_tenant uuid, p_status text, p_limit integer, p_offset integer) RETURNS TABLE(id uuid, tenant_id uuid, organisation text, subject text, status text, opened_by text, created_at timestamp with time zone, updated_at timestamp with time zone, version bigint, total bigint)
+CREATE FUNCTION platform_support_tickets(p_tenant uuid, p_status text, p_limit integer, p_offset integer) RETURNS TABLE(id uuid, tenant_id uuid, organisation text, subject text, status text, opened_by text, raised_by_customer boolean, created_at timestamp with time zone, updated_at timestamp with time zone, version bigint, total bigint)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -622,8 +831,8 @@ CREATE FUNCTION platform_support_tickets(p_tenant uuid, p_status text, p_limit i
 BEGIN
     PERFORM require_platform_admin();
     RETURN QUERY
-    SELECT s.id, s.tenant_id, t.name, s.subject, s.status, u.email, s.created_at, s.updated_at, s.version,
-           count(*) OVER ()
+    SELECT s.id, s.tenant_id, t.name, s.subject, s.status, u.email, s.raised_by_customer, s.created_at, s.updated_at,
+           s.version, count(*) OVER ()
     FROM support_tickets s
     JOIN tenants t ON t.id = s.tenant_id
     JOIN users u ON u.id = s.opened_by
@@ -686,6 +895,19 @@ BEGIN
 END;
 $$;
 
+-- Frozen on release, like the rest of the line.
+CREATE FUNCTION protect_released_alternates() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.alternate_material_ids IS DISTINCT FROM OLD.alternate_material_ids OR NEW.scales IS DISTINCT FROM OLD.scales THEN
+        RAISE EXCEPTION 'work_order_materials % was released and cannot be rewritten', OLD.id
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
 -- Safe to run again on the same day: the day's row is replaced.
 CREATE FUNCTION record_usage_snapshots() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
@@ -733,101 +955,43 @@ BEGIN
 END;
 $$;
 
+-- Active organisations that an emailed announcement reaches today and that have not been emailed it yet.
+-- The audience follows current_announcements(): on trial is TRIAL, any other subscription is PAID.
+CREATE FUNCTION tenants_awaiting_announcement_email() RETURNS SETOF uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+    SELECT DISTINCT t.id
+    FROM platform_announcements a
+    CROSS JOIN tenants t
+    LEFT JOIN subscriptions s ON s.tenant_id = t.id
+    WHERE a.active AND a.email AND t.status = 'ACTIVE'
+      AND (now() AT TIME ZONE 'Asia/Kolkata')::DATE BETWEEN a.starts_on AND a.ends_on
+      AND (a.audience = 'ALL' OR a.audience = CASE s.status WHEN 'TRIALING' THEN 'TRIAL' ELSE 'PAID' END)
+      AND NOT EXISTS (SELECT 1 FROM platform_announcement_emails e WHERE e.announcement_id = a.id AND e.tenant_id = t.id);
+$$;
+
 CREATE FUNCTION usage_share(p_used numeric, p_limit numeric) RETURNS numeric
     LANGUAGE sql IMMUTABLE
     AS $$
     SELECT CASE WHEN p_limit IS NULL THEN 0 ELSE p_used / p_limit END;
 $$;
 
--- What a plan may include. Whether a feature is actually enforced is decided in PlanAccess, not here.
-CREATE TABLE feature_definitions (
-    id uuid NOT NULL,
-    code text NOT NULL,
-    name text NOT NULL,
-    description text DEFAULT ''::text NOT NULL,
-    value_type text DEFAULT 'BOOLEAN'::text NOT NULL,
-    active boolean DEFAULT true NOT NULL,
-    default_enabled boolean DEFAULT false NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by uuid,
-    updated_by uuid,
-    version bigint DEFAULT 0 NOT NULL,
-    CONSTRAINT ck_feature_value_type CHECK ((value_type = ANY (ARRAY['BOOLEAN'::text, 'NUMBER'::text, 'TEXT'::text, 'STRUCTURED'::text])))
-);
-
--- One row per organisation per day. Only the job writes these, through the function below.
-CREATE TABLE organisation_usage_snapshots (
-    tenant_id uuid NOT NULL,
-    taken_on date NOT NULL,
-    users bigint NOT NULL,
-    facilities bigint NOT NULL,
-    storage_bytes bigint NOT NULL,
-    inspections bigint NOT NULL,
-    attachments bigint NOT NULL
-);
-
-ALTER TABLE ONLY organisation_usage_snapshots FORCE ROW LEVEL SECURITY;
-
-CREATE TABLE platform_settings (
-    id integer DEFAULT 1 NOT NULL,
-    default_trial_days integer DEFAULT 14 NOT NULL,
-    default_grace_days integer DEFAULT 7 NOT NULL,
-    maintenance_mode boolean DEFAULT false NOT NULL,
-    registration_open boolean DEFAULT true NOT NULL,
-    support_email text,
-    version bigint DEFAULT 0 NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_platform_settings_grace CHECK (((default_grace_days >= 0) AND (default_grace_days <= 90))),
-    CONSTRAINT ck_platform_settings_single CHECK ((id = 1)),
-    CONSTRAINT ck_platform_settings_trial CHECK (((default_trial_days >= 0) AND (default_trial_days <= 365)))
-);
-
--- Each saved state of a plan. Nothing may change or remove one.
-CREATE TABLE subscription_plan_versions (
-    id uuid NOT NULL,
-    plan_id uuid NOT NULL,
-    version bigint NOT NULL,
-    snapshot jsonb NOT NULL,
-    reason text,
-    changed_by uuid,
-    changed_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE support_notes (
-    id uuid NOT NULL,
-    ticket_id uuid NOT NULL,
-    author_id uuid NOT NULL,
-    body text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-ALTER TABLE ONLY support_notes FORCE ROW LEVEL SECURITY;
-
--- Private to operators. The application role has no rights on either table, so no tenant query can reach a note.
-CREATE TABLE support_tickets (
-    id uuid NOT NULL,
-    tenant_id uuid NOT NULL,
-    subject text NOT NULL,
-    status text DEFAULT 'OPEN'::text NOT NULL,
-    opened_by uuid NOT NULL,
-    version bigint DEFAULT 0 NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_support_ticket_status CHECK ((status = ANY (ARRAY['OPEN'::text, 'IN_PROGRESS'::text, 'WAITING_FOR_CUSTOMER'::text, 'RESOLVED'::text, 'CLOSED'::text])))
-);
-
-ALTER TABLE ONLY support_tickets FORCE ROW LEVEL SECURITY;
-
 -- Starting rows, loaded before row-level security is switched on.
-INSERT INTO feature_definitions VALUES ('0b48e737-99c0-4ccb-9633-ec11c083e5ed', 'NCR_CAPA', 'NCR and CAPA', 'Raising and working non-conformances and corrective actions', 'BOOLEAN', true, false, '2026-10-31 22:37:43.168051+00', '2026-10-31 22:37:43.168051+00', NULL, NULL, 0);
-INSERT INTO feature_definitions VALUES ('de59575b-744b-4cfa-b55c-8936d7b74b24', 'REPORTS', 'Dashboards and reports', 'Quality dashboards, analytics and report exports', 'BOOLEAN', true, false, '2026-10-31 22:37:43.168051+00', '2026-10-31 22:37:43.168051+00', NULL, NULL, 0);
-INSERT INTO feature_definitions VALUES ('7a1799c4-292d-4cb6-8016-6aa0075fea5b', 'ADVANCED', 'Traceability, recalls, calibration and audits', 'Lot tracing, recalls, instrument calibration and quality audits', 'BOOLEAN', true, false, '2026-10-31 22:37:43.168051+00', '2026-10-31 22:37:43.168051+00', NULL, NULL, 0);
-INSERT INTO platform_settings VALUES (1, 14, 7, false, true, NULL, 0, '2026-10-31 22:37:43.530371+00');
-INSERT INTO subscription_plan_versions VALUES ('419158ed-f8b3-46a4-83fa-52b925695132', 'dce65d14-bd62-47a9-aa36-be51777f4173', 0, '{"name": "Starter", "active": true, "features": [], "maxUsers": 5, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": 29990.00, "description": "Basic inspections and suppliers", "monthlyPrice": 2999.00, "maxFacilities": 1, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
-INSERT INTO subscription_plan_versions VALUES ('1147664e-f059-4359-8d46-4b14e3be0f6f', '95a07e4f-55c4-4d5b-983e-a1087cc99040', 0, '{"name": "Growth", "active": true, "features": ["NCR_CAPA", "REPORTS"], "maxUsers": 15, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": 59990.00, "description": "Inspections, NCR, CAPA and reports", "monthlyPrice": 5999.00, "maxFacilities": 2, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
-INSERT INTO subscription_plan_versions VALUES ('bee59137-42b5-4e1f-9d90-e829f9be5cce', '0c72cfc7-354f-4cbe-9c80-dc26bb6e1a5a', 0, '{"name": "Professional", "active": true, "features": ["NCR_CAPA", "REPORTS", "ADVANCED"], "maxUsers": 50, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": 99990.00, "description": "Advanced workflows and analytics", "monthlyPrice": 9999.00, "maxFacilities": 5, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
-INSERT INTO subscription_plan_versions VALUES ('b8ddc4e9-e2ae-4867-859e-93b673302069', '52185dbf-7654-4a33-b5fd-a2cbd088b482', 0, '{"name": "Enterprise", "active": true, "features": ["NCR_CAPA", "REPORTS", "ADVANCED"], "maxUsers": null, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": null, "description": "Multi-facility and advanced features", "monthlyPrice": null, "maxFacilities": null, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
+
+INSERT INTO subscription_plan_versions (id, plan_id, version, snapshot, reason, changed_by, changed_at) VALUES ('419158ed-f8b3-46a4-83fa-52b925695132', 'dce65d14-bd62-47a9-aa36-be51777f4173', 0, '{"name": "Starter", "active": true, "features": [], "maxUsers": 5, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": 29990.00, "description": "Basic inspections and suppliers", "monthlyPrice": 2999.00, "maxFacilities": 1, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
+INSERT INTO subscription_plan_versions (id, plan_id, version, snapshot, reason, changed_by, changed_at) VALUES ('1147664e-f059-4359-8d46-4b14e3be0f6f', '95a07e4f-55c4-4d5b-983e-a1087cc99040', 0, '{"name": "Growth", "active": true, "features": ["NCR_CAPA", "REPORTS"], "maxUsers": 15, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": 59990.00, "description": "Inspections, NCR, CAPA and reports", "monthlyPrice": 5999.00, "maxFacilities": 2, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
+INSERT INTO subscription_plan_versions (id, plan_id, version, snapshot, reason, changed_by, changed_at) VALUES ('bee59137-42b5-4e1f-9d90-e829f9be5cce', '0c72cfc7-354f-4cbe-9c80-dc26bb6e1a5a', 0, '{"name": "Professional", "active": true, "features": ["NCR_CAPA", "REPORTS", "ADVANCED"], "maxUsers": 50, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": 99990.00, "description": "Advanced workflows and analytics", "monthlyPrice": 9999.00, "maxFacilities": 5, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
+INSERT INTO subscription_plan_versions (id, plan_id, version, snapshot, reason, changed_by, changed_at) VALUES ('b8ddc4e9-e2ae-4867-859e-93b673302069', '52185dbf-7654-4a33-b5fd-a2cbd088b482', 0, '{"name": "Enterprise", "active": true, "features": ["NCR_CAPA", "REPORTS", "ADVANCED"], "maxUsers": null, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": null, "description": "Multi-facility and advanced features", "monthlyPrice": null, "maxFacilities": null, "publicVisible": true}', 'State when history began', NULL, '2026-10-31 22:37:42.849778+00');
+INSERT INTO subscription_plan_versions (id, plan_id, version, snapshot, reason, changed_by, changed_at) VALUES ('1723c745-6903-41a5-8151-c81fe4b264a2', '0c72cfc7-354f-4cbe-9c80-dc26bb6e1a5a', 1, '{"name": "Professional", "active": true, "features": ["NCR_CAPA", "REPORTS", "ADVANCED", "MANUFACTURING"], "maxUsers": 50, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": 99990.00, "description": "Advanced workflows and analytics", "monthlyPrice": 9999.00, "maxFacilities": 5, "publicVisible": true}', 'Manufacturing added to the plan', NULL, '2026-12-01 07:27:33.087324+00');
+INSERT INTO subscription_plan_versions (id, plan_id, version, snapshot, reason, changed_by, changed_at) VALUES ('78bff630-f9f5-4a74-bada-0d05ef794e87', '52185dbf-7654-4a33-b5fd-a2cbd088b482', 1, '{"name": "Enterprise", "active": true, "features": ["NCR_CAPA", "REPORTS", "ADVANCED", "MANUFACTURING"], "maxUsers": null, "graceDays": 7, "trialDays": 14, "taxPercent": 18.00, "annualPrice": null, "description": "Multi-facility and advanced features", "monthlyPrice": null, "maxFacilities": null, "publicVisible": true}', 'Manufacturing added to the plan', NULL, '2026-12-01 07:27:33.087324+00');
+
+INSERT INTO feature_definitions (id, code, name, description, value_type, active, default_enabled, created_at, updated_at, created_by, updated_by, version) VALUES ('0b48e737-99c0-4ccb-9633-ec11c083e5ed', 'NCR_CAPA', 'NCR and CAPA', 'Raising and working non-conformances and corrective actions', 'BOOLEAN', true, false, '2026-10-31 22:37:43.168051+00', '2026-10-31 22:37:43.168051+00', NULL, NULL, 0);
+INSERT INTO feature_definitions (id, code, name, description, value_type, active, default_enabled, created_at, updated_at, created_by, updated_by, version) VALUES ('de59575b-744b-4cfa-b55c-8936d7b74b24', 'REPORTS', 'Dashboards and reports', 'Quality dashboards, analytics and report exports', 'BOOLEAN', true, false, '2026-10-31 22:37:43.168051+00', '2026-10-31 22:37:43.168051+00', NULL, NULL, 0);
+INSERT INTO feature_definitions (id, code, name, description, value_type, active, default_enabled, created_at, updated_at, created_by, updated_by, version) VALUES ('7a1799c4-292d-4cb6-8016-6aa0075fea5b', 'ADVANCED', 'Traceability, recalls, calibration and audits', 'Lot tracing, recalls, instrument calibration and quality audits', 'BOOLEAN', true, false, '2026-10-31 22:37:43.168051+00', '2026-10-31 22:37:43.168051+00', NULL, NULL, 0);
+INSERT INTO feature_definitions (id, code, name, description, value_type, active, default_enabled, created_at, updated_at, created_by, updated_by, version) VALUES ('493f08ed-717a-4fe7-9708-f2158b9a8682', 'MANUFACTURING', 'Manufacturing', 'BOMs, recipes, routings, work centres, machines, production plans, work orders, shop-floor execution, quality checkpoints, rework, finished-goods receipt, downtime, scheduling, costing and production analytics', 'BOOLEAN', true, false, '2026-12-01 07:27:33.087324+00', '2026-12-01 07:27:33.646797+00', NULL, NULL, 0);
+
+INSERT INTO platform_settings (id, default_trial_days, default_grace_days, maintenance_mode, registration_open, support_email, version, updated_at) VALUES (1, 14, 7, false, true, NULL, 0, '2026-10-31 22:37:43.530371+00');
 
 ALTER TABLE ONLY feature_definitions
     ADD CONSTRAINT feature_definitions_pkey PRIMARY KEY (id);
@@ -835,8 +999,14 @@ ALTER TABLE ONLY feature_definitions
 ALTER TABLE ONLY organisation_usage_snapshots
     ADD CONSTRAINT organisation_usage_snapshots_pkey PRIMARY KEY (tenant_id, taken_on);
 
+ALTER TABLE ONLY platform_announcement_emails
+    ADD CONSTRAINT platform_announcement_emails_pkey PRIMARY KEY (announcement_id, tenant_id);
+
 ALTER TABLE ONLY platform_announcements
     ADD CONSTRAINT platform_announcements_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY platform_second_factors
+    ADD CONSTRAINT platform_second_factors_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY platform_settings
     ADD CONSTRAINT platform_settings_pkey PRIMARY KEY (id);
@@ -844,25 +1014,24 @@ ALTER TABLE ONLY platform_settings
 ALTER TABLE ONLY subscription_plan_versions
     ADD CONSTRAINT subscription_plan_versions_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY support_notes
-    ADD CONSTRAINT support_notes_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY support_tickets
-    ADD CONSTRAINT support_tickets_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY feature_definitions
     ADD CONSTRAINT uq_feature_code UNIQUE (code);
 
 ALTER TABLE ONLY subscription_plan_versions
     ADD CONSTRAINT uq_plan_versions UNIQUE (plan_id, version);
 
-CREATE INDEX ix_support_notes_ticket ON support_notes USING btree (ticket_id, created_at);
-
-CREATE INDEX ix_support_tickets_status ON support_tickets USING btree (status, updated_at DESC);
-
-CREATE INDEX ix_support_tickets_tenant ON support_tickets USING btree (tenant_id, updated_at DESC);
+CREATE TRIGGER trg_protect_alternates BEFORE UPDATE ON work_order_materials FOR EACH ROW EXECUTE FUNCTION protect_released_alternates();
 
 CREATE TRIGGER trg_updated_at BEFORE UPDATE ON feature_definitions FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+ALTER TABLE ONLY platform_announcement_emails
+    ADD CONSTRAINT fk_announcement_emails_announcement FOREIGN KEY (announcement_id) REFERENCES platform_announcements(id);
+
+ALTER TABLE ONLY platform_announcement_emails
+    ADD CONSTRAINT fk_announcement_emails_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id);
+
+ALTER TABLE ONLY platform_second_factors
+    ADD CONSTRAINT fk_platform_second_factors_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY organisation_usage_snapshots
     ADD CONSTRAINT organisation_usage_snapshots_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenants(id);
@@ -870,29 +1039,19 @@ ALTER TABLE ONLY organisation_usage_snapshots
 ALTER TABLE ONLY subscription_plan_versions
     ADD CONSTRAINT subscription_plan_versions_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES subscription_plans(id);
 
-ALTER TABLE ONLY support_notes
-    ADD CONSTRAINT support_notes_author_id_fkey FOREIGN KEY (author_id) REFERENCES users(id);
+-- The functions below run as the owner, who scans every organisation to find the ones still to email.
+CREATE POLICY announcement_scan ON platform_announcement_emails FOR SELECT TO "${flyway:user}" USING (true);
 
-ALTER TABLE ONLY support_notes
-    ADD CONSTRAINT support_notes_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support_tickets(id);
+CREATE POLICY tenant_isolation ON platform_announcement_emails USING ((tenant_id = current_tenant_id())) WITH CHECK ((tenant_id = current_tenant_id()));
 
-ALTER TABLE ONLY support_tickets
-    ADD CONSTRAINT support_tickets_opened_by_fkey FOREIGN KEY (opened_by) REFERENCES users(id);
-
-ALTER TABLE ONLY support_tickets
-    ADD CONSTRAINT support_tickets_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenants(id);
+CREATE POLICY usage_job ON organisation_usage_snapshots TO "${flyway:user}" USING (true) WITH CHECK (true);
 
 ALTER TABLE organisation_usage_snapshots ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY platform_only ON support_notes TO "${flyway:user}" USING (true) WITH CHECK (true);
+ALTER TABLE platform_announcement_emails ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY platform_only ON support_tickets TO "${flyway:user}" USING (true) WITH CHECK (true);
-
-ALTER TABLE support_notes ENABLE ROW LEVEL SECURITY;
-
-ALTER TABLE support_tickets ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY usage_job ON organisation_usage_snapshots TO "${flyway:user}" USING (true) WITH CHECK (true);
+REVOKE ALL ON FUNCTION claim_announcement_emails() FROM PUBLIC;
+GRANT ALL ON FUNCTION claim_announcement_emails() TO ${approle};
 
 REVOKE ALL ON FUNCTION current_announcements() FROM PUBLIC;
 GRANT ALL ON FUNCTION current_announcements() TO ${approle};
@@ -905,8 +1064,8 @@ GRANT ALL ON FUNCTION platform_analytics(p_start timestamp with time zone, p_end
 REVOKE ALL ON FUNCTION platform_announcement_list() FROM PUBLIC;
 GRANT ALL ON FUNCTION platform_announcement_list() TO ${approle};
 
-REVOKE ALL ON FUNCTION platform_announcement_save(p_id uuid, p_title text, p_message text, p_severity text, p_audience text, p_starts date, p_ends date, p_active boolean, p_version bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform_announcement_save(p_id uuid, p_title text, p_message text, p_severity text, p_audience text, p_starts date, p_ends date, p_active boolean, p_version bigint) TO ${approle};
+REVOKE ALL ON FUNCTION platform_announcement_save(p_id uuid, p_title text, p_message text, p_severity text, p_audience text, p_starts date, p_ends date, p_active boolean, p_email boolean, p_version bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_announcement_save(p_id uuid, p_title text, p_message text, p_severity text, p_audience text, p_starts date, p_ends date, p_active boolean, p_email boolean, p_version bigint) TO ${approle};
 
 REVOKE ALL ON FUNCTION platform_audit_page(p_search text, p_action text, p_entity text, p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform_audit_page(p_search text, p_action text, p_entity text, p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer) TO ${approle};
@@ -946,6 +1105,27 @@ GRANT ALL ON FUNCTION platform_organisation_page(p_search text, p_plan text, p_s
 REVOKE ALL ON FUNCTION platform_recently_reauthenticated() FROM PUBLIC;
 GRANT ALL ON FUNCTION platform_recently_reauthenticated() TO ${approle};
 
+REVOKE ALL ON FUNCTION platform_second_factor_begin(p_secret bytea) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_second_factor_begin(p_secret bytea) TO ${approle};
+
+REVOKE ALL ON FUNCTION platform_second_factor_confirm(p_step bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_second_factor_confirm(p_step bigint) TO ${approle};
+
+REVOKE ALL ON FUNCTION platform_second_factor_for_login(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_second_factor_for_login(p_user uuid) TO ${approle};
+
+REVOKE ALL ON FUNCTION platform_second_factor_pending() FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_second_factor_pending() TO ${approle};
+
+REVOKE ALL ON FUNCTION platform_second_factor_reset(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_second_factor_reset(p_user uuid) TO ${approle};
+
+REVOKE ALL ON FUNCTION platform_second_factor_state() FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_second_factor_state() TO ${approle};
+
+REVOKE ALL ON FUNCTION platform_second_factor_use(p_user uuid, p_step bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_second_factor_use(p_user uuid, p_step bigint) TO ${approle};
+
 REVOKE ALL ON FUNCTION platform_settings_save(p_trial integer, p_grace integer, p_maintenance boolean, p_registration boolean, p_support text, p_version bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform_settings_save(p_trial integer, p_grace integer, p_maintenance boolean, p_registration boolean, p_support text, p_version bigint) TO ${approle};
 
@@ -955,8 +1135,8 @@ GRANT ALL ON FUNCTION platform_subscriber_count(p_plan uuid) TO ${approle};
 REVOKE ALL ON FUNCTION platform_support_errors(p_tenant uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform_support_errors(p_tenant uuid) TO ${approle};
 
-REVOKE ALL ON FUNCTION platform_support_note(p_id uuid, p_body text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform_support_note(p_id uuid, p_body text) TO ${approle};
+REVOKE ALL ON FUNCTION platform_support_note(p_id uuid, p_body text, p_shared boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform_support_note(p_id uuid, p_body text, p_shared boolean) TO ${approle};
 
 REVOKE ALL ON FUNCTION platform_support_notes(p_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform_support_notes(p_id uuid) TO ${approle};
@@ -982,6 +1162,9 @@ GRANT ALL ON FUNCTION record_usage_snapshots() TO ${approle};
 REVOKE ALL ON FUNCTION require_platform_admin() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION require_platform_role(p_roles text[]) FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION tenants_awaiting_announcement_email() FROM PUBLIC;
+GRANT ALL ON FUNCTION tenants_awaiting_announcement_email() TO ${approle};
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE feature_definitions TO ${approle};
 

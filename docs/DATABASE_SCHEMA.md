@@ -1,13 +1,33 @@
 # Database Schema
 
-> The migrations were consolidated into V1 to V11, one file per module, before the first deployment. The schema did not
-> change. V numbers in the sections for phases 5, 9 and 10 and the Control Center mean the original files, which remain
-> in git history before that change. Every other V number, from Organisation settings (V15) on, is a file in
-> `backend/src/main/resources/db/migration`. The latest is V87.
+The migrations in `backend/src/main/resources/db/migration` are one file per module. They were consolidated from 87 files
+in December 2026, before the first deployment. The schema and starting data did not change.
 
-`V1__foundation.sql` adds extensions, application role privileges and shared functions.
-`V2__identity_and_tenancy.sql` adds the Phase 2 tables. Later phases below are the target design, and each
-table is created by the phase that uses it.
+| File | Module |
+|---|---|
+| `V1__foundation` | Extensions, application role access and shared functions |
+| `V2__identity_and_tenancy` | Tenants, users, roles, permissions, sign-in protection, tenant settings and audit logs |
+| `V3__master_data` | Facilities and calendars, suppliers, products, materials, units, purchasing, stock transfers and attachments |
+| `V4__inspection` | Templates, sampling, inspections, approval and disposition |
+| `V5__notifications_email_and_jobs` | Notifications, email delivery, invitations, account tokens and scheduled jobs |
+| `V6__ncr_capa` | Non-conformances, corrective actions and their links |
+| `V7__traceability` | Batches, finished products, dispatch, reversals, recalls and corrections |
+| `V8__calibration_and_audit` | Instruments, calibration, impact reviews and quality audits |
+| `V9__subscriptions_and_billing` | Plans, subscriptions, invoices, payments, credit notes and refunds |
+| `V10__manufacturing_setup` | Work centres, machines, BOMs, recipes, routings and process parameters |
+| `V11__production` | Plans, work orders, shop floor, quality gates, rework, completion and downtime |
+| `V12__control_center` | Operators, features, usage, announcements, settings and second factor |
+| `V13__support` | Support tickets, notes and time-limited support access |
+| `V14__reporting` | Report exports |
+| `V15__default_privileges` | What the application role may do with tables added later. New migrations start at V16 |
+
+A foreign key or trigger that needs a later module's table or function is in that later file.
+
+> **V numbers in the rest of this document, and in the other documents, are history.** They name the files before the
+> consolidation, which remain in git history. A database made from them cannot be migrated by these files: Flyway
+> refuses it. Make a new database instead.
+
+Later phases below are the target design.
 
 ## Conventions
 
@@ -392,5 +412,4 @@ Every new tenant-owned table has row-level security enabled and forced.
 | V86 | `received_amount`, `received_currency` and `review_reason` on `gateway_orders`. A blank legal name becomes none. MRR counts the price agreed, before credit |
 | V87 | `platform_dashboard` and `platform_analytics` give gross collected, refunded and net collected apart |
 
-V85 and V86 also backfill existing rows. V85 locks the billing tables while it runs: see the migration rehearsal in
-[DEPLOYMENT.md](DEPLOYMENT.md).
+V85 and V86 also backfilled existing rows, which the consolidated files do not need to do.

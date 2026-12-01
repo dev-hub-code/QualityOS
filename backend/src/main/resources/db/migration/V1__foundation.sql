@@ -5,11 +5,7 @@ SET LOCAL check_function_bodies = off;
 
 CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;
 
-COMMENT ON EXTENSION citext IS 'data type for case-insensitive character strings';
-
 CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
-
-COMMENT ON EXTENSION pg_trgm IS 'text similarity measurement and index searching based on trigrams';
 
 -- Tenant bound to the current transaction, NULL when none is set. Row-level security policies compare
 -- tenant_id against this, so a connection without tenant context sees no tenant rows at all.

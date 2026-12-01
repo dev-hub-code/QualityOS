@@ -92,7 +92,7 @@ test("signing in opens the Control Center for an operator and the organisation f
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  // The password alone opens nothing for an operator: the authenticator code comes next.
+  // The password alone opens nothing for an operator with an authenticator: its code comes next.
   await expect(page.getByRole("heading", { name: "Enter your authenticator code" })).toBeVisible();
   await page.getByLabel("Six-digit code").fill("000000");
   await page.getByRole("button", { name: "Continue" }).click();
@@ -118,13 +118,15 @@ test("signing in opens the Control Center for an operator and the organisation f
   await context.close();
 });
 
-test("a new operator sets up an authenticator before the Control Center opens, and can be reset", async ({ page }) => {
+test("an operator may use the Control Center without an authenticator, set one up, and have it reset", async ({ page }) => {
   const email = `admin-${unique()}@example.com`;
   await signUp(page, email);
   makePlatformAdmin(email, true, false);
 
   await page.goto("/platform/dashboard");
-  await expect(page.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Two-factor authentication" })).toBeVisible();
   await page.getByRole("button", { name: "Show the code to scan" }).click();
   await expect(page.getByRole("img", { name: "Code for your authenticator app" })).toBeVisible();
   const key = (await page.getByTestId("second-factor-secret").textContent()) ?? "";
@@ -133,14 +135,14 @@ test("a new operator sets up an authenticator before the Control Center opens, a
   await expect(page.getByRole("alert").filter({ hasText: "code is not right" })).toBeVisible();
   await page.getByLabel("Six-digit code from the app").fill(totp(fromBase32(key)));
   await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByText("On. Signing in asks for a code")).toBeVisible();
 
   await page.goto("/platform/operators");
   await expect(page.getByRole("row", { name: email })).toContainText("Set up");
   await page.getByRole("row", { name: email }).getByRole("button", { name: "Reset authenticator" }).click();
   await page.getByLabel("Reason").fill("Lost phone");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
+  await expect(page.getByRole("row", { name: email })).toContainText("Not set up");
 });
 
 test("an open invoice offers online payment only when a gateway is set up", async ({ page }) => {

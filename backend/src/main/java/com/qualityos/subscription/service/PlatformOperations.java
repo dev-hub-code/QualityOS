@@ -140,7 +140,7 @@ public class PlatformOperations {
         });
     }
 
-    /** For a lost device. The operator is told, and sets up a new authenticator on their next visit. */
+    /** For a lost device. The operator is told, and may set up a new authenticator. */
     public void resetSecondFactor(UUID user, String reason) {
         stepUp.require();
         tx.executeWithoutResult(status -> {

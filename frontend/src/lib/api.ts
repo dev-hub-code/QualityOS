@@ -50,10 +50,6 @@ async function send<T>(url: string, init?: RequestInit): Promise<T> {
     if (payload?.error?.code === "REAUTHENTICATION_REQUIRED" && askForPassword && (await askForPassword())) {
       return send<T>(url, init);
     }
-    // An operator whose authenticator was reset: the Control Center's layout shows the set-up page.
-    if (payload?.error?.code === "SECOND_FACTOR_REQUIRED" && typeof window !== "undefined") {
-      hardNavigate("/platform/dashboard");
-    }
     throw new ApiError(
       response.status,
       payload?.error?.code ?? "REQUEST_FAILED",

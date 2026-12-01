@@ -18,7 +18,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * An operator's authenticator app. The secret lives sealed in the database, behind functions that only answer for
+ * An operator's authenticator app, which each operator may set up or leave. The secret lives sealed in the database, behind functions that only answer for
  * the operator themselves, and a code is accepted once. Nothing here applies to an ordinary member.
  */
 @Service
@@ -57,10 +57,6 @@ public class OperatorSecondFactor {
     public State state() {
         return tx.execute(status -> State.valueOf(
                 jdbc.queryForObject("SELECT platform_second_factor_state()", String.class)));
-    }
-
-    public boolean enrolled() {
-        return state() == State.ENROLLED;
     }
 
     /** A new secret, shown once. Starting again before confirming replaces the secret not yet confirmed. */

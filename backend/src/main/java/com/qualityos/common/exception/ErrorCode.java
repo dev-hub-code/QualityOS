@@ -14,8 +14,6 @@ public enum ErrorCode {
     EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN),
     REAUTHENTICATION_REQUIRED(HttpStatus.FORBIDDEN),
     REAUTHENTICATION_FAILED(HttpStatus.FORBIDDEN),
-    /** An operator who has not set up an authenticator app yet. */
-    SECOND_FACTOR_REQUIRED(HttpStatus.FORBIDDEN),
     SECOND_FACTOR_FAILED(HttpStatus.FORBIDDEN),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),

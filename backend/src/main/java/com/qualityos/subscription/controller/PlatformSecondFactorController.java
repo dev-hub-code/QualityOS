@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The one part of the Control Center open to an operator who has not set up their authenticator app yet. */
+/** Setting up an authenticator app is each operator's choice. Once set up, signing in asks for its code. */
 @RestController
 @RequestMapping("/api/v1/platform/second-factor")
 @Tag(name = "Platform operations")

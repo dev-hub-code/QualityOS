@@ -72,32 +72,33 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void anOperatorWithoutAnAuthenticatorCanOnlySetOneUp() throws Exception {
+    void anOperatorWithoutAnAuthenticatorUsesTheControlCenterAllTheSame() throws Exception {
         for (String path : List.of("/operators", "/plans", "/organisations?page=0&size=10")) {
-            as(fresh, get(PLATFORM + path)).andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_REQUIRED"));
+            as(fresh, get(PLATFORM + path)).andExpect(status().isOk());
         }
         as(fresh, postJson(PLATFORM + "/reauthenticate", Map.of("password", PASSWORD)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_REQUIRED"));
+                .andExpect(status().is2xxSuccessful());
         as(fresh, get(PLATFORM + "/second-factor")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("NONE"));
-        // Still a member of their own organisation, with nothing in the way there.
         as(fresh, get("/api/v1/auth/me")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_ADMIN")));
-        as(owner, get(PLATFORM + "/second-factor")).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        // Anyone who is not an operator is still refused.
+        for (String path : List.of("/second-factor", "/operators", "/plans")) {
+            as(owner, get(PLATFORM + path)).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        }
     }
 
     @Test
-    void enrolmentTakesACodeFromTheSecretAndThenOpensTheControlCenter() throws Exception {
+    void enrolmentTakesACodeFromTheSecretAndSigningInThenAsksForOne() throws Exception {
         String enrolment = body(as(fresh, postJson(PLATFORM + "/second-factor/enrolment", Map.of()))
                 .andExpect(status().isOk()));
         String secret = JsonPath.read(enrolment, "$.data.secret");
         assertThat(JsonPath.<String>read(enrolment, "$.data.otpauthUri"))
                 .startsWith("otpauth://totp/ProductionOS:").contains("secret=" + secret);
         as(fresh, get(PLATFORM + "/second-factor")).andExpect(jsonPath("$.data.state").value("PENDING"));
-        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isForbidden());
+        // Started and not confirmed, it asks for nothing yet.
+        login(fresh, Map.of("email", fresh.email(), "password", PASSWORD)).andExpect(status().isOk());
 
         String code = Totp.code(Totp.fromBase32(secret), Totp.step(Instant.now()));
         as(fresh, postJson(PLATFORM + "/second-factor/enrolment/confirm", Map.of("code", wrongCode(code))))
@@ -114,6 +115,8 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
         assertThat(audited(fresh.userId(), "SECOND_FACTOR_ENROLLED")).isEqualTo(1);
         assertThat(mail.to(fresh.email())).extracting(message -> message.subject())
                 .contains("An authenticator app was added to your ProductionOS account");
+
+        challenge(fresh);
 
         // Enrolled means enrolled: a second secret needs a reset first.
         as(fresh, postJson(PLATFORM + "/second-factor/enrolment", Map.of())).andExpect(status().isConflict());
@@ -147,7 +150,7 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
     void everyoneElseSignsInWithThePasswordAlone() throws Exception {
         login(owner, Map.of("email", owner.email(), "password", PASSWORD)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accessToken").isString());
-        // An operator who has not enrolled yet is let in, and then stopped at the Control Center's door.
+        // An operator who has not set one up signs in like anyone else.
         login(fresh, Map.of("email", fresh.email(), "password", PASSWORD)).andExpect(status().isOk());
     }
 
@@ -158,8 +161,7 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
 
         as(root, postJson(PLATFORM + "/operators/" + fresh.userId() + "/second-factor/reset", Map.of("reason", REASON)))
                 .andExpect(status().isNoContent());
-        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_REQUIRED"));
+        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isOk());
         as(root, get(PLATFORM + "/operators"))
                 .andExpect(jsonPath("$.data[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("NONE")));
         assertThat(asDatabaseSuperuser().queryForObject(

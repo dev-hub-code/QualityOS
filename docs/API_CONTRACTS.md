@@ -747,7 +747,7 @@ an approved supplier's name, legal name or GSTIN needs approval again.
 | Endpoint | Notes |
 |---|---|
 | `POST /auth/login/second-factor` | `challengeToken` and `code`. Finishes an operator's sign-in |
-| `GET /platform/second-factor`, `POST /platform/second-factor/enrolment`, `.../enrolment/confirm` | Whether the operator has set up an authenticator, and setting one up |
+| `GET /platform/second-factor`, `POST /platform/second-factor/enrolment`, `.../enrolment/confirm` | Whether the operator has set up an authenticator, and setting one up, which is optional |
 | `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin resets a lost authenticator, with a reason |
 
 ## Master data

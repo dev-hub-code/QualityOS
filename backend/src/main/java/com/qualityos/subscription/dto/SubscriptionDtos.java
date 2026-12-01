@@ -119,6 +119,7 @@ public final class SubscriptionDtos {
     public record OrganisationActivity(String action, String entityType, Instant occurredAt) {
     }
 
+    /** {@code usage} is null, and the lists are empty, for a team whose area they are not. */
     public record OrganisationDetail(
             UUID tenantId,
             String name,
@@ -197,6 +198,10 @@ public final class SubscriptionDtos {
             UUID tenantId, String name, String planName, List<String> features, long users, Integer maxUsers,
             long facilities, Integer maxFacilities, long storageBytes, Integer maxStorageMb, long inspections,
             Integer maxMonthlyInspections, long attachments, Integer maxAttachments, String level, String upgradeTo) {
+    }
+
+    public record UsageTotals(
+            long organisations, long users, long facilities, long storageBytes, long inspections, long attachments) {
     }
 
     public record UsageList(int total, List<UsageRow> items) {

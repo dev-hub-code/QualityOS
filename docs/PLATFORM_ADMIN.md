@@ -90,17 +90,21 @@ changed. The organisation sees them, with PDFs, on its billing page, and its bil
 
 ## Signing in
 
-An operator can set up an authenticator app on their phone, under Two-factor authentication in My account: they
+Any user, operator or not, can set up an authenticator app on their phone, under Two-factor authentication in My account: they
 scan a code (or type a key) and enter the code the app shows. It is optional, and recommended. Once it is set up, every sign-in asks
 for a six-digit code after the password. A wrong code counts towards the same lockout as a wrong password, and a code
-works once. Everyone else, including an operator without the app, signs in with their password alone.
+works once. Anyone without the app signs in with their password alone. Accepting an invitation with an existing account
+asks for the code too. Setting it up takes the password, and gives ten recovery codes that each work once. Turning it off,
+or replacing the codes, takes the password and a code.
 
 The secret behind the codes is sealed in the database with `SECOND_FACTOR_KEY`, 32 random bytes in base64
 (`openssl rand -base64 32`). The local profile has a fixed key so that enrolments survive a restart; production
-does not start without one. Losing the key ends every enrolment: each operator sets up their app again.
+does not start without one. Losing the key ends every enrolment: each user sets up their app again.
 
-For a lost phone, a Super Admin opens Operators and resets that operator's authenticator, with a reason. The
-operator is told by email, and signs in with their password alone until they set up a new app. Setting up and resetting are both in the
+For a lost phone without recovery codes, an organisation's administrator can reset a member in Users, with their own
+password. They can reset only someone who belongs to their organisation alone, and has no more access than they do. The
+database refuses anyone who also belongs to another organisation or is an operator. For everyone else, a Super Admin or Security opens
+Operators and resets an operator's authenticator, or a customer's by email address, with a reason. The person is told by email, and signs in with their password alone until they set up a new app. Setting up and resetting are both in the
 audit log, and the operator is emailed each time, so an app set up by somebody else does not go unnoticed.
 
 Every sign-in goes through `/start`. An operator lands on the Control Center and anyone else on their organisation's
@@ -129,17 +133,28 @@ DELETE FROM subscriptions WHERE tenant_id = (
 The same statement is the recovery process if no Super Admin can sign in. The application refuses to remove or demote
 the last active Super Admin, so this only arises when that account is lost. For a deactivated row, run
 `UPDATE platform_admins SET deactivated_at = NULL, role = 'SUPER_ADMIN' WHERE user_id = ...` instead. If the last
-Super Admin has lost their phone, `DELETE FROM platform_second_factors WHERE user_id = ...` lets them sign in
+Super Admin has lost their phone, `DELETE FROM user_second_factors WHERE user_id = ...` lets them sign in
 with their password alone.
 
 ## Operator roles
 
-| Role | Can change | Can read |
-|---|---|---|
-| Super Admin | Everything, including operators | Everything |
-| Billing Admin | Plans, features, invoices, payments, subscriptions | Everything except operators and the audit log |
-| Support Admin | Suspend, reactivate, extend, end a trial, retry an email | Everything except operators and the audit log |
-| Read-only Auditor | Nothing | Everything |
+Each operator belongs to one of the platform's teams, which decides what they may read and change. Only a Super Admin adds,
+moves or removes a team's users, on the Operators page.
+
+| Team | Code | Can read | Can change |
+|---|---|---|---|
+| Super Admin | `SUPER_ADMIN` | Everything | Everything, including every team's users |
+| Support | `SUPPORT_ADMIN` | Customers, usage, tickets, announcements, email log | Suspend, reactivate, extend, end a trial, tickets, announcements, retry an email, support sessions |
+| Sales | `SALES` | Customers, plans, features, usage | Nothing |
+| Finance | `BILLING_ADMIN` | Customers, plans, features, invoices, payments, billing notices | Plans, features, invoices, payments, subscriptions |
+| Audit | `READ_ONLY_AUDITOR` | Everything | Nothing |
+| Security | `SECURITY_ADMIN` | Operators, audit log | Reset an authenticator, except their own or a Super Admin's |
+| Data analytics | `DATA_ANALYST` | Dashboard, analytics, usage totals: no organisation's own figures | Nothing |
+
+The organisation list and page are shared by several teams. The server leaves invoices and payments out for a team that
+does not see billing, refuses it the unpaid filter and never sorts by what is owed. Usage and recent activity are left out the
+same way. The audit log is not filtered by area, so Security sees entries about billing in it. Each database function checks
+the team too (V17). Being an operator opens nothing by itself: an endpoint must name its area (`PlatformTeamsIT`).
 
 Roles come from `platform_admins` on every request. Removing someone takes effect on their next request.
 
@@ -350,7 +365,7 @@ cannot. Secrets stay in the environment.
 
 ## Announcements
 
-Super and Support Admins publish banners with a severity, an audience (everyone, on trial, or paying) and dates, in
+Super Admins and Support publish banners with a severity, an audience (everyone, on trial, or paying) and dates, in
 Indian Standard Time. Critical ones cannot be dismissed. Dismissal is remembered in that browser only.
 
 ## Support console
@@ -363,7 +378,7 @@ change. Notes can be added but not edited. The application role has no rights on
 functions that check for an operator can reach them. Audit rows for tickets stay in the operator's own trail and hold
 ids and states only, because an organisation can read its own trail.
 
-Super and Support Admins can change tickets. Other operators can read them.
+Super Admins and Support can change tickets. Audit can read them, and no other team can.
 
 A customer raises a request from Support in the app. Any member may raise one and follows the requests they raised;
 someone with `TENANT_MANAGE` follows every request their organisation raised. On such a ticket an operator either adds

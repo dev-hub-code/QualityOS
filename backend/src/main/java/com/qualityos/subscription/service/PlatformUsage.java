@@ -5,6 +5,7 @@ import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.subscription.dto.SubscriptionDtos.UsageHistory;
 import com.qualityos.subscription.dto.SubscriptionDtos.UsageList;
 import com.qualityos.subscription.dto.SubscriptionDtos.UsageRow;
+import com.qualityos.subscription.dto.SubscriptionDtos.UsageTotals;
 import com.qualityos.subscription.entity.SubscriptionPlan;
 import com.qualityos.subscription.repository.SubscriptionPlanRepository;
 import java.sql.ResultSet;
@@ -59,6 +60,12 @@ public class PlatformUsage {
         tx.executeWithoutResult(status -> audit.record(
                 "USAGE_EXPORTED", "Organisation", null, null, Map.of("rows", rows.size())));
         return rows;
+    }
+
+    public UsageTotals totals() {
+        return tx.execute(status -> jdbc.queryForObject("SELECT * FROM platform_usage_totals()", (rows, row) ->
+                new UsageTotals(rows.getLong("organisations"), rows.getLong("users"), rows.getLong("facilities"),
+                        rows.getLong("storage_bytes"), rows.getLong("inspections"), rows.getLong("attachments"))));
     }
 
     public List<UsageHistory> history(UUID tenant, int days) {

@@ -742,13 +742,17 @@ an approved supplier's name, legal name or GSTIN needs approval again.
 `POST /ncrs/{id}/capas` (`NCR_ASSIGN`; `capaId`, `note`) links an NCR to an existing CAPA instead of raising another.
 `422` for a finished NCR, a cancelled CAPA or one already linked. Audited as `NCR_CAPA_LINKED`.
 
-## Operator second factor
+## Second factor
 
 | Endpoint | Notes |
 |---|---|
-| `POST /auth/login/second-factor` | `challengeToken` and `code`. Finishes an operator's sign-in |
-| `GET /platform/second-factor`, `POST /platform/second-factor/enrolment`, `.../enrolment/confirm` | Whether the operator has set up an authenticator, and setting one up, which is optional |
-| `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin resets a lost authenticator, with a reason |
+| `POST /auth/login/second-factor` | `challengeToken` and `code`, from the app or a recovery code. Finishes signing in. `POST /auth/login` and `POST /auth/invitations/accept` answer `202` with the challenge when the account has an authenticator |
+| `GET /auth/second-factor` | Any user: `state` and `recoveryCodesLeft` |
+| `POST /auth/second-factor/enrolment`, `.../enrolment/confirm` | Sets up an authenticator. The first takes `password`. The second takes `code` and answers ten recovery codes, shown once |
+| `POST /auth/second-factor/recovery-codes`, `.../disable` | `password` and `code`. Replaces the recovery codes, or turns it off |
+| `POST /users/{membershipId}/second-factor/reset` | `USER_MANAGE`, with the caller's `password`. `422` for oneself, an operator, or someone who also belongs to another organisation; `403` for someone with more access than the caller |
+| `POST /platform/accounts/second-factor/reset` | A Super Admin or Security resets a customer's lost authenticator, by `email`, with a `reason` |
+| `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin or Security resets a lost authenticator, with a reason. `422` when Security names a Super Admin or themselves |
 
 ## Master data
 

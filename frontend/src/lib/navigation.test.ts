@@ -7,6 +7,7 @@ import {
   NAV_GROUPS,
   NAV_ITEMS,
   navSections,
+  CONTROL_CENTER_NAV,
   visibleNavItems,
   workspaceNavItems,
 } from "./navigation";
@@ -16,9 +17,33 @@ const labels = (permissions: string[]) =>
 
 describe("landingPage", () => {
   it("sends platform operators to the Control Center", () => {
-    expect(landingPage(["PLATFORM_ADMIN", "TENANT_MANAGE"])).toBe(
-      "/platform/dashboard",
+    expect(
+      landingPage([
+        "PLATFORM_ADMIN",
+        "PLATFORM_ANALYTICS_VIEW",
+        "TENANT_MANAGE",
+      ]),
+    ).toBe("/platform/dashboard");
+  });
+
+  it.each([
+    ["Support", ["CUSTOMER_VIEW", "USAGE_VIEW", "SUPPORT_VIEW"], "organisations"],
+    ["Finance", ["CUSTOMER_VIEW", "PLAN_VIEW", "BILLING_VIEW"], "organisations"],
+    ["Security", ["AUDIT_VIEW", "SECOND_FACTOR_RESET"], "operators"],
+    ["Data analytics", ["ANALYTICS_VIEW"], "dashboard"],
+  ])("starts %s on a page it can open", (_team, held, page) => {
+    const permissions = held.map((code) => `PLATFORM_${code}`);
+    expect(landingPage(["PLATFORM_ADMIN", ...permissions])).toBe(
+      `/platform/${page}`,
     );
+  });
+
+  it("never shows a Control Center page to an operator with no team", () => {
+    const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+    expect(
+      visibleNavItems(["PLATFORM_ADMIN"], items).map(({ href }) => href),
+    ).toEqual(["/status"]);
+    expect(landingPage(["PLATFORM_ADMIN"])).toBe("/settings");
   });
 
   it("sends everyone else to their organisation", () => {

@@ -13,6 +13,7 @@ describe("isProxyablePath", () => {
     expect(isProxyablePath(["auth", "invitations", "accept"])).toBe(false);
     expect(isProxyablePath(["auth", "login"])).toBe(false);
     expect(isProxyablePath(["auth", "login", "second-factor"])).toBe(false);
+    expect(isProxyablePath(["auth", "second-factor", "disable"])).toBe(true);
   });
 
   it("allows business endpoints", () => {

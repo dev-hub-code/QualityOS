@@ -312,6 +312,6 @@ class PlatformOperatorsIT extends MasterDataFixture {
     void anOrdinaryMemberCannotReadTheEmailLogAtTheDatabase() {
         assertThatThrownBy(() -> inside(owner, (() -> jdbc.queryForObject(
                 "SELECT count(*) FROM platform_email_page(NULL, NULL, FALSE, 10, 0)", Long.class))))
-                .rootCause().hasMessageContaining("platform administrator required");
+                .rootCause().hasMessageContaining("platform role required");
     }
 }

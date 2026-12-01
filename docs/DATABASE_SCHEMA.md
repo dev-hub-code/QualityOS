@@ -19,7 +19,9 @@ in December 2026, before the first deployment. The schema and starting data did 
 | `V12__control_center` | Operators, features, usage, announcements, settings and second factor |
 | `V13__support` | Support tickets, notes and time-limited support access |
 | `V14__reporting` | Report exports |
-| `V15__default_privileges` | What the application role may do with tables added later. New migrations start at V16 |
+| `V15__default_privileges` | What the application role may do with tables added later. Later files start at V16 |
+| `V16__second_factor_for_everyone` | The second factor for any user, and recovery codes |
+| `V17__platform_teams` | The platform's teams, and what each may read |
 
 A foreign key or trigger that needs a later module's table or function is in that later file.
 
@@ -231,12 +233,13 @@ has given out nothing, so that a released batch can go on hold after some of it 
 `email_delivery_logs.notification_id` links attempts to a notification. `subscription_invoices.overdue_notified_at`
 keeps an invoice from being chased twice.
 
-## Operator second factor (V20)
+## Second factor
 
-`platform_second_factors` has one row per operator: the authenticator secret, encrypted by the application with
+`user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with
 `SECOND_FACTOR_KEY`, `confirmed_at` once a code has proved it, and `last_used_step`, so that a code works once. It belongs
-to the platform and has no `tenant_id`. The application role has no rights on the table and reaches it only through the
-`platform_second_factor_*` functions.
+to the account and has no `tenant_id`. `user_recovery_codes` holds hashes of the unused recovery codes, which go with it.
+The application role has no rights on either table and reaches them only through the `second_factor_*`,
+`member_second_factor*` and `platform_*_second_factor_reset` functions.
 
 ## Control Center console (V25)
 

@@ -125,7 +125,7 @@ only by the setup task. Instances read secrets when they start, so after a chang
   Between the second and third steps, running instances cannot open new database connections.
 - **Signing key**: rotate with `JWT_PREVIOUS_PUBLIC_KEY` as described in the application settings, or everyone is
   signed out.
-- **`SECOND_FACTOR_KEY`**: never change it; losing it ends every operator's authenticator enrolment.
+- **`SECOND_FACTOR_KEY`**: never change it; losing it ends every user's authenticator enrolment.
 
 ## Backups and restore
 

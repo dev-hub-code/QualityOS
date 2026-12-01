@@ -15,6 +15,10 @@ public final class AuthDtos {
     private static final int MAX_PASSWORD = 128;
     private static final int MAX_TOKEN = 200;
 
+    /** Six digits from an authenticator app, or a recovery code with or without its dashes. */
+    private static final String CODE = "[0-9]{6}|[A-Za-z2-7]{4}(-?[A-Za-z2-7]{4}){3}";
+    private static final String CODE_MESSAGE = "Enter the six-digit code, or a recovery code.";
+
     private AuthDtos() {
     }
 
@@ -126,7 +130,7 @@ public final class AuthDtos {
      * verification. It comes with no refresh token, and registration never issues one, because that would show
      * whether an address was already taken.
      */
-    /** The password was right, and an operator's authenticator code is still to come. Carries no session. */
+    /** The password was right, and the authenticator code is still to come. Carries no session. */
     public record SecondFactorChallenge(String challengeToken, long expiresInSeconds, boolean secondFactorRequired) {
 
         @Override
@@ -137,11 +141,60 @@ public final class AuthDtos {
 
     public record SecondFactorLoginRequest(
             @NotBlank @Size(max = 4096) String challengeToken,
-            @NotBlank @Pattern(regexp = "[0-9]{6}", message = "Enter the six-digit code.") String code) {
+            @NotBlank @Pattern(regexp = CODE, message = CODE_MESSAGE) String code) {
 
         @Override
         public String toString() {
             return "SecondFactorLoginRequest[]";
+        }
+    }
+
+    /** @param state NONE, PENDING or ENROLLED */
+    public record SecondFactorState(String state, int recoveryCodesLeft) {
+    }
+
+    /** Shown once. The secret is what an authenticator app needs, by scanning the URI or typing it. */
+    public record SecondFactorEnrolment(String secret, String otpauthUri) {
+
+        @Override
+        public String toString() {
+            return "SecondFactorEnrolment[]";
+        }
+    }
+
+    public record ConfirmSecondFactorRequest(
+            @NotBlank @Pattern(regexp = "[0-9]{6}", message = "Enter the six-digit code.") String code) {
+
+        @Override
+        public String toString() {
+            return "ConfirmSecondFactorRequest[]";
+        }
+    }
+
+    public record PasswordConfirmation(@NotBlank @Size(max = 200) String password) {
+
+        @Override
+        public String toString() {
+            return "PasswordConfirmation[]";
+        }
+    }
+
+    /** The password, and a code from the app or a recovery code. */
+    public record SecondFactorProof(
+            @NotBlank @Size(max = 200) String password,
+            @NotBlank @Pattern(regexp = CODE, message = CODE_MESSAGE) String code) {
+
+        @Override
+        public String toString() {
+            return "SecondFactorProof[]";
+        }
+    }
+
+    public record RecoveryCodes(List<String> codes) {
+
+        @Override
+        public String toString() {
+            return "RecoveryCodes[]";
         }
     }
 

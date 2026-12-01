@@ -4,7 +4,7 @@ import type { NextRequest, NextResponse } from "next/server";
 
 export const ACCESS_COOKIE = "qos_access";
 export const REFRESH_COOKIE = "qos_refresh";
-/** Proves an operator's password while their authenticator code is still to come. Never a session. */
+/** Proves the password while the authenticator code is still to come. Never a session. */
 export const CHALLENGE_COOKIE = "qos_challenge";
 
 const REFRESH_MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
@@ -132,6 +132,11 @@ const PROXYABLE_AUTH_PATHS = new Set([
   "resend-verification",
   "verify-email",
   "verification-status",
+  "second-factor",
+  "second-factor/enrolment",
+  "second-factor/enrolment/confirm",
+  "second-factor/recovery-codes",
+  "second-factor/disable",
   "invitations/preview",
 ]);
 

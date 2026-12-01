@@ -466,7 +466,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     label: "Control Center",
-    href: "/platform/dashboard",
+    href: "/platform",
     icon: ShieldEllipsis,
     anyPermission: ["PLATFORM_ADMIN"],
     group: "Account and help",
@@ -481,7 +481,7 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       {
         label: "Dashboard",
         href: "/platform/dashboard",
-        icon: LayoutDashboard,
+        icon: LayoutDashboard, anyPermission: ["PLATFORM_ANALYTICS_VIEW"]
       },
     ],
   },
@@ -491,49 +491,49 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       {
         label: "Organisations",
         href: "/platform/organisations",
-        icon: Building,
+        icon: Building, anyPermission: ["PLATFORM_CUSTOMER_VIEW"]
       },
-      { label: "Subscriptions", href: "/platform/subscriptions", icon: Repeat },
-      { label: "Trials", href: "/platform/trials", icon: Hourglass },
-      { label: "Usage", href: "/platform/usage", icon: Gauge },
+      { label: "Subscriptions", href: "/platform/subscriptions", icon: Repeat, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
+      { label: "Trials", href: "/platform/trials", icon: Hourglass, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
+      { label: "Usage", href: "/platform/usage", icon: Gauge, anyPermission: ["PLATFORM_USAGE_VIEW"] },
     ],
   },
   {
     heading: "Billing",
     items: [
-      { label: "Plans", href: "/platform/plans", icon: Tags },
-      { label: "Invoices", href: "/platform/invoices", icon: ReceiptText },
-      { label: "Payments", href: "/platform/payments", icon: Banknote },
+      { label: "Plans", href: "/platform/plans", icon: Tags, anyPermission: ["PLATFORM_PLAN_VIEW"] },
+      { label: "Invoices", href: "/platform/invoices", icon: ReceiptText, anyPermission: ["PLATFORM_BILLING_VIEW"] },
+      { label: "Payments", href: "/platform/payments", icon: Banknote, anyPermission: ["PLATFORM_BILLING_VIEW"] },
       {
         label: "Analytics",
         href: "/platform/analytics",
-        icon: ChartNoAxesCombined,
+        icon: ChartNoAxesCombined, anyPermission: ["PLATFORM_ANALYTICS_VIEW"]
       },
     ],
   },
   {
     heading: "Configuration",
     items: [
-      { label: "Features", href: "/platform/features", icon: ToggleRight },
+      { label: "Features", href: "/platform/features", icon: ToggleRight, anyPermission: ["PLATFORM_PLAN_VIEW"] },
       {
         label: "Platform settings",
         href: "/platform/settings",
-        icon: SlidersHorizontal,
+        icon: SlidersHorizontal, anyPermission: ["PLATFORM_SYSTEM_VIEW"]
       },
       {
         label: "Announcements",
         href: "/platform/announcements",
-        icon: Megaphone,
+        icon: Megaphone, anyPermission: ["PLATFORM_SUPPORT_VIEW"]
       },
     ],
   },
   {
     heading: "Operations",
     items: [
-      { label: "Support", href: "/platform/support", icon: LifeBuoy },
-      { label: "Notifications", href: "/platform/notifications", icon: Bell },
-      { label: "Email log", href: "/platform/email-logs", icon: Mail },
-      { label: "Jobs", href: "/platform/jobs", icon: Timer },
+      { label: "Support", href: "/platform/support", icon: LifeBuoy, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },
+      { label: "Notifications", href: "/platform/notifications", icon: Bell, anyPermission: ["PLATFORM_BILLING_VIEW"] },
+      { label: "Email log", href: "/platform/email-logs", icon: Mail, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },
+      { label: "Jobs", href: "/platform/jobs", icon: Timer, anyPermission: ["PLATFORM_SYSTEM_VIEW"] },
       { label: "System health", href: "/status", icon: HeartPulse },
     ],
   },
@@ -587,9 +587,19 @@ export function leavesWorkspace(
   );
 }
 
+/** An operator's team decides which page they start on. A Control Center page, and never one they cannot open. */
+export function controlCenterHome(permissions: readonly string[]): string {
+  const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+  return (
+    visibleNavItems(permissions, items).find(({ href }) =>
+      href.startsWith("/platform/"),
+    )?.href ?? "/settings"
+  );
+}
+
 export function landingPage(permissions: readonly string[]): string {
   return permissions.includes("PLATFORM_ADMIN")
-    ? "/platform/dashboard"
+    ? controlCenterHome(permissions)
     : "/dashboard";
 }
 

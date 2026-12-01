@@ -80,7 +80,7 @@ public class AuthService {
     private final AuditService audit;
     private final JwtProperties jwtProperties;
     private final JwtDecoder jwtDecoder;
-    private final OperatorSecondFactor secondFactor;
+    private final SecondFactor secondFactor;
     private final TransactionTemplate tx;
     private final JdbcTemplate jdbc;
     private final String unusablePasswordHash;
@@ -99,7 +99,7 @@ public class AuthService {
             AuditService audit,
             JwtProperties jwtProperties,
             JwtDecoder jwtDecoder,
-            OperatorSecondFactor secondFactor,
+            SecondFactor secondFactor,
             PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.users = users;
@@ -175,7 +175,7 @@ public class AuthService {
 
     /**
      * Holds a full session, or else a session restricted to an account that is still pending, or else a challenge
-     * for an operator whose authenticator code is still to come.
+     * for an account whose authenticator code is still to come.
      */
     public record LoginResult(TokenResponse session, PendingVerificationSession pending, SecondFactorChallenge challenge) {
     }
@@ -198,15 +198,24 @@ public class AuthService {
         }
 
         UUID tenantId = chooseTenant(user.getId(), request.tenantId());
-        if (secondFactor.required(user.getId())) {
-            return new LoginResult(null, null, new SecondFactorChallenge(
-                    accessTokens.issueSecondFactorChallenge(user.getId(), tenantId),
-                    AccessTokenIssuer.SECOND_FACTOR_TTL.toSeconds(), true));
+        Optional<SecondFactorChallenge> challenge = secondFactorChallenge(user.getId(), tenantId);
+        if (challenge.isPresent()) {
+            return new LoginResult(null, null, challenge.get());
         }
         return new LoginResult(startSession(user.getId(), tenantId, Map.of()), null, null);
     }
 
-    /** The second half of an operator's sign-in. A wrong code counts towards the lockout like a wrong password. */
+    /** What the password alone earns on an account with an authenticator. Empty when the account has none. */
+    Optional<SecondFactorChallenge> secondFactorChallenge(UUID userId, UUID tenantId) {
+        if (!secondFactor.required(userId)) {
+            return Optional.empty();
+        }
+        return Optional.of(new SecondFactorChallenge(
+                accessTokens.issueSecondFactorChallenge(userId, tenantId),
+                AccessTokenIssuer.SECOND_FACTOR_TTL.toSeconds(), true));
+    }
+
+    /** The second half of signing in with an authenticator. A wrong code counts towards the lockout like a wrong password. */
     public TokenResponse completeSecondFactor(String challengeToken, String code) {
         Jwt challenge;
         try {
@@ -223,7 +232,7 @@ public class AuthService {
         if (locked(user, address) || user.getStatus() != User.Status.ACTIVE) {
             throw invalidCredentials();
         }
-        if (!secondFactor.verifyAtLogin(userId, code)) {
+        if (!secondFactor.verify(userId, code)) {
             recordFailedLogin(userId, address);
             throw new QualityOsException(ErrorCode.INVALID_CREDENTIALS, "That code is not right.");
         }
@@ -269,6 +278,17 @@ public class AuthService {
             checkPassword(user, password);
         } catch (QualityOsException ex) {
             throw new QualityOsException(ErrorCode.REAUTHENTICATION_FAILED, "That password is not right.");
+        }
+    }
+
+    /** Both, for weakening the account's own protection. A wrong code counts towards the lockout, as at sign-in. */
+    public void confirmPasswordAndCode(String password, String code) {
+        confirmPassword(password);
+        UUID userId = TenantContext.getCurrentUserId();
+        if (!secondFactor.verify(userId, code)) {
+            recordFailedLogin(userId, clientAddress());
+            throw new QualityOsException(ErrorCode.SECOND_FACTOR_FAILED,
+                    "That code is not right, or was already used. Try the next one the app shows.");
         }
     }
 

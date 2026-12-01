@@ -41,7 +41,8 @@ public final class UserRoleDtos {
             String fullName,
             String status,
             List<RoleSummary> roles,
-            Set<UUID> facilityIds) {
+            Set<UUID> facilityIds,
+            boolean secondFactor) {
     }
 
     /** @param facilityIds empty means every facility */

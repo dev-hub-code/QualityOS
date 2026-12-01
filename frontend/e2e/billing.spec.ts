@@ -127,6 +127,7 @@ test("an operator may use the Control Center without an authenticator, set one u
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Two-factor authentication" })).toBeVisible();
+  await page.getByLabel("Your password").fill(PASSWORD);
   await page.getByRole("button", { name: "Show the code to scan" }).click();
   await expect(page.getByRole("img", { name: "Code for your authenticator app" })).toBeVisible();
   const key = (await page.getByTestId("second-factor-secret").textContent()) ?? "";
@@ -135,6 +136,7 @@ test("an operator may use the Control Center without an authenticator, set one u
   await expect(page.getByRole("alert").filter({ hasText: "code is not right" })).toBeVisible();
   await page.getByLabel("Six-digit code from the app").fill(totp(fromBase32(key)));
   await page.getByRole("button", { name: "Confirm" }).click();
+  await page.getByRole("button", { name: "I have saved them" }).click();
   await expect(page.getByText("On. Signing in asks for a code")).toBeVisible();
 
   await page.goto("/platform/operators");
@@ -408,7 +410,7 @@ test("a critical action asks for the password again, continues, and shows in the
   await expect(page.getByRole("row", { name: email })).toBeVisible();
   await page.getByRole("button", { name: "Add operator" }).click();
   await page.getByLabel("Email of an existing, confirmed account").fill(colleague);
-  await page.getByLabel("Platform role").selectOption("BILLING_ADMIN");
+  await page.getByLabel("Team").selectOption("BILLING_ADMIN");
   await page.getByLabel("Reason").fill("Joined the billing team");
   await page.getByRole("button", { name: "Save" }).click();
 
@@ -417,7 +419,7 @@ test("a critical action asks for the password again, continues, and shows in the
   await expect(page.getByRole("alert").filter({ hasText: "That password is not right." })).toBeVisible();
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("row", { name: colleague })).toContainText("Billing Admin");
+  await expect(page.getByRole("row", { name: colleague })).toContainText("Finance");
 
   // Listed by email, and the colleague's row also names who added them.
   await page.getByRole("row", { name: email }).last().getByRole("link", { name: "Activity" }).click();

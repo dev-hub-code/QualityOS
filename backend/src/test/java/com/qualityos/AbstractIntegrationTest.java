@@ -104,7 +104,7 @@ public abstract class AbstractIntegrationTest {
 
     protected void enrolSecondFactor(UUID userId) {
         asDatabaseSuperuser().update("""
-                INSERT INTO platform_second_factors (user_id, secret, confirmed_at) VALUES (?, ?, now())
+                INSERT INTO user_second_factors (user_id, secret, confirmed_at) VALUES (?, ?, now())
                 ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, confirmed_at = now(), last_used_step = NULL
                 """, userId, secretBox.seal(SECOND_FACTOR_SECRET));
     }

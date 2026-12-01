@@ -1,5 +1,6 @@
 package com.qualityos.subscription.service;
 
+import com.qualityos.common.security.Permissions;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
@@ -50,7 +51,7 @@ public class PlatformOperations {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final int MAX_EXPORT = 5000;
-    private static final Set<String> ROLES = Set.of("SUPER_ADMIN", "BILLING_ADMIN", "SUPPORT_ADMIN", "READ_ONLY_AUDITOR");
+    private static final Set<String> ROLES = Permissions.PLATFORM_ROLES.keySet();
     private static final Set<String> NOTICES = Set.of("SUBSCRIPTION_EXPIRY", "PAYMENT_RECEIVED", "INVOICE_OVERDUE",
             "PLAN_CHANGED", "REFUND_ISSUED", "RENEWAL_INVOICE");
     private static final Pattern SENSITIVE = Pattern.compile(
@@ -148,7 +149,24 @@ public class PlatformOperations {
             if ("NOT_FOUND".equals(outcome)) {
                 throw new ResourceNotFoundException("Operator", user.toString());
             }
+            if ("REFUSED".equals(outcome)) {
+                throw new BusinessRuleException("Only a Super Admin can reset this authenticator.");
+            }
             audit.record("OPERATOR_SECOND_FACTOR_RESET", "PlatformOperator", user, null, Map.of("reason", reason));
+            accountEmails.sendSecondFactorReset(user);
+        });
+    }
+
+    /** For a customer whose own organisation cannot reset it, such as its only owner. */
+    public void resetAccountSecondFactor(String email, String reason) {
+        stepUp.require();
+        tx.executeWithoutResult(status -> {
+            UUID user = jdbc.queryForObject(
+                    "SELECT platform_account_second_factor_reset(?)", UUID.class, email.trim());
+            if (user == null) {
+                throw new BusinessRuleException("No other account with this email has an authenticator you can reset.");
+            }
+            audit.record("ACCOUNT_SECOND_FACTOR_RESET", "User", user, null, Map.of("reason", reason));
             accountEmails.sendSecondFactorReset(user);
         });
     }

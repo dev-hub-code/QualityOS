@@ -2,12 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, type PageResponse } from "@/lib/api";
 import { isConnectionLost, NOT_SAVED_OFFLINE } from "@/lib/offline-results";
+import { useRegisterPageTitle } from "@/lib/page-titles";
 import { formatQuantity, type FieldDef, type FieldOption } from "@/lib/record-form";
 import type {
   Assignee,
@@ -33,6 +35,7 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 }
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
+  useRegisterPageTitle(usePathname(), title);
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>

@@ -46,6 +46,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/settings")
+    @PreAuthorize(Require.PLATFORM_SYSTEM_VIEW)
     public ApiResponse<PlatformSettings> settings() {
         return ApiResponse.ok(console.settings());
     }
@@ -57,6 +58,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/announcements")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<List<Announcement>> announcements() {
         return ApiResponse.ok(console.announcements());
     }
@@ -76,6 +78,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/support/tickets")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<TicketList> tickets(
             @RequestParam(required = false) UUID tenantId,
             @RequestParam(required = false) String status,
@@ -99,6 +102,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/support/tickets/{id}/notes")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<List<TicketNote>> notes(@PathVariable UUID id) {
         return ApiResponse.ok(console.notes(id));
     }
@@ -111,6 +115,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/support/organisations/{tenantId}/errors")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<List<SupportError>> errors(@PathVariable UUID tenantId) {
         return ApiResponse.ok(console.errors(tenantId));
     }

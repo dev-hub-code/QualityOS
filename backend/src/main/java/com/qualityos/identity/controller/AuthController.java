@@ -61,7 +61,10 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<?>> login(@Valid @RequestBody LoginRequest request) {
-        AuthService.LoginResult result = auth.login(request);
+        return answer(auth.login(request));
+    }
+
+    private static ResponseEntity<ApiResponse<?>> answer(AuthService.LoginResult result) {
         if (result.session() != null) {
             return ResponseEntity.ok(ApiResponse.ok(result.session()));
         }
@@ -69,7 +72,7 @@ public class AuthController {
                 .body(ApiResponse.ok(result.pending() != null ? result.pending() : result.challenge()));
     }
 
-    /** Finishes an operator's sign-in with the code from their authenticator app. */
+    /** Finishes signing in with a code from the account's authenticator app, or a recovery code. */
     @PostMapping("/login/second-factor")
     public ApiResponse<TokenResponse> completeSecondFactor(@Valid @RequestBody SecondFactorLoginRequest request) {
         return ApiResponse.ok(auth.completeSecondFactor(request.challengeToken(), request.code()));
@@ -133,8 +136,8 @@ public class AuthController {
     }
 
     @PostMapping("/invitations/accept")
-    public ApiResponse<TokenResponse> acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request) {
-        return ApiResponse.ok(invitations.accept(request));
+    public ResponseEntity<ApiResponse<?>> acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request) {
+        return answer(invitations.accept(request));
     }
 
     @GetMapping("/me")

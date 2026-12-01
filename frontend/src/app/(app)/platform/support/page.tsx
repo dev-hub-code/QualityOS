@@ -156,6 +156,7 @@ function Tickets({ tenantId, status, onView }: { tenantId?: string; status?: str
 function Customer({ tenantId, onView }: { tenantId: string; onView: (ticket: SupportTicket) => void }) {
   const refresh = useRefresh();
   const manage = usePermission("PLATFORM_CUSTOMER_MANAGE");
+  const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
   const [opening, setOpening] = useState(false);
   const path = `/platform/organisations/${tenantId}`;
   const { data, error } = useQuery({ queryKey: [path], queryFn: () => api.get<OrganisationDetail>(path) });
@@ -175,7 +176,7 @@ function Customer({ tenantId, onView }: { tenantId: string; onView: (ticket: Sup
             ["GSTIN", data.gstin ?? "Not recorded"],
             ["Plan", data.subscription.planName],
             ["Subscription", `${data.subscription.state.replace("_", " ").toLowerCase()}, to ${formatDate(data.subscription.endsAt)}`],
-            ["Open invoices", outstanding.length],
+            ...(seesBilling ? ([["Open invoices", outstanding.length]] as [string, number][]) : []),
             ["Users", data.subscription.users],
             ["Facilities", data.subscription.facilities],
             ["State", data.suspendedAt ? "Suspended" : "Active"],
@@ -228,7 +229,7 @@ export default function PlatformSupportPage() {
     <div className="space-y-6">
       <PageHeader
         title="Support console"
-        subtitle="Account and billing facts only. Support cannot open a customer's quality records. Customers see the requests they raised and your replies, never internal notes or tickets you open."
+        subtitle="Account facts only. Support cannot open a customer's quality records. Customers see the requests they raised and your replies, never internal notes or tickets you open."
       />
       <div className="max-w-md space-y-1.5">
         <Label htmlFor="support-search">Find an organisation</Label>

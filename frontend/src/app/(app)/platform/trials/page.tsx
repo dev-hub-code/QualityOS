@@ -2,9 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { formatDate } from "@/components/billing/subscription-banner";
-import { daysLeft, SubscriptionTable } from "@/components/platform/subscription-table";
+import { daysLeft, SubscriptionTable, type SubscriptionRow } from "@/components/platform/subscription-table";
 import { PageHeader, QueryState } from "@/components/records/parts";
 import { Card, CardContent } from "@/components/ui/card";
+import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { TrialSummary } from "@/lib/types";
 
@@ -20,6 +21,7 @@ function Figure({ label, value }: { label: string; value: string | number }) {
 }
 
 export default function PlatformTrialsPage() {
+  const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
   const path = "/platform/trials/summary";
   const { data, error } = useQuery({ queryKey: [path], queryFn: () => api.get<TrialSummary>(path) });
   return (
@@ -46,7 +48,12 @@ export default function PlatformTrialsPage() {
           ["Started", (row) => formatDate(row.registeredAt)],
           ["Ends", (row) => formatDate(row.subscription.endsAt)],
           ["Days left", (row) => daysLeft(row.subscription.endsAt)],
-          ["Conversion", (row) => (row.openInvoices.length > 0 ? "Invoice raised" : "Not started")],
+          ...(seesBilling
+            ? ([["Conversion", (row) => (row.openInvoices.length > 0 ? "Invoice raised" : "Not started")]] as [
+                string,
+                (row: SubscriptionRow) => string,
+              ][])
+            : []),
         ]}
       />
     </div>

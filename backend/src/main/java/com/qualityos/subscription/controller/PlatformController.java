@@ -1,5 +1,7 @@
 package com.qualityos.subscription.controller;
 
+import org.springframework.security.core.Authentication;
+import com.qualityos.common.security.Permissions;
 import com.qualityos.subscription.dto.SubscriptionDtos.InvoicePreview;
 import com.qualityos.subscription.dto.SubscriptionDtos.RefundRequest;
 import com.qualityos.subscription.entity.Subscription;
@@ -23,6 +25,7 @@ import com.qualityos.subscription.dto.SubscriptionDtos.PlatformAnalytics;
 import com.qualityos.subscription.dto.SubscriptionDtos.UpdateFeatureRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.UsageHistory;
 import com.qualityos.subscription.dto.SubscriptionDtos.UsageList;
+import com.qualityos.subscription.dto.SubscriptionDtos.UsageTotals;
 import com.qualityos.subscription.dto.SubscriptionDtos.InvoiceList;
 import com.qualityos.subscription.dto.SubscriptionDtos.InvoiceResponse;
 import com.qualityos.subscription.dto.SubscriptionDtos.OrganisationDetail;
@@ -108,6 +111,7 @@ public class PlatformController {
     }
 
     @GetMapping("/plans")
+    @PreAuthorize(Require.PLATFORM_PLAN_VIEW)
     public ApiResponse<List<PlanResponse>> plans() {
         return ApiResponse.ok(platform.plans());
     }
@@ -145,28 +149,33 @@ public class PlatformController {
     }
 
     @GetMapping("/plans/{id}/impact")
+    @PreAuthorize(Require.PLATFORM_PLAN_VIEW)
     public ApiResponse<PlanImpact> planImpact(@PathVariable UUID id) {
         return ApiResponse.ok(catalogue.impact(id));
     }
 
     @GetMapping("/plans/{id}/versions")
+    @PreAuthorize(Require.PLATFORM_PLAN_VIEW)
     public ApiResponse<List<PlanVersion>> planVersions(@PathVariable UUID id) {
         return ApiResponse.ok(catalogue.versions(id));
     }
 
     @GetMapping("/dashboard")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
     public ApiResponse<PlatformDashboard> dashboard(
             @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
         return ApiResponse.ok(insights.dashboard(from, to));
     }
 
     @GetMapping("/analytics")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
     public ApiResponse<PlatformAnalytics> analytics(
             @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
         return ApiResponse.ok(insights.analytics(from, to));
     }
 
     @GetMapping(value = "/analytics/export", produces = "text/csv")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
     public ResponseEntity<String> exportAnalytics(
             @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
         PlatformAnalytics figures = insights.exportAnalytics(from, to);
@@ -196,7 +205,15 @@ public class PlatformController {
         return csvFile("analytics.csv", csv);
     }
 
+    /** No organisation's own figures. */
+    @GetMapping("/usage/totals")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<UsageTotals> usageTotals() {
+        return ApiResponse.ok(usage.totals());
+    }
+
     @GetMapping("/usage")
+    @PreAuthorize(Require.PLATFORM_USAGE_VIEW)
     public ApiResponse<UsageList> usage(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String alert,
@@ -206,6 +223,7 @@ public class PlatformController {
     }
 
     @GetMapping(value = "/usage/export", produces = "text/csv")
+    @PreAuthorize(Require.PLATFORM_USAGE_VIEW)
     public ResponseEntity<String> exportUsage(
             @RequestParam(required = false) String q, @RequestParam(required = false) String alert) {
         StringBuilder csv = new StringBuilder("Organisation,Plan,Users,User limit,Facilities,Facility limit,"
@@ -232,12 +250,14 @@ public class PlatformController {
     }
 
     @GetMapping("/organisations/{tenantId}/usage/history")
+    @PreAuthorize(Require.PLATFORM_USAGE_VIEW)
     public ApiResponse<List<UsageHistory>> usageHistory(
             @PathVariable UUID tenantId, @RequestParam(defaultValue = "30") @Min(1) @Max(366) int days) {
         return ApiResponse.ok(usage.history(tenantId, days));
     }
 
     @GetMapping("/features")
+    @PreAuthorize(Require.PLATFORM_PLAN_VIEW)
     public ApiResponse<List<FeatureResponse>> features() {
         return ApiResponse.ok(features.list());
     }
@@ -271,6 +291,7 @@ public class PlatformController {
     }
 
     @GetMapping("/features/{code}/organisations")
+    @PreAuthorize(Require.PLATFORM_PLAN_VIEW)
     public ApiResponse<FeatureOrganisationList> featureOrganisations(
             @PathVariable String code,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -279,6 +300,7 @@ public class PlatformController {
     }
 
     @GetMapping("/organisations")
+    @PreAuthorize(Require.PLATFORM_CUSTOMER_VIEW)
     public ApiResponse<OrganisationList> organisations(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String plan,
@@ -294,6 +316,7 @@ public class PlatformController {
     }
 
     @GetMapping(value = "/organisations/export", produces = "text/csv")
+    @PreAuthorize(Require.PLATFORM_CUSTOMER_VIEW)
     public ResponseEntity<String> exportOrganisations(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String plan,
@@ -301,12 +324,17 @@ public class PlatformController {
             @RequestParam(defaultValue = "false") boolean unpaid,
             @RequestParam(required = false) LocalDate registeredFrom,
             @RequestParam(required = false) LocalDate registeredTo,
-            @RequestParam(required = false) String sort) {
-        StringBuilder csv = new StringBuilder("Organisation,Email,GSTIN,Plan,State,Ends,Registered,Open invoices\n");
+            @RequestParam(required = false) String sort,
+            Authentication operator) {
+        boolean billing = operator.getAuthorities().stream()
+                .anyMatch(held -> Permissions.PLATFORM_BILLING_VIEW.equals(held.getAuthority()));
+        StringBuilder csv = new StringBuilder("Organisation,Email,GSTIN,Plan,State,Ends,Registered")
+                .append(billing ? ",Open invoices\n" : "\n");
         insights.export(new OrganisationFilter(q, plan, state, unpaid, registeredFrom, registeredTo, sort))
                 .forEach(row -> csv.append(Stream.of(row.name(), row.contactEmail(), row.gstin(), row.planName(),
                                 row.state(), row.endsAt().toString(), row.registeredAt().toString(),
                                 String.valueOf(row.openInvoices()))
+                        .limit(billing ? 8 : 7)
                         .map(PlatformController::cell)
                         .collect(Collectors.joining(","))).append('\n'));
         return ResponseEntity.ok()
@@ -333,6 +361,7 @@ public class PlatformController {
     }
 
     @GetMapping("/organisations/{tenantId}")
+    @PreAuthorize(Require.PLATFORM_CUSTOMER_VIEW)
     public ApiResponse<OrganisationDetail> organisation(@PathVariable UUID tenantId) {
         return ApiResponse.ok(insights.organisation(tenantId));
     }
@@ -362,11 +391,13 @@ public class PlatformController {
     }
 
     @GetMapping("/organisations/{tenantId}/credit-notes")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ApiResponse<List<CreditNoteResponse>> creditNotes(@PathVariable UUID tenantId) {
         return ApiResponse.ok(platform.creditNotes(tenantId));
     }
 
     @GetMapping("/organisations/{tenantId}/credit-notes/{id}/pdf")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ResponseEntity<byte[]> creditNotePdf(@PathVariable UUID tenantId, @PathVariable UUID id) {
         BillingRefunds.Pdf pdf = platform.creditNotePdf(tenantId, id);
         return ResponseEntity.ok()
@@ -389,6 +420,7 @@ public class PlatformController {
     }
 
     @GetMapping("/organisations/{tenantId}/invoices/{invoiceId}/creditable")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ApiResponse<BigDecimal> creditable(@PathVariable UUID tenantId, @PathVariable UUID invoiceId) {
         return ApiResponse.ok(platform.creditable(tenantId, invoiceId));
     }
@@ -403,6 +435,7 @@ public class PlatformController {
     }
 
     @GetMapping("/unapplied-payments")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ApiResponse<List<UnappliedPayment>> unappliedPayments() {
         return ApiResponse.ok(platform.unappliedPayments());
     }
@@ -453,11 +486,13 @@ public class PlatformController {
     }
 
     @GetMapping("/organisations/{tenantId}/invoices/{invoiceId}")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ApiResponse<InvoiceResponse> invoice(@PathVariable UUID tenantId, @PathVariable UUID invoiceId) {
         return ApiResponse.ok(insights.invoiceDetail(tenantId, invoiceId));
     }
 
     @GetMapping("/organisations/{tenantId}/invoices/{invoiceId}/pdf")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ResponseEntity<byte[]> invoicePdf(@PathVariable UUID tenantId, @PathVariable UUID invoiceId) {
         SubscriptionInvoice invoice = insights.invoice(tenantId, invoiceId);
         return ResponseEntity.ok()
@@ -468,6 +503,7 @@ public class PlatformController {
     }
 
     @GetMapping("/invoices")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ApiResponse<InvoiceList> invoices(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String status,
@@ -482,6 +518,7 @@ public class PlatformController {
     }
 
     @GetMapping(value = "/invoices/export", produces = "text/csv")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ResponseEntity<String> exportInvoices(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String status,
@@ -505,6 +542,7 @@ public class PlatformController {
     }
 
     @GetMapping("/payments")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ApiResponse<PaymentList> payments(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String status,
@@ -516,6 +554,7 @@ public class PlatformController {
     }
 
     @GetMapping("/trials/summary")
+    @PreAuthorize(Require.PLATFORM_CUSTOMER_VIEW)
     public ApiResponse<TrialSummary> trialSummary() {
         return ApiResponse.ok(insights.trialSummary());
     }

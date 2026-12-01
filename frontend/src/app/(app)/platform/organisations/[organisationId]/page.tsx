@@ -47,6 +47,8 @@ const used = (count: number, limit: number | null) =>
 export default function PlatformOrganisationPage() {
   const billing = usePermission("PLATFORM_BILLING_MANAGE");
   const support = usePermission("PLATFORM_CUSTOMER_MANAGE");
+  const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
+  const seesSupport = usePermission("PLATFORM_SUPPORT_VIEW");
   const { organisationId } = useParams<{ organisationId: string }>();
   const path = `/platform/organisations/${organisationId}`;
   const refresh = useRefresh();
@@ -138,7 +140,8 @@ export default function PlatformOrganisationPage() {
           Members cannot sign in. Their records are untouched.
         </p>
       )}
-      <Section title="Support access">
+      {seesSupport && (
+<Section title="Support access">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SupportSessionControl
             organisationId={organisationId}
@@ -146,6 +149,7 @@ export default function PlatformOrganisationPage() {
           />
         </div>
       </Section>
+)}
       <div className="grid gap-4 xl:grid-cols-2">
         <Section title="Profile">
           <Details
@@ -188,6 +192,8 @@ export default function PlatformOrganisationPage() {
                 "Facilities",
                 used(subscription.facilities, subscription.maxFacilities),
               ],
+              ...(usage
+                ? ([
               ["Inspections", usage.inspections],
               ["NCRs", usage.ncrs],
               ["CAPAs", usage.capas],
@@ -195,10 +201,13 @@ export default function PlatformOrganisationPage() {
                 "Attachments",
                 `${usage.attachments} (${megabytes(usage.attachmentBytes)})`,
               ],
+                  ] as [string, string | number][])
+                : []),
             ]}
           />
         </Section>
-        <Section title="Recent activity">
+        {seesSupport && (
+<Section title="Recent activity">
           {data.activity.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Nothing recorded yet.
@@ -216,8 +225,11 @@ export default function PlatformOrganisationPage() {
             </ul>
           )}
         </Section>
+)}
       </div>
-      <Section title={`Invoices (outstanding ${formatMoney(outstanding)})`}>
+      {seesBilling && (
+<>
+<Section title={`Invoices (outstanding ${formatMoney(outstanding)})`}>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -298,6 +310,8 @@ export default function PlatformOrganisationPage() {
           </ul>
         )}
       </Section>
+</>
+)}
       {action && (
         <ReasonDialog
           title={action[0]}

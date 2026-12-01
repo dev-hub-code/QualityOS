@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PlatformSecondFactorIT extends AbstractIntegrationTest {
 
     private static final String PLATFORM = "/api/v1/platform";
+    private static final String SELF = "/api/v1/auth/second-factor";
     private static final String REASON = "Lost phone";
 
     private Session owner;
@@ -78,12 +79,12 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
         }
         as(fresh, postJson(PLATFORM + "/reauthenticate", Map.of("password", PASSWORD)))
                 .andExpect(status().is2xxSuccessful());
-        as(fresh, get(PLATFORM + "/second-factor")).andExpect(status().isOk())
+        as(fresh, get(SELF)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("NONE"));
         as(fresh, get("/api/v1/auth/me")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_ADMIN")));
         // Anyone who is not an operator is still refused.
-        for (String path : List.of("/second-factor", "/operators", "/plans")) {
+        for (String path : List.of("/operators", "/plans")) {
             as(owner, get(PLATFORM + path)).andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
         }
@@ -91,25 +92,25 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
 
     @Test
     void enrolmentTakesACodeFromTheSecretAndSigningInThenAsksForOne() throws Exception {
-        String enrolment = body(as(fresh, postJson(PLATFORM + "/second-factor/enrolment", Map.of()))
+        String enrolment = body(as(fresh, postJson(SELF + "/enrolment", Map.of("password", PASSWORD)))
                 .andExpect(status().isOk()));
         String secret = JsonPath.read(enrolment, "$.data.secret");
         assertThat(JsonPath.<String>read(enrolment, "$.data.otpauthUri"))
                 .startsWith("otpauth://totp/ProductionOS:").contains("secret=" + secret);
-        as(fresh, get(PLATFORM + "/second-factor")).andExpect(jsonPath("$.data.state").value("PENDING"));
+        as(fresh, get(SELF)).andExpect(jsonPath("$.data.state").value("PENDING"));
         // Started and not confirmed, it asks for nothing yet.
         login(fresh, Map.of("email", fresh.email(), "password", PASSWORD)).andExpect(status().isOk());
 
         String code = Totp.code(Totp.fromBase32(secret), Totp.step(Instant.now()));
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment/confirm", Map.of("code", wrongCode(code))))
+        as(fresh, postJson(SELF + "/enrolment/confirm", Map.of("code", wrongCode(code))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_FAILED"));
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment/confirm", Map.of("code", "12345")))
+        as(fresh, postJson(SELF + "/enrolment/confirm", Map.of("code", "12345")))
                 .andExpect(status().isBadRequest());
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment/confirm", Map.of("code", code)))
-                .andExpect(status().isNoContent());
+        as(fresh, postJson(SELF + "/enrolment/confirm", Map.of("code", code)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.codes.length()").value(10));
 
-        as(fresh, get(PLATFORM + "/second-factor")).andExpect(jsonPath("$.data.state").value("ENROLLED"));
+        as(fresh, get(SELF)).andExpect(jsonPath("$.data.state").value("ENROLLED"));
         as(fresh, get(PLATFORM + "/operators")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("ENROLLED")));
         assertThat(audited(fresh.userId(), "SECOND_FACTOR_ENROLLED")).isEqualTo(1);
@@ -119,7 +120,7 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
         challenge(fresh);
 
         // Enrolled means enrolled: a second secret needs a reset first.
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment", Map.of())).andExpect(status().isConflict());
+        as(fresh, postJson(SELF + "/enrolment", Map.of("password", PASSWORD))).andExpect(status().isConflict());
     }
 
     @Test
@@ -192,12 +193,10 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
     void theDatabaseItselfRefusesAnOrdinaryMember() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         for (String call : List.of(
-                "SELECT platform_second_factor_state()",
-                "SELECT platform_second_factor_begin('\\x00'::bytea)",
-                "SELECT platform_second_factor_pending()",
-                "SELECT platform_second_factor_confirm(1)",
                 "SELECT platform_second_factor_reset(gen_random_uuid())",
-                "SELECT * FROM platform_second_factors")) {
+                "SELECT platform_account_second_factor_reset('a@example.com')",
+                "SELECT * FROM user_recovery_codes",
+                "SELECT * FROM user_second_factors")) {
             assertThatThrownBy(() -> TenantContext.runAs(owner.tenantId(), owner.userId(),
                     () -> tx.executeWithoutResult(status -> jdbc.queryForList(call))))
                     .as(call)

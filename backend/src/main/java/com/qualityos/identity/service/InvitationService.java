@@ -10,7 +10,7 @@ import com.qualityos.common.mail.MailRequested;
 import com.qualityos.common.tenant.TenantContext;
 import com.qualityos.identity.dto.AuthDtos.AcceptInvitationRequest;
 import com.qualityos.identity.dto.AuthDtos.InvitationPreview;
-import com.qualityos.identity.dto.AuthDtos.TokenResponse;
+import com.qualityos.identity.dto.AuthDtos.SecondFactorChallenge;
 import com.qualityos.identity.dto.UserRoleDtos.InvitationResponse;
 import com.qualityos.identity.dto.UserRoleDtos.InviteRequest;
 import com.qualityos.identity.entity.Invitation;
@@ -157,7 +157,7 @@ public class InvitationService {
     }
 
     /** A new account takes the password given here. An existing account must prove itself with its own. */
-    public TokenResponse accept(AcceptInvitationRequest request) {
+    public AuthService.LoginResult accept(AcceptInvitationRequest request) {
         UUID tenantId = tenantOf(request.token());
         String email = TenantContext.callAs(tenantId, null, () -> tx.execute(status ->
                 findUsable(request.token()).getEmail()));
@@ -170,6 +170,10 @@ public class InvitationService {
         } else {
             user = newUser(email, request);
         }
+        // The password is not enough for a session on an account with an authenticator, here as at sign-in. Asked
+        // before the transaction below, which belongs to the organisation.
+        Optional<SecondFactorChallenge> challenge = existing.flatMap(
+                account -> auth.secondFactorChallenge(account.getId(), tenantId));
 
         return TenantContext.callAs(tenantId, user.getId(), () -> tx.execute(status -> {
             Instant now = Instant.now();
@@ -191,7 +195,10 @@ public class InvitationService {
             invitation.accept(now);
             audit.record("MEMBER_JOINED", "Membership", membership.getId(), null,
                     Map.of("roles", granted.stream().map(Role::getCode).toList()));
-            return auth.issueSession(account.getId(), tenantId);
+            return challenge
+                    .map(needed -> new AuthService.LoginResult(null, null, needed))
+                    .orElseGet(() -> new AuthService.LoginResult(
+                            auth.issueSession(account.getId(), tenantId), null, null));
         }));
     }
 

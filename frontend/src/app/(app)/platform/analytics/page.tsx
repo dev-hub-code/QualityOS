@@ -20,10 +20,10 @@ import { MonthBars, RankBars } from "@/components/analytics/charts";
 import { rate } from "@/components/analytics/kpi-tiles";
 import { formatMoney } from "@/components/billing/subscription-banner";
 import { usePeriod } from "@/components/platform/period-select";
-import { PageHeader, QueryState, Section } from "@/components/records/parts";
+import { Details, PageHeader, QueryState, Section } from "@/components/records/parts";
 import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import type { PlatformAnalytics } from "@/lib/types";
+import type { PlatformAnalytics, UsageTotals } from "@/lib/types";
 
 const orNone = (value: number | null) => (value === null ? "None yet" : formatMoney(value));
 
@@ -44,6 +44,27 @@ function tiles(data: PlatformAnalytics): [string, string | number, LucideIcon][]
   ];
 }
 
+/** For the platform as a whole, as it stands now. No organisation's own figures. */
+function UsageTotalsSection() {
+  const path = "/platform/usage/totals";
+  const { data, error } = useQuery({ queryKey: [path], queryFn: () => api.get<UsageTotals>(path) });
+  if (!data) return <QueryState error={error} />;
+  return (
+    <Section title="Usage across all organisations, now">
+      <Details
+        items={[
+          ["Organisations", data.organisations],
+          ["Users", data.users],
+          ["Facilities", data.facilities],
+          ["Inspections this month", data.inspections],
+          ["Attachments", data.attachments],
+          ["Storage", `${(data.storageBytes / 1_048_576).toFixed(1)} MB`],
+        ]}
+      />
+    </Section>
+  );
+}
+
 export default function PlatformAnalyticsPage() {
   const { query, controls } = usePeriod();
   const { data, error } = useQuery({
@@ -61,6 +82,7 @@ export default function PlatformAnalyticsPage() {
           Export CSV
         </a>
       </PageHeader>
+      <UsageTotalsSection />
       {controls}
       {!data ? (
         <QueryState error={error} />

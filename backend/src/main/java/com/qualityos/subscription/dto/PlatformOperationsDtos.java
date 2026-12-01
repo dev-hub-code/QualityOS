@@ -3,7 +3,6 @@ package com.qualityos.subscription.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -41,26 +40,9 @@ public final class PlatformOperationsDtos {
     public record ResetSecondFactorRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
-    /** NONE, PENDING or ENROLLED. */
-    public record SecondFactorState(String state) {
-    }
-
-    /** Shown once. The secret is what an authenticator app needs, by scanning the URI or typing it. */
-    public record SecondFactorEnrolment(String secret, String otpauthUri) {
-
-        @Override
-        public String toString() {
-            return "SecondFactorEnrolment[]";
-        }
-    }
-
-    public record ConfirmSecondFactorRequest(
-            @NotBlank @Pattern(regexp = "[0-9]{6}", message = "Enter the six-digit code.") String code) {
-
-        @Override
-        public String toString() {
-            return "ConfirmSecondFactorRequest[]";
-        }
+    /** For an account in a customer's organisation, found by its address. */
+    public record ResetAccountSecondFactorRequest(
+            @NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 500) String reason) {
     }
 
     public record AuditFilter(String q, String action, String entityType, LocalDate from, LocalDate to) {

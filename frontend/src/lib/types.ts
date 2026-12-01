@@ -102,6 +102,8 @@ export interface Member {
   status: "ACTIVE" | "INACTIVE";
   roles: { id: string; code: string; name: string }[];
   facilityIds: string[];
+  /** Whether they have two-factor authentication on. */
+  secondFactor: boolean;
 }
 
 export interface Attachment {
@@ -1532,6 +1534,15 @@ export interface PlatformDashboard {
   months: PlatformMonth[];
 }
 
+export interface UsageTotals {
+  organisations: number;
+  users: number;
+  facilities: number;
+  storageBytes: number;
+  inspections: number;
+  attachments: number;
+}
+
 export interface OrganisationDetail {
   tenantId: string;
   name: string;
@@ -1545,13 +1556,14 @@ export interface OrganisationDetail {
   suspendedAt: string | null;
   suspensionReason: string | null;
   subscription: Subscription;
+  /** Null for a team that does not see usage. Invoices, payments and activity are empty the same way. */
   usage: {
     inspections: number;
     ncrs: number;
     capas: number;
     attachments: number;
     attachmentBytes: number;
-  };
+  } | null;
   invoices: Invoice[];
   payments: Payment[];
   activity: { action: string; entityType: string; occurredAt: string }[];
@@ -1790,6 +1802,11 @@ export interface PlatformOperator {
 
 export interface SecondFactorState {
   state: "NONE" | "PENDING" | "ENROLLED";
+  recoveryCodesLeft: number;
+}
+
+export interface RecoveryCodes {
+  codes: string[];
 }
 
 export interface SecondFactorEnrolment {

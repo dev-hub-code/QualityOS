@@ -13,7 +13,7 @@ export function makePlatformAdmin(email: string, recentlyConfirmed = true, enrol
   ];
   if (enrolled) {
     statements.push(
-      `INSERT INTO platform_second_factors (user_id, secret, confirmed_at) SELECT id, ${sealedForSql(TEST_SECRET)}, now() FROM users WHERE email = '${email}'`,
+      `INSERT INTO user_second_factors (user_id, secret, confirmed_at) SELECT id, ${sealedForSql(TEST_SECRET)}, now() FROM users WHERE email = '${email}'`,
     );
   }
   execFileSync("docker", [

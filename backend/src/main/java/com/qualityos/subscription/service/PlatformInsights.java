@@ -1,5 +1,9 @@
 package com.qualityos.subscription.service;
 
+import com.qualityos.common.security.Permissions;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ResourceNotFoundException;
@@ -153,12 +157,14 @@ public class PlatformInsights {
     public OrganisationList organisations(OrganisationFilter filter, int page, int size) {
         List<Long> total = new ArrayList<>();
         List<OrganisationRow> rows = rows(filter, size, page * size, total);
+        boolean billing = may(Permissions.PLATFORM_BILLING_VIEW);
         return new OrganisationList(total.isEmpty() ? 0 : total.getFirst().intValue(), rows.stream()
                 .map(row -> inside(row.tenantId(), () -> new TenantSubscription(row.tenantId(), row.name(),
                         subscriptions.current(),
-                        subscriptions.invoices().stream().filter(invoice -> invoice.status().equals("ISSUED")).toList(),
+                        billing ? subscriptions.invoices().stream()
+                                .filter(invoice -> invoice.status().equals("ISSUED")).toList() : List.of(),
                         row.gstin(), row.contactEmail(), row.registeredAt(), row.subscriptionId(), row.suspendedAt(),
-                        row.nextDue())))
+                        billing ? row.nextDue() : null)))
                 .toList());
     }
 
@@ -167,7 +173,13 @@ public class PlatformInsights {
         List<OrganisationRow> rows = rows(filter, MAX_EXPORT, 0, new ArrayList<>());
         tx.executeWithoutResult(status -> audit.record(
                 "ORGANISATIONS_EXPORTED", "Organisation", null, null, Map.of("rows", rows.size())));
-        return rows;
+        return may(Permissions.PLATFORM_BILLING_VIEW) ? rows : rows.stream().map(PlatformInsights::withoutBilling).toList();
+    }
+
+    private static OrganisationRow withoutBilling(OrganisationRow row) {
+        return new OrganisationRow(row.tenantId(), row.name(), row.subscriptionId(), row.gstin(), row.contactEmail(),
+                row.planCode(), row.planName(), row.state(), row.billingCycle(), row.endsAt(), row.cancelledAt(),
+                row.suspendedAt(), row.registeredAt(), 0, null);
     }
 
     private List<OrganisationRow> rows(OrganisationFilter filter, int limit, int offset, List<Long> total) {
@@ -180,6 +192,12 @@ public class PlatformInsights {
         if (filter.registeredFrom() != null && filter.registeredTo() != null) {
             requirePeriodOrder(filter.registeredFrom(), filter.registeredTo());
         }
+        // Neither the filter nor the order may tell a team without billing who has not paid.
+        boolean billing = may(Permissions.PLATFORM_BILLING_VIEW);
+        if (filter.unpaid() && !billing) {
+            throw new AccessDeniedException("Billing is not this team's area.");
+        }
+        String sort = filter.sort() == null && !billing ? "NAME" : filter.sort();
         return tx.execute(status -> jdbc.query(PAGE, (rows, row) -> {
             total.clear();
             total.add(rows.getLong("total"));
@@ -187,7 +205,7 @@ public class PlatformInsights {
         }, StringUtils.hasText(filter.q()) ? filter.q().trim() : null, filter.plan(), filter.state(), filter.unpaid(),
                 opening(filter.registeredFrom()),
                 filter.registeredTo() == null ? null : opening(filter.registeredTo().plusDays(1)),
-                filter.sort(), limit, offset));
+                sort, limit, offset));
     }
 
     private static void requirePeriodOrder(LocalDate from, LocalDate to) {
@@ -296,9 +314,19 @@ public class PlatformInsights {
                     tenant, organization.name(), organization.legalName(), organization.gstin(),
                     contact.isEmpty() ? null : contact.getFirst(), organization.contactPhone(), organization.countryCode(), organization.timezone(),
                     rows.getTimestamp("created_at").toInstant(), instant(rows, "suspended_at"),
-                    rows.getString("suspension_reason"), subscriptions.current(), usage, subscriptions.invoices(),
-                    subscriptions.payments(), activity), tenant);
+                    rows.getString("suspension_reason"), subscriptions.current(),
+                    may(Permissions.PLATFORM_USAGE_VIEW) ? usage : null,
+                    may(Permissions.PLATFORM_BILLING_VIEW) ? subscriptions.invoices() : List.of(),
+                    may(Permissions.PLATFORM_BILLING_VIEW) ? subscriptions.payments() : List.of(),
+                    may(Permissions.PLATFORM_SUPPORT_VIEW) ? activity : List.of()), tenant);
         });
+    }
+
+    /** Whether the operator's team may see this part of a page that several teams share. */
+    private static boolean may(String permission) {
+        Authentication operator = SecurityContextHolder.getContext().getAuthentication();
+        return operator != null && operator.getAuthorities().stream()
+                .anyMatch(held -> permission.equals(held.getAuthority()));
     }
 
     private <T> T inside(UUID tenant, java.util.function.Supplier<T> work) {

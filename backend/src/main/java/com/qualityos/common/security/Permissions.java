@@ -40,13 +40,33 @@ public final class Permissions {
     public static final String PLATFORM_OPERATOR_MANAGE = "PLATFORM_OPERATOR_MANAGE";
     public static final String PLATFORM_AUDIT_VIEW = "PLATFORM_AUDIT_VIEW";
     public static final String PLATFORM_SETTINGS_MANAGE = "PLATFORM_SETTINGS_MANAGE";
-    /** What each platform role adds to PLATFORM_ADMIN, which on its own only reads. */
+    public static final String PLATFORM_CUSTOMER_VIEW = "PLATFORM_CUSTOMER_VIEW";
+    public static final String PLATFORM_PLAN_VIEW = "PLATFORM_PLAN_VIEW";
+    public static final String PLATFORM_BILLING_VIEW = "PLATFORM_BILLING_VIEW";
+    public static final String PLATFORM_USAGE_VIEW = "PLATFORM_USAGE_VIEW";
+    public static final String PLATFORM_ANALYTICS_VIEW = "PLATFORM_ANALYTICS_VIEW";
+    public static final String PLATFORM_SUPPORT_VIEW = "PLATFORM_SUPPORT_VIEW";
+    public static final String PLATFORM_SYSTEM_VIEW = "PLATFORM_SYSTEM_VIEW";
+    public static final String PLATFORM_SECOND_FACTOR_RESET = "PLATFORM_SECOND_FACTOR_RESET";
+    /** What each of the platform's teams may read and change. PLATFORM_ADMIN on its own opens nothing. */
     public static final Map<String, Set<String>> PLATFORM_ROLES = Map.of(
-            "SUPER_ADMIN", Set.of(PLATFORM_BILLING_MANAGE, PLATFORM_CUSTOMER_MANAGE, PLATFORM_OPERATOR_MANAGE,
-                    PLATFORM_AUDIT_VIEW, PLATFORM_SETTINGS_MANAGE),
-            "BILLING_ADMIN", Set.of(PLATFORM_BILLING_MANAGE),
-            "SUPPORT_ADMIN", Set.of(PLATFORM_CUSTOMER_MANAGE),
-            "READ_ONLY_AUDITOR", Set.of(PLATFORM_AUDIT_VIEW));
+            "SUPER_ADMIN", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_BILLING_VIEW, PLATFORM_USAGE_VIEW,
+                    PLATFORM_ANALYTICS_VIEW, PLATFORM_SUPPORT_VIEW, PLATFORM_SYSTEM_VIEW, PLATFORM_AUDIT_VIEW,
+                    PLATFORM_BILLING_MANAGE, PLATFORM_CUSTOMER_MANAGE, PLATFORM_OPERATOR_MANAGE,
+                    PLATFORM_SETTINGS_MANAGE, PLATFORM_SECOND_FACTOR_RESET),
+            // Support
+            "SUPPORT_ADMIN", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_USAGE_VIEW, PLATFORM_SUPPORT_VIEW,
+                    PLATFORM_CUSTOMER_MANAGE),
+            "SALES", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_USAGE_VIEW),
+            // Finance
+            "BILLING_ADMIN", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_BILLING_VIEW,
+                    PLATFORM_BILLING_MANAGE),
+            // Audit
+            "READ_ONLY_AUDITOR", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_BILLING_VIEW,
+                    PLATFORM_USAGE_VIEW, PLATFORM_ANALYTICS_VIEW, PLATFORM_SUPPORT_VIEW, PLATFORM_SYSTEM_VIEW,
+                    PLATFORM_AUDIT_VIEW),
+            "SECURITY_ADMIN", Set.of(PLATFORM_AUDIT_VIEW, PLATFORM_SECOND_FACTOR_RESET),
+            "DATA_ANALYST", Set.of(PLATFORM_ANALYTICS_VIEW));
     /**
      * Never held in a support session, even one the organisation lets make changes: who has access, billing, costs,
      * and every approval, closure and sign-off. Those are the organisation's own people's decisions.
@@ -129,6 +149,15 @@ public final class Permissions {
         public static final String REPORT_VIEW = "hasAuthority('REPORT_VIEW')";
         public static final String SUBSCRIPTION_MANAGE = "hasAuthority('SUBSCRIPTION_MANAGE')";
         public static final String PLATFORM_ADMIN = "hasAuthority('PLATFORM_ADMIN')";
+        public static final String PLATFORM_CUSTOMER_VIEW = "hasAuthority('PLATFORM_CUSTOMER_VIEW')";
+        public static final String PLATFORM_PLAN_VIEW = "hasAuthority('PLATFORM_PLAN_VIEW')";
+        public static final String PLATFORM_BILLING_VIEW = "hasAuthority('PLATFORM_BILLING_VIEW')";
+        public static final String PLATFORM_USAGE_VIEW = "hasAuthority('PLATFORM_USAGE_VIEW')";
+        public static final String PLATFORM_ANALYTICS_VIEW = "hasAuthority('PLATFORM_ANALYTICS_VIEW')";
+        public static final String PLATFORM_SUPPORT_VIEW = "hasAuthority('PLATFORM_SUPPORT_VIEW')";
+        public static final String PLATFORM_SYSTEM_VIEW = "hasAuthority('PLATFORM_SYSTEM_VIEW')";
+        public static final String PLATFORM_SECOND_FACTOR_RESET =
+                "hasAuthority('PLATFORM_SECOND_FACTOR_RESET')";
         public static final String PLATFORM_BILLING_MANAGE = "hasAuthority('PLATFORM_BILLING_MANAGE')";
         public static final String PLATFORM_CUSTOMER_MANAGE = "hasAuthority('PLATFORM_CUSTOMER_MANAGE')";
         public static final String PLATFORM_OPERATOR_MANAGE = "hasAuthority('PLATFORM_OPERATOR_MANAGE')";

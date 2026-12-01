@@ -72,7 +72,7 @@ export const api = {
 
 /** Session endpoints handled by the web server itself. */
 /**
- * A session comes back as cookies, so all a page ever learns is whether email confirmation, or an operator's
+ * A session comes back as cookies, so all a page ever learns is whether email confirmation, or the
  * authenticator code, is still needed.
  */
 export const session = {

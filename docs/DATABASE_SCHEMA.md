@@ -37,7 +37,8 @@ The brief's tables are included. **Bold** tables are additions, with the reason 
 for GRN, NCR, CAPA), `suppliers`, `supplier_contacts`, `product_categories`, `products`, `materials`,
 `material_specifications`, `purchase_orders`, `purchase_order_items`, `material_receipts`,
 `material_receipt_items`, **`units_of_measure`** (configurable UoM), **`production_lines`**, **`shifts`**,
-**`supplier_categories`**, **`product_revisions`**, **`product_materials`** (mapping).
+**`supplier_categories`**, **`product_revisions`**, **`product_specifications`** (nominal value and limits, or text, per
+product), **`product_materials`** (mapping).
 Sub-records are audited against their parent: departments, production lines and shifts against the facility
 (`DEPARTMENT_ADDED`, `PRODUCTION_LINE_ARCHIVED`, `SHIFT_ADDED`, and so on), contacts against the supplier
 (`SUPPLIER_CONTACT_ADDED`, `SUPPLIER_CONTACT_REMOVED`), material mappings against the product (`PRODUCT_MATERIAL_ADDED`,
@@ -209,6 +210,13 @@ has given out nothing, so that a released batch can go on hold after some of it 
 `platform_operator_change` and `platform_mark_reauthenticated` can, and each checks the caller at the database.
 `email_delivery_logs.notification_id` links attempts to a notification. `subscription_invoices.overdue_notified_at`
 keeps an invoice from being chased twice.
+
+## Operator second factor (V20)
+
+`platform_second_factors` has one row per operator: the authenticator secret, encrypted by the application with
+`SECOND_FACTOR_KEY`, `confirmed_at` once a code has proved it, and `last_used_step`, so that a code works once. It belongs
+to the platform and has no `tenant_id`. The application role has no rights on the table and reaches it only through the
+`platform_second_factor_*` functions.
 
 ## Control Center console (V25)
 

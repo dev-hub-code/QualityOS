@@ -119,7 +119,27 @@ same schedule does not repeat it. A failed run releases it at once. Tenant work 
 the others, and each run writes a row to `scheduled_job_executions`, kept for 30 days. `JobMonitor` warns when a job misses
 three runs, and reports `STALE` in health.
 
-A new job also needs an entry in `JobMonitor`, which holds its own list of what should be running.
+A new job also needs an entry in `JobMonitor`, which holds its own list of what should be running. The 14 jobs, with the
+wait after each run (`qualityos.jobs` in `application.yml`; `JOBS_ENABLED=false` runs none):
+
+| Job | Wait | What it does |
+|---|---|---|
+| `notification-delivery` | 30 s | Sends notification emails waiting to go or due a retry |
+| `capa-reminders` | 1 h | Reminds of CAPAs due within 3 days, chases late CAPAs and actions once a week, and escalates those past the organisation's limit |
+| `calibration-reminders` | 1 h | Reminds of instruments due within 14 days, and chases overdue ones once a week |
+| `audit-reminders` | 1 h | Reminds the lead auditor a week before a planned audit |
+| `recall-escalations` | 1 h | Escalates, once, customers who have not acknowledged a recall in time |
+| `unconfirmed-shipments` | 1 h | Reminds holders of `TRACEABILITY_MANAGE`, at most daily, of dispatches unconfirmed after 3 days |
+| `production-reminders` | 1 h | Chases late work orders and plan lines once a week |
+| `subscription-notices` | 1 h | Raises renewal invoices, and sends expiry and overdue notices once each. Access follows the dates, whether or not it has run |
+| `announcement-emails` | 15 min | Emails announcements that start today or earlier |
+| `report-exports` | 15 min | Finishes exports a restart left, and deletes expired ones |
+| `payments` | 15 min | Asks Razorpay about payments whose webhook never came |
+| `refunds` | 15 min | Follows up refunds waiting on Razorpay |
+| `usage-snapshots` | 6 h | Keeps each organisation's usage by day, replacing that day's row |
+| `account-maintenance` | 24 h | Deletes refresh and account tokens 7 days after they expire and job runs older than 30 days. Empties sign-ups unconfirmed for 30 days, unless unverified login is allowed |
+
+Some in more detail:
 
 `production-reminders` runs hourly, so each plant's day is noticed soon after it ends in its own time zone. It chases a
 work order past its planned end, and a line of an approved plan past its due date with less made than planned. It

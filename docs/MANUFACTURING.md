@@ -182,7 +182,9 @@ All of them belong to the `MANUFACTURING` plan feature, on Professional and Ente
 
 A plan belongs to one facility and a period, and lists products with quantities and due dates within it. Lines change
 only while the plan is a draft. Work orders are raised from the lines of an approved plan, for the line's product in
-the plan's facility. Ordering more than a line planned is allowed and shown, not refused. A plan is closed once none
+the plan's facility. An order that takes a line above its plan needs a reason to be submitted, and approval by someone who
+neither raised nor submitted it, whatever the separate-approver rule says. A one-person organisation may do it as a
+recorded self-review. A plan is closed once none
 of its work orders is open, and cancelled only while none of them stands.
 
 ### Work order lifecycle
@@ -317,7 +319,7 @@ skipped one, and to what was released (sequence, work centre, planned times, par
   `Idempotency-Key`; status changes are safe to repeat through the status check.
 
 Stop reasons (`MACHINE_BREAKDOWN`, `MATERIAL_SHORTAGE`, `POWER_FAILURE`, `QUALITY_ISSUE`, `OPERATOR_UNAVAILABLE`,
-`PLANNED_MAINTENANCE`, `CHANGEOVER`, `OTHER`, and `ORDER_ON_HOLD` set by the system) are the spec's downtime
+`PLANNED_MAINTENANCE`, `CHANGEOVER`, `SHIFT_END`, `OTHER`, and `ORDER_ON_HOLD` set by the system) are the spec's downtime
 categories, so phase 7 can summarise downtime from the timeline.
 
 ### Quality gates and rework
@@ -391,8 +393,13 @@ an order takes two steps, both needing WORK_ORDER_COMPLETE.
     returns. A proportional line is scaled from the order's requirement to the quantity received; a fixed line (a
     recipe's catalyst, say) is needed in full however much was made. A line off by more than `materialVariancePercent` needs a
     `varianceReason`. The comparison is stored with the receipt.
-  - *Serials.* With `serialTracking` on, a discrete product (made from a BOM) is received with one distinct serial
-    number per unit, registered through `ProductionService.addSerials`.
+  - *Yield.* A product may expect a yield range, in percent of what was planned. Outside it a `yieldReason` is required;
+    the `shortReason` serves when the order is short. The reason stays on the batch.
+  - *Serials.* A product says whether its units carry serial numbers (`ALWAYS`, `NEVER`), or follows the organisation's
+    `serialTracking`, which applies to products made from a BOM. Serialised goods are received with one distinct number
+    per unit, registered through `ProductionService.addSerials`. Products that are not counted take none.
+  - *Expiry.* Completing the batch sets its expiry from the product's shelf life, and for a repacked product no later
+    than anything it was made from. Expired batches are not used, dispatched, shipped or transferred.
   - Open reservations are released. A receipt (`finished_goods_receipts`, append-only, one per order and per batch)
     records the quantities, reasons, variances and serial count.
   - Completing a work order's batch from the batch page is refused (`BatchCompletionGuard`); traceability does not
@@ -416,7 +423,7 @@ an order takes two steps, both needing WORK_ORDER_COMPLETE.
 ### Downtime
 
 A stop is a `downtime_records` row with its facility, work centre, and the machine, work order and operation where
-known; a category (the spec's eight plus ORDER_ON_HOLD), start and end, reason, responsible department, comments and
+known; a category (the spec's eight plus SHIFT_END and ORDER_ON_HOLD), start and end, reason, responsible department, comments and
 attachments (entity type `DOWNTIME`). Planned maintenance is marked `planned`; every other category is unplanned.
 
 - **From the shop floor** (source SHOP_FLOOR). Pausing or blocking an operation with a loss category, putting the order
@@ -426,7 +433,9 @@ attachments (entity type `DOWNTIME`). Planned maintenance is marked `planned`; e
   it back ends it. One open stop of this kind per machine. A breakdown reported from the floor moves the machine
   without opening a second stop, so time is never counted twice.
 - **By hand** (source MANUAL, DOWNTIME_MANAGE): on a machine or at a work centre in the caller's facilities. Only
-  planned maintenance may be entered ahead of time, and then with an end. Manual stops can be corrected and ended.
+  planned maintenance may be entered ahead of time, and then with an end. A stop may not overlap another on the same
+  machine. An open breakdown or maintenance takes its machine down, and ending the stop puts the machine back unless it
+  has been moved since or another stop holds it. Manual stops can be corrected and ended.
   Stops recorded as they happened keep their times and category; only the reason, department and comments change.
 - **Protection.** `protect_downtime_record` refuses deletes, changes to where the stop was, and retiming or
   recategorising an ended stop that was not entered by hand. Every change is audited.
@@ -516,8 +525,8 @@ Phase 3:
 
 - Sub-assemblies are issued from released batches but not reserved: batches have no reserved quantity yet.
 - Lots expire by an entered date or the material's shelf life; automatic reservation goes first expiring first, and
-  expired lots are refused. Finished-goods batches have no expiry yet, and there is no reminder of lots about to
-  expire.
+  expired lots are refused. Finished-goods batches expire by their product's shelf life. There is no reminder of lots
+  or batches about to expire.
 - Requirements are one level deep. A sub-assembly's own materials belong to its own work order.
 - Consumption recorded straight on the batch page is not checked against the order's lines or the over-issue rule; it
   still counts as issued, and cannot take reserved stock.
@@ -558,7 +567,7 @@ Phase 6:
   workflows.
 - Material variance is worked out from issued quantities against the order's frozen requirement; scrap of material is
   not a separate stock movement.
-- Serial numbers are entered at receipt, not captured per unit as each operation runs.
+- Serial numbers are entered at receipt (a wrong one is replaced or removed by an approved correction), not captured per unit as each operation runs.
 - Batches recorded by hand on the batch page are completed there as before; the guard applies only to batches a work
   order opened.
 
@@ -567,8 +576,9 @@ Phase 7:
 - Scheduling checks capacity and warns; it does not sequence operations or move orders itself. Load is spread evenly
   over an order's working days, and operation dependencies are reflected only through the order's dates.
 - Shifts are defined per facility; a work centre may work only some of them (none chosen: all). A holiday is a whole
-  day off for the whole facility: there are no part-day holidays, no shift overrides for one date, and no shared
-  calendar across facilities. A centre whose chosen shifts are all archived has no capacity.
+  day off for the whole facility: there are no part-day holidays and no shift overrides for one date.
+  Holidays can be kept for a state or all of India, and every facility there takes them unless marked as working. A
+  facility can also have weekly and alternate days off. A centre whose chosen shifts are all archived has no capacity.
 - Purchase prices are taken as they are on the purchase order, in the organisation's currency; there is no exchange
   rate handling or standard cost. Material without a priced purchase order is listed as missing.
 - Rates are per work centre, not per operator or machine. Labour time is running time; setup is not split out.

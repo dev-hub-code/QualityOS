@@ -1,6 +1,5 @@
 package com.qualityos.subscription.service;
 
-import com.qualityos.common.security.Permissions;
 import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
@@ -11,6 +10,8 @@ import com.qualityos.common.job.JobMonitor;
 import com.qualityos.common.tenant.TenantContext;
 import com.qualityos.identity.service.AccountEmailService;
 import com.qualityos.identity.service.AuthService;
+import com.qualityos.identity.service.PlatformInvitations;
+import com.qualityos.identity.service.PlatformInvitations.OpenInvitation;
 import com.qualityos.notification.service.NotificationService;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.AddOperatorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.AuditEntry;
@@ -51,7 +52,6 @@ public class PlatformOperations {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final int MAX_EXPORT = 5000;
-    private static final Set<String> ROLES = Permissions.PLATFORM_ROLES.keySet();
     private static final Set<String> NOTICES = Set.of("SUBSCRIPTION_EXPIRY", "PAYMENT_RECEIVED", "INVOICE_OVERDUE",
             "PLAN_CHANGED", "REFUND_ISSUED", "RENEWAL_INVOICE");
     private static final Pattern SENSITIVE = Pattern.compile(
@@ -64,6 +64,7 @@ public class PlatformOperations {
     private final AuthService auth;
     private final AccountEmailService accountEmails;
     private final PlatformStepUp stepUp;
+    private final PlatformInvitations invitations;
     private final NotificationService notifications;
     private final JobMonitor jobs;
     private final JsonMapper json;
@@ -75,6 +76,7 @@ public class PlatformOperations {
             AuthService auth,
             AccountEmailService accountEmails,
             PlatformStepUp stepUp,
+            PlatformInvitations invitations,
             NotificationService notifications,
             JobMonitor jobs,
             JsonMapper json,
@@ -84,6 +86,7 @@ public class PlatformOperations {
         this.auth = auth;
         this.accountEmails = accountEmails;
         this.stepUp = stepUp;
+        this.invitations = invitations;
         this.notifications = notifications;
         this.jobs = jobs;
         this.json = json;
@@ -101,43 +104,59 @@ public class PlatformOperations {
     }
 
     public List<Operator> operators() {
-        return tx.execute(status -> jdbc.query("SELECT * FROM platform_operators()", (rows, row) -> new Operator(
-                rows.getObject("user_id", UUID.class), rows.getString("email"), rows.getString("full_name"),
-                rows.getString("role"), instant(rows, "added_at"), instant(rows, "deactivated_at"),
-                rows.getString("added_by"), instant(rows, "last_activity"), rows.getString("second_factor"))));
+        return tx.execute(status -> operatorRows());
+    }
+
+    private List<Operator> operatorRows() {
+        return jdbc.query("SELECT * FROM platform_operators()", (rows, row) -> {
+            List<String> codes = List.of((String[]) rows.getArray("role_codes").getArray());
+            return new Operator(rows.getObject("user_id", UUID.class), rows.getString("email"),
+                    rows.getString("full_name"), codes.isEmpty() ? null : codes.getFirst(), codes,
+                    List.of((String[]) rows.getArray("role_names").getArray()), rows.getBoolean("super_admin"),
+                    instant(rows, "added_at"), instant(rows, "deactivated_at"), rows.getString("added_by"),
+                    instant(rows, "last_activity"), rows.getString("second_factor"));
+        });
+    }
+
+    private List<String> operatorRoles(UUID user) {
+        return jdbc.query("SELECT * FROM control_center.roles_of(?)", (rows, row) -> rows.getString(1), user);
     }
 
     public void add(AddOperatorRequest request) {
-        requireRole(request.role());
         stepUp.require();
         tx.executeWithoutResult(status -> {
-            String outcome = jdbc.queryForObject(
-                    "SELECT platform_operator_add(?, ?)", String.class, request.email().trim(), request.role());
-            if ("NO_ACCOUNT".equals(outcome)) {
-                throw new BusinessRuleException("There is no confirmed account with this email. They must register first.");
+            String outcome = jdbc.queryForObject("SELECT platform_operator_add(?, ?)", String.class,
+                    request.email().trim(), request.role());
+            switch (outcome) {
+                case "NO_ACCOUNT" -> throw new BusinessRuleException(
+                        "There is no confirmed account with this email. They must register first.");
+                case "ALREADY_OPERATOR" -> throw new ConflictException(
+                        "This account is already an operator. Change it from the list instead.");
+                case "UNKNOWN_ROLE", "OWN_ROLES", "BEYOND_YOURS" -> throw PlatformInvitations.refusedRole(outcome);
+                default -> audit.record("OPERATOR_ADDED", "PlatformOperator", outcome, null,
+                        Map.of("role", request.role(), "reason", request.reason()));
             }
-            if ("ALREADY_OPERATOR".equals(outcome)) {
-                throw new ConflictException("This account is already an operator. Change it from the list instead.");
-            }
-            audit.record("OPERATOR_ADDED", "PlatformOperator", outcome, null,
-                    Map.of("role", request.role(), "reason", request.reason()));
         });
     }
 
     public void change(UUID user, ChangeOperatorRequest request) {
-        requireRole(request.role());
         stepUp.require();
+        List<String> roles = request.roles() != null ? request.roles()
+                : request.role() != null ? List.of(request.role()) : null;
         tx.executeWithoutResult(status -> {
+            List<String> before = operatorRoles(user);
             String outcome = jdbc.queryForObject("SELECT platform_operator_change(?, ?, ?)", String.class, user,
-                    request.role(), request.active());
-            if ("NOT_FOUND".equals(outcome)) {
-                throw new ResourceNotFoundException("Operator", user.toString());
+                    roles == null ? null : roles.toArray(String[]::new), request.active());
+            switch (outcome) {
+                case "OK" -> { }
+                case "NOT_FOUND" -> throw new ResourceNotFoundException("Operator", user.toString());
+                case "LAST_SUPER_ADMIN" -> throw new BusinessRuleException(
+                        "This is the last Super Admin. Make someone else a Super Admin first.");
+                default -> throw PlatformInvitations.refusedRole(outcome);
             }
-            if ("LAST_SUPER_ADMIN".equals(outcome)) {
-                throw new BusinessRuleException("This is the last Super Admin. Make someone else a Super Admin first.");
-            }
-            audit.record(request.active() ? "OPERATOR_UPDATED" : "OPERATOR_DEACTIVATED", "PlatformOperator", user, null,
-                    Map.of("role", request.role(), "active", request.active(), "reason", request.reason()));
+            audit.record(request.active() ? "OPERATOR_UPDATED" : "OPERATOR_DEACTIVATED", "PlatformOperator", user,
+                    Map.of("roles", before),
+                    Map.of("roles", roles == null ? before : roles, "active", request.active(), "reason", request.reason()));
         });
     }
 
@@ -171,10 +190,23 @@ public class PlatformOperations {
         });
     }
 
-    private static void requireRole(String role) {
-        if (!ROLES.contains(role)) {
-            throw new BusinessRuleException("Unknown role.");
-        }
+    public List<OpenInvitation> invitations() {
+        return invitations.open();
+    }
+
+    public void invite(AddOperatorRequest request) {
+        stepUp.require();
+        invitations.invite(request.email(), request.role(), request.reason());
+    }
+
+    public void resendInvitation(UUID id) {
+        stepUp.require();
+        invitations.resend(id);
+    }
+
+    /** Takes access away, so it needs no password. */
+    public void revokeInvitation(UUID id) {
+        invitations.revoke(id);
     }
 
     public AuditList auditLog(AuditFilter filter, int page, int size) {

@@ -22,6 +22,8 @@ in December 2026, before the first deployment. The schema and starting data did 
 | `V15__default_privileges` | What the application role may do with tables added later. Later files start at V16 |
 | `V16__second_factor_for_everyone` | The second factor for any user, and recovery codes |
 | `V17__platform_teams` | The platform's teams, and what each may read |
+| `V18__platform_team_roles` | Invitations, and the reserved organisation invited users belong to. Its levels and HR role are replaced by V19 |
+| `V19__control_center_access` | The `control_center` schema: permissions, roles, employees, who holds which role, and their audit events |
 
 A foreign key or trigger that needs a later module's table or function is in that later file.
 
@@ -232,6 +234,12 @@ has given out nothing, so that a released batch can go on hold after some of it 
 `platform_operator_change` and `platform_mark_reauthenticated` can, and each checks the caller at the database.
 `email_delivery_logs.notification_id` links attempts to a notification. `subscription_invoices.overdue_notified_at`
 keeps an invoice from being chased twice.
+
+**V19** moves roles out of `platform_admins`, which now says only who may enter the Control Center, into the `control_center`
+schema. Nothing there has a tenant, and the application role has no rights on its tables: it may call seven functions, which check
+the caller. `platform_*` functions ask `control_center.require(permission)` instead of naming roles. The migration stops if an operator is a
+team Member or in HR, or if there are operators and no active Super Admin. V18's open invitations are withdrawn. An older
+backend cannot run on this schema, so deploy it with a stop.
 
 ## Second factor
 

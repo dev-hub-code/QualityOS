@@ -1,0 +1,190 @@
+# Control Center: assessment and plan
+
+Status: **slice 1a is built (V19), the rest is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+present system were checked in the code and in a running database at V18. "Today" means branch
+`feature/platform-team-roles`, whose V18 is not in `dev`.
+
+## 1. Architecture today
+
+- A modular monolith: Java 25, Spring Boot 4, PostgreSQL 18, Flyway, Next.js 16. 17 business modules and `common`.
+- `ModuleBoundariesTest` keeps each module's entities and repositories private, keeps `common` free of business modules, and
+  keeps controllers away from repositories. A new module joins it by being listed.
+- 145 tables. Tenant isolation is row-level security on `tenant_id`. 19 tables have none, by design or because they are
+  global, among them `users`, `platform_admins` and `refresh_tokens`. A new internal table is therefore not protected unless it
+  says so itself.
+- The application's database role cannot bypass row-level security. The migrating role owns the tables.
+
+## 2. Platform administration and users today
+
+- `/platform` and `/api/v1/platform` (78 endpoints) manage **customers of the product**: organisations, plans, features,
+  invoices, payments, usage, tickets, announcements, jobs, operators. That is not the internal business system the brief
+  asks for, and nothing in it models departments, employees, tasks, approvals, leads, candidates or incidents.
+- An operator is a row in `platform_admins` with **one** role, chosen from a list fixed in a CHECK constraint, in
+  `Permissions.PLATFORM_ROLES`, in the frontend, and by name inside **36 SQL functions**. No Java outside `Permissions` checks
+  a role name, but this is still the hard-coding the brief forbids: adding a role needs a migration and a release.
+- The uncommitted Manager and Member levels, HR role and Teams page extend that same fixed list. They do not meet the brief.
+- Worth keeping from that work: team invitations, and signing in without owning a customer organisation.
+
+## 3. Authentication and authorisation today
+
+- Reusable as they are: passwords, lockout by address, refresh rotation, optional authenticator, recovery codes, and
+  step-up (the password again for serious actions).
+- Permissions are read on every request, so a change takes effect on the next one. Endpoints use `@PreAuthorize`, and a test
+  fails if a platform endpoint names no area.
+- A session needs a tenant (`tid` claim, and `refresh_tokens.tenant_id` is NOT NULL). Invited staff are anchored to one
+  reserved tenant with no roles and no subscription. **It is a sign-in anchor only**: no internal record may carry its id.
+- **Risk found.** Support sessions take their rights from the tenant `permissions` table: every code ending in `_VIEW`, and
+  for a session that may make changes, nearly every code. If internal permissions were added to that table, a support
+  session could pick them up. They must live in their own table.
+- **Naming.** Tenant codes already include `REPORT_VIEW`, `AUDIT_VIEW` and `AUDIT_LOG_VIEW`. Internal codes get a `CC_` prefix
+  (`CC_SUPPORT_TICKET_VIEW`), so the two can never be confused in one set of authorities.
+
+## 4. Audit and notifications today
+
+| Capability | State | Gap against the brief |
+|---|---|---|
+| Audit log | Append-only (the application may only INSERT and SELECT), with actor, before, after, address, correlation id | No department and no reason column; readable by tenant, so internal rows do not belong in it |
+| Notifications | In-app, live stream, email with retry, preferences | Every row has a tenant, so internal ones need their own store |
+| Email | Templates, outbox, log | Reusable |
+| Jobs | One instance at a time, leases, run history | Reusable for SLA and overdue |
+| Files | Local and S3 storage, type detection, hashing | Storage is reusable. `AttachmentService` is tenant-scoped, so internal files need their own table and key prefix |
+
+## 5. Reuse
+
+| Need | Reuse | Build |
+|---|---|---|
+| Sign-in, 2FA, step-up, invitations | Yes | |
+| Control Center shell, menu, breadcrumbs, tables, dialogs, charts, status history | Yes | Table column chooser, org chart, kanban pipeline |
+| Organisation, plan and billing figures | `platform_dashboard`, `platform_analytics` | Failed payments and funnel figures |
+| Customer tickets | `support_tickets`, and the customer's own screens | Category, priority, severity, assignee, escalation, SLA, knowledge base |
+| Controlled access to customer data | Support grants: given by the customer, time-limited, every view recorded | The same process for security investigations |
+| Sign-in monitoring | `USER_LOGGED_IN` and `LOGIN_FAILED` audit rows with address, `login_failures` | Detection rules; sessions record no address or device today |
+| Departments, employees, tasks, approvals, sales, HR, vulnerabilities | None | All of it |
+| Promotions and discounts | None: no such concept exists | All of it |
+| Product usage by feature | Usage counts only | Event collection, if wanted |
+
+## 6. Database proposal
+
+**A separate PostgreSQL schema, `control_center`**, so that internal and tenant records cannot be mixed by accident: no tenant id
+on internal records, except as a plain reference to a customer where that is the subject.
+
+Every table has row-level security, with policies asking one function: `control_center.allowed(permission, department)`. It
+resolves the current user's employee, active role assignments and their scope. So the database and the API answer from the
+same configurable tables, and no policy names a role.
+
+| Area | Tables |
+|---|---|
+| Organisation | `departments`, `teams`, `employees`, `employee_departments`, `employee_teams`, `reporting_lines`, `employment_history` |
+| Access | `permissions`, `roles`, `role_permissions`, `employee_roles` (with scope and dates) |
+| Work | `tasks`, `task_assignments`, `task_comments`, `task_attachments`, `task_activity`, `workflows`, `workflow_states`, `workflow_transitions` |
+| Approval and escalation | `approval_rules`, `approval_requests`, `approval_actions`, `escalation_rules`, `escalations` |
+| Shared | `notifications`, `notification_preferences`, `files`, `audit_events` |
+| Support | `ticket_details`, `ticket_assignments`, `sla_policies`, `ticket_sla`, `articles` (beside the existing tickets and notes) |
+| Sales | `leads`, `opportunities`, `sales_activities`, `proposals`, `promotions`, `sales_targets`, `territories` |
+| HR | `employee_records`, `employee_documents`, `attendance`, `shifts`, `leave_types`, `leave_requests`, `holidays`, `employee_requests`, `requisitions`, `candidates`, `applications`, `interviews`, `onboarding`, `reviews` |
+| Security | `security_events`, `incidents`, `vulnerabilities`, `remediations`, `access_reviews`, `exceptions`, `policies` |
+| Analytics | `datasets`, `report_definitions`, `report_runs`, `forecasts`, `segments` |
+
+Constraints: foreign keys throughout, dates instead of overwriting for anything with a history, a `version` column on
+everything editable, status CHECKs where the state is fixed and `workflow_states` where it is configurable.
+
+**Access rules the model must hold, in the database as well as the API**
+
+1. A role has a scope per assignment: own records, team, department, or whole organisation.
+2. Nobody changes their own roles.
+3. Nobody grants a permission they do not hold, and an assignment ceiling keeps privileged roles with Super Admins.
+4. Whoever asks for something cannot approve it, where the approval rule says so.
+5. Super Admin is a protected role, the last one cannot be removed, and its actions need a reason.
+6. HR personal data is readable only with an HR permission. Being someone's manager gives their work, not their file.
+7. A dataset is opened to a role explicitly. A Data Scientist starts with none.
+
+## 7. API proposal
+
+New endpoints under `/api/v1/control-center`: `me`, `dashboard`, `departments`, `teams`, `employees`, `roles`, `permissions`, `tasks`,
+`approvals`, `escalations`, `notifications`, `audit-logs`, `support`, `sales`, `hr`, `security`, `analytics`. They use the existing response
+envelope, `PageResponse`, DTOs, error codes and OpenAPI. `/api/v1/platform` stays for customers and billing, unchanged for its
+callers; from Phase 1 its permissions come from the same configurable roles.
+
+## 8. Modules
+
+```
+common <- identity <- controlcenter.org <- controlcenter.access
+                              ^
+                     controlcenter.work   (tasks, approvals, escalations, notifications)
+                              ^
+   controlcenter.support | .sales | .hr | .security      (no department depends on another)
+                              ^
+                     controlcenter.analytics, .dashboard (read through each module's published figures)
+```
+
+Enforced by `ModuleBoundariesTest`: no department module may use another's classes. Tenant modules may not use
+`controlcenter` at all.
+
+## 9. Plan
+
+Each slice is usable, tested and its own PR into `dev`. A page joins the menu only once it works.
+
+| Slice | Content | Done when |
+|---|---|---|
+| **1a** Access foundation | Schema, employees, permissions, roles, assignments, `allowed()`; existing operators become employees; the 36 functions ask for a permission instead of naming roles | The existing Control Center suite passes; a new role can be made and used with no release |
+| **1b** Organisation | Departments, teams, designations, heads, leads, reporting lines, transfers, history, invitations | An employee's whole history can be read back |
+| **1c** Roles and dashboard | The 16 default roles, role editor, navigation by permission, dashboard foundation with real figures only | Section 14's security tests that apply to it pass against the API directly |
+| **2a** Work | My Workspace, tasks, comments, files, history, workflows | Two people changing one task: one is told, nothing is lost |
+| **2b** Decisions | Approvals with maker-checker, escalation | Self-approval is refused by the database |
+| **2c** Notifications | In-app, email, preferences | Every type in section 8 that has a source |
+| **3a** Support | Extends the existing tickets | |
+| **3b** Sales | Leads to proposal, promotions, discount approval | |
+| **3c** HR | Employees, leave and attendance first, then recruitment | |
+| **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | |
+| **3e** Analytics | Datasets, reports, exports | |
+| **4** Enterprise | SLA automation, configurable workflows, forecasting, report builder, department performance | |
+
+After each slice: backend, frontend, migration, isolation and browser tests, deliberate breakage of its access rules, an upgrade
+rehearsal on a copy of real data, and the API documentation.
+
+**Default roles (16).** Support Engineer, Senior Support Engineer, Support Manager; Sales Executive, Senior Sales Executive,
+Sales Manager; HR Manager, Senior HR, Recruiting Manager, Recruiter; Security Engineer, Senior Security Engineer, Security
+Manager; Data Scientist, Senior Data Scientist, Business Administrator. They are data, and can be copied and changed. Super Admin
+is separate and protected.
+
+## 10. Risks
+
+| Risk | Answer |
+|---|---|
+| Converting the 36 functions opens or closes something by mistake | Keep `PlatformTeamsIT`'s team-by-endpoint matrix as the before and after, then retire it |
+| A support session gains internal permissions | Separate table and prefix, and a test that enumerates every support session's authorities |
+| An operator is locked out by the upgrade | Rehearse on a copy; one Super Admin must exist or the migration stops |
+| HR data (personal, pay-related, candidates) leaks | Own policies, no export by default, retention periods for candidates, files outside the tenant prefix |
+| Old and new backend cannot run together across 1a | Deploy with a stop, as V16 already requires |
+| Tenant behaviour changes | No change to tenant roles, permissions or tables, and the full existing suite on every slice |
+| 38 older browser tests already fail | They cannot show a regression past the step they stop at. Fixing them first is worth considering |
+| The brief is large | One slice at a time. Stopping after any slice leaves a working product |
+
+## Assumptions, unless the owner says otherwise
+
+1. **Tenant tickets stay the source.** Support extends them; customers' screens do not change.
+2. **Payroll is out.** "Payroll-related data preparation" means an approved attendance and leave export.
+3. **Data science** means datasets, reports, segments and simple forecasts inside the app, not a place to run code.
+4. **API security monitoring** starts from what is recorded: sign-ins, refusals and rate limits. Session monitoring adds
+   address and device to sessions.
+5. **Security work on a customer** uses the customer's own time-limited grant. There is no way round it.
+6. **Employee productivity** is measured from tasks and tickets. No monitoring of people's devices or screens.
+7. **Every brief item shown on a dashboard has real data behind it**, or is left off until it does.
+8. **Job titles are not access.** A designation is a label; a role grants permissions.
+9. **The HR Manager configures HR roles** only with HR permissions they hold themselves, and never their own.
+
+## As built in 1a
+
+- The application role has no rights on `control_center` tables at all and reaches them through functions, as it does support
+  tickets. Row-level security is on with no policies, as a second lock. This is simpler than section 6 and no weaker.
+- The existing `PLATFORM_` codes were kept, so that endpoints and screens did not change. New permissions start with `CC_`.
+- An assignment has no scope yet: scopes mean something only once there are departments, in 1b.
+- Super Admin is a flag on one role rather than a list of permissions, so a permission added later is included.
+
+## Decisions taken
+
+1. **Finance and Audit.** The brief has neither, but today Finance manages plans, invoices and payments, and Audit reads everything.
+   Proposed: keep both as default roles outside the five departments, so that billing work is not left to Super Admins alone.
+2. **The uncommitted Manager, Member and HR work.** Proposed: keep invitations and the sign-in anchor, and drop the levels, the HR role and
+   the Teams page. V18 has been applied only to one local database.
+3. **Order of department modules in Phase 3.** Proposed: Support first, because it already has customers' tickets in it.

@@ -83,6 +83,7 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
         for (String path : Set.of("/operators", "/audit-logs", "/audit-logs/export")) {
             reads.put(path, Set.of(ROOT, SECURITY, AUDIT));
         }
+        reads.put("/invitations", Set.of(ROOT, SECURITY, AUDIT));
         return reads;
     }
 
@@ -182,18 +183,27 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
 
     @Test
     void theDatabaseHoldsTheSameLine() {
-        Map<String, Set<String>> calls = Map.of(
-                "SELECT count(*) FROM platform_invoice_page(NULL, NULL, false, NULL, NULL, NULL, NULL, 1, 0)",
-                Set.of(ROOT, FINANCE, AUDIT),
-                "SELECT count(*) FROM platform_unapplied_payments()", Set.of(ROOT, FINANCE, AUDIT),
-                "SELECT count(*) FROM platform_feature_counts()", Set.of(ROOT, SALES, FINANCE, AUDIT),
-                "SELECT count(*) FROM platform_usage_page(NULL, NULL, 1, 0)", Set.of(ROOT, SUPPORT, SALES, AUDIT),
-                "SELECT platform_dashboard(now() - interval '1 day', now(), 'UTC')", Set.of(ROOT, ANALYTICS, AUDIT),
-                "SELECT platform_analytics(now() - interval '1 day', now(), 'UTC')", Set.of(ROOT, ANALYTICS, AUDIT),
-                "SELECT count(*) FROM platform_usage_totals()", Set.of(ROOT, ANALYTICS, AUDIT),
-                "SELECT count(*) FROM platform_support_tickets(NULL, NULL, 1, 0)", Set.of(ROOT, SUPPORT, AUDIT),
-                "SELECT count(*) FROM platform_operators()", Set.of(ROOT, SECURITY, AUDIT),
-                "SELECT platform_trial_summary('UTC')", Set.of(ROOT, SUPPORT, SALES, FINANCE, AUDIT));
+        Map<String, Set<String>> calls = new HashMap<>();
+        calls.put("SELECT count(*) FROM platform_invoice_page(NULL, NULL, false, NULL, NULL, NULL, NULL, 1, 0)",
+                Set.of(ROOT, FINANCE, AUDIT));
+        calls.put("SELECT count(*) FROM platform_unapplied_payments()",
+                Set.of(ROOT, FINANCE, AUDIT));
+        calls.put("SELECT count(*) FROM platform_feature_counts()",
+                Set.of(ROOT, SALES, FINANCE, AUDIT));
+        calls.put("SELECT count(*) FROM platform_usage_page(NULL, NULL, 1, 0)",
+                Set.of(ROOT, SUPPORT, SALES, AUDIT));
+        calls.put("SELECT platform_dashboard(now() - interval '1 day', now(), 'UTC')",
+                Set.of(ROOT, ANALYTICS, AUDIT));
+        calls.put("SELECT platform_analytics(now() - interval '1 day', now(), 'UTC')",
+                Set.of(ROOT, ANALYTICS, AUDIT));
+        calls.put("SELECT count(*) FROM platform_usage_totals()",
+                Set.of(ROOT, ANALYTICS, AUDIT));
+        calls.put("SELECT count(*) FROM platform_support_tickets(NULL, NULL, 1, 0)",
+                Set.of(ROOT, SUPPORT, AUDIT));
+        calls.put("SELECT count(*) FROM platform_operators()",
+                Set.of(ROOT, SECURITY, AUDIT));
+        calls.put("SELECT platform_trial_summary('UTC')",
+                Set.of(ROOT, SUPPORT, SALES, FINANCE, AUDIT));
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         calls.forEach((call, allowed) -> teams.forEach((team, session) -> {
             Runnable ask = () -> TenantContext.runAs(session.tenantId(), session.userId(),
@@ -202,7 +212,7 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
                 ask.run();
             } else {
                 assertThatThrownBy(ask::run).as("%s: %s", team, call).isInstanceOf(DataAccessException.class)
-                        .rootCause().hasMessageContaining("platform role required");
+                        .rootCause().hasMessageContaining("platform permission required");
             }
         }));
     }

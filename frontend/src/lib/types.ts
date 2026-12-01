@@ -1787,11 +1787,35 @@ export interface PlatformAnalytics {
   months: PlatformMonth[];
 }
 
+/** A Control Center role. Roles are data: nothing here or in the code depends on a particular one existing. */
+export interface ControlCenterRole {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  superAdmin: boolean;
+  active: boolean;
+  version: number;
+  holders: number;
+  permissions: string[];
+  /** Whether the reader may give it to someone. */
+  assignable: boolean;
+}
+
+export interface OperatorInvitation {
+  id: string;
+  email: string;
+  roleName: string;
+  expiresAt: string;
+}
+
 export interface PlatformOperator {
   userId: string;
   email: string;
   fullName: string;
-  role: string;
+  roles: string[];
+  roleNames: string[];
+  superAdmin: boolean;
   addedAt: string;
   deactivatedAt: string | null;
   addedBy: string | null;

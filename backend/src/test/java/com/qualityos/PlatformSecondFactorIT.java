@@ -38,10 +38,9 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
         root = register();
         fresh = register();
         makeOperator(root, "SUPER_ADMIN");
-        asDatabaseSuperuser().update("""
-                INSERT INTO platform_admins (user_id, role, reauthenticated_until)
-                VALUES (?, 'SUPER_ADMIN', now() + INTERVAL '1 hour')
-                """, fresh.userId());
+        bootstrap(fresh, "SUPER_ADMIN");
+        asDatabaseSuperuser().update("UPDATE platform_admins SET reauthenticated_until = now() + INTERVAL '1 hour' "
+                + "WHERE user_id = ?", fresh.userId());
     }
 
     private ResultActions login(Session session, Map<String, Object> body) throws Exception {

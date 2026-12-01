@@ -32,7 +32,7 @@ const time = (value: string) => new Date(value).toLocaleString("en-IN", { dateSt
 
 function TicketDialog({ ticket, onClose }: { ticket: SupportTicket; onClose: () => void }) {
   const refresh = useRefresh();
-  const manage = usePermission("PLATFORM_CUSTOMER_MANAGE");
+  const manage = usePermission("PLATFORM_SUPPORT_WORK");
   const [adding, setAdding] = useState<"note" | "reply" | null>(null);
   const [failure, setFailure] = useState("");
   const path = `/platform/support/tickets/${ticket.id}`;
@@ -155,7 +155,7 @@ function Tickets({ tenantId, status, onView }: { tenantId?: string; status?: str
 
 function Customer({ tenantId, onView }: { tenantId: string; onView: (ticket: SupportTicket) => void }) {
   const refresh = useRefresh();
-  const manage = usePermission("PLATFORM_CUSTOMER_MANAGE");
+  const manage = usePermission("PLATFORM_SUPPORT_WORK");
   const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
   const [opening, setOpening] = useState(false);
   const path = `/platform/organisations/${tenantId}`;

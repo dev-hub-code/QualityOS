@@ -95,11 +95,16 @@ public abstract class AbstractIntegrationTest {
 
     /** An operator with an authenticator already set up, as every Control Center test needs. */
     protected void makeOperator(Session session, String role) {
-        asDatabaseSuperuser().update("""
-                INSERT INTO platform_admins (user_id, role, reauthenticated_until)
-                VALUES (?, ?, now() + INTERVAL '1 hour')
-                """, session.userId(), role);
+        bootstrap(session, role);
+        asDatabaseSuperuser().update("UPDATE platform_admins SET reauthenticated_until = now() + INTERVAL '1 hour' "
+                + "WHERE user_id = ?", session.userId());
         enrolSecondFactor(session.userId());
+    }
+
+    /** As the database's administrator does it, replacing whatever role they had. */
+    protected void bootstrap(Session session, String role) {
+        asDatabaseSuperuser().queryForObject("SELECT control_center.bootstrap_operator(?, ?)::text", String.class,
+                session.userId(), role);
     }
 
     protected void enrolSecondFactor(UUID userId) {

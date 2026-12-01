@@ -175,7 +175,7 @@ public class PlatformController {
     }
 
     @GetMapping(value = "/analytics/export", produces = "text/csv")
-    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_EXPORT)
     public ResponseEntity<String> exportAnalytics(
             @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
         PlatformAnalytics figures = insights.exportAnalytics(from, to);
@@ -366,7 +366,7 @@ public class PlatformController {
         return ApiResponse.ok(insights.organisation(tenantId));
     }
 
-    @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
+    @PreAuthorize(Require.PLATFORM_INVOICE_MANAGE)
     @PostMapping("/organisations/{tenantId}/invoices")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<InvoiceResponse> raiseInvoice(
@@ -374,7 +374,7 @@ public class PlatformController {
         return ApiResponse.ok(platform.raiseInvoice(tenantId, request));
     }
 
-    @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
+    @PreAuthorize(Require.PLATFORM_INVOICE_MANAGE)
     @PostMapping("/organisations/{tenantId}/invoices/{invoiceId}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<PaymentResponse> recordPayment(
@@ -426,7 +426,7 @@ public class PlatformController {
     }
 
     /** What raising an invoice would bill, with any credit for unused time. Changes nothing. */
-    @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
+    @PreAuthorize(Require.PLATFORM_INVOICE_MANAGE)
     @GetMapping("/organisations/{tenantId}/invoice-preview")
     public ApiResponse<InvoicePreview> previewInvoice(@PathVariable UUID tenantId, @RequestParam UUID planId,
             @RequestParam Subscription.Cycle cycle,
@@ -447,10 +447,15 @@ public class PlatformController {
         return ApiResponse.ok(platform.refundUnapplied(tenantId, orderId, request));
     }
 
-    @PreAuthorize(Require.PLATFORM_ACCOUNT_MANAGE)
+    @PreAuthorize(Require.PLATFORM_EXTEND)
     @PostMapping("/organisations/{tenantId}/extend")
-    public ApiResponse<SubscriptionResponse> extend(@PathVariable UUID tenantId, @Valid @RequestBody ExtendRequest request) {
-        return ApiResponse.ok(platform.extend(tenantId, request.days(), request.reason()));
+    public ApiResponse<SubscriptionResponse> extend(@PathVariable UUID tenantId, @Valid @RequestBody ExtendRequest request,
+            Authentication operator) {
+        // Sales may lengthen a trial and nothing else.
+        boolean trialOnly = operator.getAuthorities().stream().noneMatch(held ->
+                Permissions.PLATFORM_BILLING_MANAGE.equals(held.getAuthority())
+                        || Permissions.PLATFORM_CUSTOMER_MANAGE.equals(held.getAuthority()));
+        return ApiResponse.ok(platform.extend(tenantId, request.days(), request.reason(), trialOnly));
     }
 
     @PreAuthorize(Require.PLATFORM_ACCOUNT_MANAGE)

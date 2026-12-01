@@ -47,6 +47,8 @@ const used = (count: number, limit: number | null) =>
 export default function PlatformOrganisationPage() {
   const billing = usePermission("PLATFORM_BILLING_MANAGE");
   const support = usePermission("PLATFORM_CUSTOMER_MANAGE");
+  const mayInvoice = usePermission("PLATFORM_INVOICE_MANAGE");
+  const mayExtendTrial = usePermission("PLATFORM_TRIAL_MANAGE");
   const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
   const seesSupport = usePermission("PLATFORM_SUPPORT_VIEW");
   const { organisationId } = useParams<{ organisationId: string }>();
@@ -73,12 +75,12 @@ export default function PlatformOrganisationPage() {
         title={data.name}
         subtitle="Figures only. The content of this organisation's quality records is not shown here."
       >
-        {(billing || support) && (
+        {(billing || support || (mayExtendTrial && trialRunning)) && (
           <Button variant="outline" onClick={() => setExtending(true)}>
             Extend
           </Button>
         )}
-        {billing && (
+        {mayInvoice && (
           <Button variant="outline" onClick={() => setInvoicing(true)}>
             Raise invoice
           </Button>
@@ -258,7 +260,7 @@ export default function PlatformOrganisationPage() {
                     {formatMoney(invoice.total)}
                   </TableCell>
                   <TableCell className="text-right min-w-36 whitespace-normal [&>*]:m-0.5">
-                    {billing && invoice.status === "ISSUED" && (
+                    {mayInvoice && invoice.status === "ISSUED" && (
                       <Button
                         size="sm"
                         variant="outline"

@@ -168,7 +168,7 @@ public class InvitationService {
             user = existing.get();
             auth.requirePassword(user, request.password());
         } else {
-            user = newUser(email, request);
+            user = newUser(email, request, passwordEncoder);
         }
         // The password is not enough for a session on an account with an authenticator, here as at sign-in. Asked
         // before the transaction below, which belongs to the organisation.
@@ -202,7 +202,7 @@ public class InvitationService {
         }));
     }
 
-    private User newUser(String email, AcceptInvitationRequest request) {
+    static User newUser(String email, AcceptInvitationRequest request, PasswordEncoder passwordEncoder) {
         if (request.fullName() == null || request.fullName().isBlank()) {
             throw new BusinessRuleException("Enter your name.");
         }

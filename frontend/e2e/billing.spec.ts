@@ -410,7 +410,7 @@ test("a critical action asks for the password again, continues, and shows in the
   await expect(page.getByRole("row", { name: email })).toBeVisible();
   await page.getByRole("button", { name: "Add operator" }).click();
   await page.getByLabel("Email of an existing, confirmed account").fill(colleague);
-  await page.getByLabel("Team").selectOption("BILLING_ADMIN");
+  await page.getByLabel("Role").selectOption("BILLING_ADMIN");
   await page.getByLabel("Reason").fill("Joined the billing team");
   await page.getByRole("button", { name: "Save" }).click();
 

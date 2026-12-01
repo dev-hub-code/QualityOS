@@ -67,7 +67,7 @@ public class TenantAccessService implements TenantAccessResolver {
             ORDER BY u.full_name
             """;
 
-    private static final String PLATFORM_ADMIN = "SELECT role FROM platform_admins WHERE user_id = ? AND deactivated_at IS NULL";
+    private static final String PLATFORM_ADMIN = "SELECT 1 FROM platform_admins WHERE user_id = ? AND deactivated_at IS NULL";
 
     private static final String OPEN_ACCOUNT = "SELECT 1 FROM users WHERE id = ? AND status <> 'DISABLED'";
 
@@ -111,9 +111,7 @@ public class TenantAccessService implements TenantAccessResolver {
             List<Boolean> grant = jdbc.queryForList(OPEN_GRANT, Boolean.class, grantId, tenantId);
             boolean open = !grant.isEmpty();
             boolean changes = open && Boolean.TRUE.equals(grant.getFirst());
-            boolean handlesCustomers = jdbc.queryForList(PLATFORM_ADMIN, String.class, operatorId).stream()
-                    .anyMatch(role -> Permissions.PLATFORM_ROLES.getOrDefault(role, Set.of())
-                            .contains(Permissions.PLATFORM_CUSTOMER_MANAGE));
+            boolean handlesCustomers = platformPermissions().contains(Permissions.PLATFORM_CUSTOMER_MANAGE);
             if (!open || !handlesCustomers || jdbc.queryForList(OPEN_ACCOUNT, Integer.class, operatorId).isEmpty()) {
                 return Optional.<Set<String>>empty();
             }
@@ -162,12 +160,17 @@ public class TenantAccessService implements TenantAccessResolver {
             }
             Set<String> granted = new HashSet<>(
                     plan.narrow(tenantId, rows.stream().filter(Objects::nonNull).collect(Collectors.toSet())));
-            jdbc.queryForList(PLATFORM_ADMIN, String.class, userId).forEach(role -> {
+            if (!jdbc.queryForList(PLATFORM_ADMIN, Integer.class, userId).isEmpty()) {
                 granted.add(Permissions.PLATFORM_ADMIN);
-                granted.addAll(Permissions.PLATFORM_ROLES.getOrDefault(role, Set.of()));
-            });
+                granted.addAll(platformPermissions());
+            }
             return Optional.of(granted);
         }));
+    }
+
+    /** The current user's own, and none for anyone who is not an active operator. */
+    private List<String> platformPermissions() {
+        return jdbc.queryForList("SELECT * FROM control_center.my_permissions()", String.class);
     }
 
     /** What the current member's roles give them, whatever the plan allows. Runs in the caller's transaction. */

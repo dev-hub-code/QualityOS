@@ -28,6 +28,8 @@ interface Paying {
 export default function PlatformOrganisationsPage() {
   const billing = usePermission("PLATFORM_BILLING_MANAGE");
   const support = usePermission("PLATFORM_CUSTOMER_MANAGE");
+  const mayInvoice = usePermission("PLATFORM_INVOICE_MANAGE");
+  const mayExtendTrial = usePermission("PLATFORM_TRIAL_MANAGE");
   const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
   const seesPlans = usePermission("PLATFORM_PLAN_VIEW");
   const refresh = useRefresh();
@@ -174,7 +176,7 @@ export default function PlatformOrganisationsPage() {
                 <TableCell>{formatDate(subscription.endsAt)}</TableCell>
                 {seesBilling && (
                 <TableCell>
-                  {billing && openInvoices.map((invoice) => (
+                  {mayInvoice && openInvoices.map((invoice) => (
                     <Button
                       key={invoice.id}
                       size="sm"
@@ -187,12 +189,12 @@ export default function PlatformOrganisationsPage() {
                 </TableCell>
                 )}
                 <TableCell className="min-w-36 whitespace-normal [&>*]:m-0.5">
-                  {(billing || support) && (
+                  {(billing || support || (mayExtendTrial && subscription.state === "TRIAL")) && (
                     <Button size="sm" variant="outline" disabled={pending} onClick={() => setExtending(tenantId)}>
                       Extend
                     </Button>
                   )}
-                  {billing && (
+                  {mayInvoice && (
                     <Button size="sm" variant="outline" disabled={pending} onClick={() => setInvoicing(tenantId)}>
                       Raise invoice
                     </Button>

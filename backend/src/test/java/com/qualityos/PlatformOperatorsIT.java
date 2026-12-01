@@ -81,7 +81,8 @@ class PlatformOperatorsIT extends MasterDataFixture {
     @Test
     void aSuperAdminAddsAnOperatorWhoGainsOnlyTheirRole() throws Exception {
         add(root, email(owner), "BILLING_ADMIN").andExpect(status().isNoContent());
-        as(owner, get("/api/v1/auth/me")).andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_BILLING_MANAGE")))
+        as(owner, get("/api/v1/auth/me")).andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_INVOICE_MANAGE")))
+                .andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_BILLING_MANAGE")))
                 .andExpect(jsonPath("$.data.permissions", not(hasItem("PLATFORM_OPERATOR_MANAGE"))));
         as(owner, get(PLATFORM + "/audit-logs")).andExpect(status().isForbidden());
         assertThat(asDatabaseSuperuser().queryForObject(
@@ -109,7 +110,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
     void theDatabaseItselfRefusesAnyoneButASuperAdmin() {
         assertThatThrownBy(() -> inside(owner, (() -> jdbc.queryForObject(
                 "SELECT platform_operator_add(?, 'SUPER_ADMIN')", String.class, email(owner)))))
-                .rootCause().hasMessageContaining("platform role required");
+                .rootCause().hasMessageContaining("platform permission required");
     }
 
     @Test
@@ -135,7 +136,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
         as(leaving, get(PLATFORM + "/dashboard")).andExpect(status().isForbidden());
         assertThatThrownBy(() -> inside(leaving, (() -> jdbc.queryForObject(
                 "SELECT count(*) FROM platform_operators()", Long.class))))
-                .rootCause().hasMessageContaining("platform role required");
+                .rootCause().hasMessageContaining("platform permission required");
     }
 
     @Test
@@ -163,7 +164,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
             pool.shutdown();
         }
         assertThat(asDatabaseSuperuser().queryForObject(
-                "SELECT count(*) FROM platform_admins WHERE role = 'SUPER_ADMIN' AND deactivated_at IS NULL", Long.class))
+                "SELECT count(*) FROM platform_admins WHERE control_center.is_super(user_id)", Long.class))
                 .isEqualTo(1L);
     }
 
@@ -312,6 +313,6 @@ class PlatformOperatorsIT extends MasterDataFixture {
     void anOrdinaryMemberCannotReadTheEmailLogAtTheDatabase() {
         assertThatThrownBy(() -> inside(owner, (() -> jdbc.queryForObject(
                 "SELECT count(*) FROM platform_email_page(NULL, NULL, FALSE, 10, 0)", Long.class))))
-                .rootCause().hasMessageContaining("platform role required");
+                .rootCause().hasMessageContaining("platform permission required");
     }
 }

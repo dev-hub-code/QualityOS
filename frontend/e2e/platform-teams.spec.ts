@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { signUp, unique } from "./helpers";
 import { makePlatformAdmin } from "./operators";
@@ -16,9 +15,7 @@ for (const [team, role, start, menu, closed] of TEAMS) {
     test.setTimeout(60_000);
     const email = `team-${unique()}@example.com`;
     await signUp(page, email);
-    makePlatformAdmin(email, true, false);
-    execFileSync("docker", ["compose", "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "qualityos", "-c",
-      `UPDATE platform_admins SET role = '${role}' WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`]);
+    makePlatformAdmin(email, true, false, role);
 
     const refused: string[] = [];
     page.on("response", (reply) => {

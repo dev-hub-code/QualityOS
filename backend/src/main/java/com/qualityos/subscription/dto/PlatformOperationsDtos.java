@@ -25,16 +25,18 @@ public final class PlatformOperationsDtos {
             @NotBlank @Size(max = 500) String reason) {
     }
 
+    /** Roles are left as they are when neither is given. {@code role} is the whole list when it is the only one. */
     public record ChangeOperatorRequest(
-            @NotBlank String role, @NotNull Boolean active, @NotBlank @Size(max = 500) String reason) {
+            String role, @Size(min = 1, max = 20) List<@NotBlank String> roles, @NotNull Boolean active,
+            @NotBlank @Size(max = 500) String reason) {
     }
 
     public record RetryEmailRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
     public record Operator(
-            UUID userId, String email, String fullName, String role, Instant addedAt, Instant deactivatedAt,
-            String addedBy, Instant lastActivity, String secondFactor) {
+            UUID userId, String email, String fullName, String role, List<String> roles, List<String> roleNames,
+            boolean superAdmin, Instant addedAt, Instant deactivatedAt, String addedBy, Instant lastActivity, String secondFactor) {
     }
 
     public record ResetSecondFactorRequest(@NotBlank @Size(max = 500) String reason) {

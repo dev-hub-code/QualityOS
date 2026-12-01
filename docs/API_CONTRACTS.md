@@ -408,8 +408,24 @@ choice of organisation, and the work runs under that organisation's tenant conte
 To make someone a platform administrator, an operator runs this as a database superuser:
 
 ```sql
-INSERT INTO platform_admins (user_id) SELECT id FROM users WHERE email = 'someone@example.com';
+SELECT control_center.bootstrap_operator(id, 'SUPER_ADMIN') FROM users WHERE email = 'someone@example.com';
 ```
+
+## Control Center access
+
+Under `/api/v1/control-center`. A change needs the password again, like the critical actions below. Breaking a rule of
+[PLATFORM_ADMIN.md](PLATFORM_ADMIN.md#operator-roles) is refused with 422, and a stale `version` or a taken code or name with 409.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /roles` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Every role with its permissions, how many hold it, and whether the caller may give it |
+| `POST /roles` | `CC_ROLE_MANAGE` | `code`, `name`, `description`, `permissions`, `reason` |
+| `PUT /roles/{id}` | `CC_ROLE_MANAGE` | `version`, `name`, `description`, `active`, `permissions`, `reason`. An inactive role gives nothing |
+| `GET /permissions` | `CC_ROLE_VIEW` | What a role can be given |
+| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | Role changes: `page`, `size` up to 100 |
+
+`PUT /api/v1/platform/operators/{id}` takes `roles`, the codes of every role to hold. Left out, they stay as they are.
+`role`, for one only, still works.
 
 ## Platform operations
 
@@ -752,6 +768,9 @@ an approved supplier's name, legal name or GSTIN needs approval again.
 | `POST /auth/second-factor/recovery-codes`, `.../disable` | `password` and `code`. Replaces the recovery codes, or turns it off |
 | `POST /users/{membershipId}/second-factor/reset` | `USER_MANAGE`, with the caller's `password`. `422` for oneself, an operator, or someone who also belongs to another organisation; `403` for someone with more access than the caller |
 | `POST /platform/accounts/second-factor/reset` | A Super Admin or Security resets a customer's lost authenticator, by `email`, with a `reason` |
+| `POST /platform/invitations` | Invites `email` to `role` (its code), with a `reason`. Needs the password again |
+| `POST /platform/invitations/{id}/resend` | A new link. The old one stops working. Needs the password again |
+| `POST /platform/invitations/{id}/revoke` | Withdraws it |
 | `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin or Security resets a lost authenticator, with a reason. `422` when Security names a Super Admin or themselves |
 
 ## Master data

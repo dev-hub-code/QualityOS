@@ -43,7 +43,7 @@ function AcceptForm({ token, preview }: { token: string; preview: InvitationPrev
         setSecondFactor(true);
         return;
       }
-      hardNavigate("/dashboard");
+      hardNavigate(token.startsWith("platform.") ? "/start" : "/dashboard");
     } catch (error) {
       setFormError(applyServerErrors(error, setError));
     }

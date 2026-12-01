@@ -242,7 +242,7 @@ is then read and changed under its own tenant context.
 ## Reading across organisations
 
 The Control Center needs search and totals across every organisation, which row-level security rightly refuses. Those
-reads are `SECURITY DEFINER` functions that check `platform_admins` themselves. Details of one organisation are still
+reads are `SECURITY DEFINER` functions that ask for a permission themselves, from the configurable roles in the `control_center` schema. Details of one organisation are still
 read under its own tenant context.
 
 ## Private to operators

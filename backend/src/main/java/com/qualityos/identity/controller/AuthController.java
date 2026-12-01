@@ -12,6 +12,7 @@ import com.qualityos.identity.dto.AuthDtos.PasswordResetRequest;
 import com.qualityos.identity.dto.AuthDtos.TokenRequest;
 import com.qualityos.identity.service.AccountEmailService;
 import com.qualityos.identity.service.InvitationService;
+import com.qualityos.identity.service.PlatformInvitations;
 import com.qualityos.identity.dto.AuthDtos.RefreshRequest;
 import com.qualityos.identity.dto.AuthDtos.RegisterRequest;
 import com.qualityos.identity.dto.AuthDtos.RegistrationPending;
@@ -44,8 +45,11 @@ public class AuthController {
     private final AuthService auth;
     private final AccountEmailService accountEmails;
     private final InvitationService invitations;
+    private final PlatformInvitations platformInvitations;
 
-    AuthController(AuthService auth, AccountEmailService accountEmails, InvitationService invitations) {
+    AuthController(AuthService auth, AccountEmailService accountEmails, InvitationService invitations,
+            PlatformInvitations platformInvitations) {
+        this.platformInvitations = platformInvitations;
         this.auth = auth;
         this.accountEmails = accountEmails;
         this.invitations = invitations;
@@ -132,12 +136,14 @@ public class AuthController {
     /** Tokens travel in request bodies here, because paths end up in access logs. */
     @PostMapping("/invitations/preview")
     public ApiResponse<InvitationPreview> previewInvitation(@Valid @RequestBody TokenRequest request) {
-        return ApiResponse.ok(invitations.preview(request.token()));
+        return ApiResponse.ok(PlatformInvitations.handles(request.token())
+                ? platformInvitations.preview(request.token()) : invitations.preview(request.token()));
     }
 
     @PostMapping("/invitations/accept")
     public ResponseEntity<ApiResponse<?>> acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request) {
-        return answer(invitations.accept(request));
+        return answer(PlatformInvitations.handles(request.token())
+                ? platformInvitations.accept(request) : invitations.accept(request));
     }
 
     @GetMapping("/me")

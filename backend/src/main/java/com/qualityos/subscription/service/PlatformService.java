@@ -228,8 +228,8 @@ public class PlatformService {
         return inside(tenant, () -> subscriptions.previewCustom(plan, cycle, amount));
     }
 
-    public SubscriptionResponse extend(UUID tenant, int days, String reason) {
-        return inside(tenant, "EXTEND", reason, () -> subscriptions.extend(days));
+    public SubscriptionResponse extend(UUID tenant, int days, String reason, boolean trialOnly) {
+        return inside(tenant, "EXTEND", reason, () -> subscriptions.extend(days, trialOnly));
     }
 
     public SubscriptionResponse endTrial(UUID tenant, String reason) {

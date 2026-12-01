@@ -1,5 +1,6 @@
 package com.qualityos.subscription.controller;
 
+import com.qualityos.common.security.Permissions;
 import com.qualityos.common.response.ApiResponse;
 import com.qualityos.common.job.JobMonitor;
 import com.qualityos.common.security.Permissions.Require;
@@ -14,6 +15,7 @@ import com.qualityos.subscription.dto.PlatformOperationsDtos.ReauthenticateReque
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ResetAccountSecondFactorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ResetSecondFactorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.RetryEmailRequest;
+import com.qualityos.identity.service.PlatformInvitations.OpenInvitation;
 import com.qualityos.subscription.service.PlatformOperations;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -78,6 +80,33 @@ class PlatformOperationsController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeOperator(@PathVariable UUID userId, @Valid @RequestBody ChangeOperatorRequest request) {
         operations.change(userId, request);
+    }
+
+    @GetMapping("/invitations")
+    @PreAuthorize(Require.PLATFORM_AUDIT_VIEW)
+    public ApiResponse<List<OpenInvitation>> invitations() {
+        return ApiResponse.ok(operations.invitations());
+    }
+
+    @PostMapping("/invitations")
+    @PreAuthorize(Require.PLATFORM_OPERATOR_MANAGE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void invite(@Valid @RequestBody AddOperatorRequest request) {
+        operations.invite(request);
+    }
+
+    @PostMapping("/invitations/{id}/resend")
+    @PreAuthorize(Require.PLATFORM_OPERATOR_MANAGE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendInvitation(@PathVariable UUID id) {
+        operations.resendInvitation(id);
+    }
+
+    @PostMapping("/invitations/{id}/revoke")
+    @PreAuthorize(Require.PLATFORM_OPERATOR_MANAGE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeInvitation(@PathVariable UUID id) {
+        operations.revokeInvitation(id);
     }
 
     @PostMapping("/operators/{userId}/second-factor/reset")
@@ -151,7 +180,7 @@ class PlatformOperationsController {
     }
 
     @PostMapping("/organisations/{tenantId}/notifications/{notificationId}/retry-email")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void retryEmail(
             @PathVariable UUID tenantId, @PathVariable UUID notificationId, @Valid @RequestBody RetryEmailRequest request) {

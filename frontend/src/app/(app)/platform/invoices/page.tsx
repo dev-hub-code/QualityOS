@@ -68,7 +68,7 @@ function InvoiceDetails({ row, onClose }: { row: PlatformInvoice; onClose: () =>
 }
 
 export default function PlatformInvoicesPage() {
-  const billing = usePermission("PLATFORM_BILLING_MANAGE");
+  const billing = usePermission("PLATFORM_INVOICE_MANAGE");
   const [filter, setFilter] = useState(NO_FILTER);
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState<PlatformInvoice | null>(null);

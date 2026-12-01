@@ -16,6 +16,7 @@ const show = (page: ReactNode) =>
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({
+    permissions: [],
     mrr: 1, arr: 12, collected: 1180, refunded: 118, netCollected: 1062, collectionRate: 50, outstanding: 0,
     outstandingInvoices: 0, plans: [], months: [], revenueByPlan: [], revenueLost: 0, averageRevenue: null,
     newCustomers: 0, lostCustomers: 0, openingCustomers: 0, converted: 0, registered: 0, organisations: 0, active: 0,

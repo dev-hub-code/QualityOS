@@ -22,6 +22,7 @@ import { formatMoney } from "@/components/billing/subscription-banner";
 import { usePeriod } from "@/components/platform/period-select";
 import { Details, PageHeader, QueryState, Section } from "@/components/records/parts";
 import { buttonVariants } from "@/components/ui/button";
+import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { PlatformAnalytics, UsageTotals } from "@/lib/types";
 
@@ -66,6 +67,7 @@ function UsageTotalsSection() {
 }
 
 export default function PlatformAnalyticsPage() {
+  const mayExport = usePermission("PLATFORM_ANALYTICS_EXPORT");
   const { query, controls } = usePeriod();
   const { data, error } = useQuery({
     queryKey: ["/platform/analytics", query],
@@ -78,9 +80,11 @@ export default function PlatformAnalyticsPage() {
         title="Analytics"
         subtitle="All amounts are in rupees. Recurring figures are without GST. Recurring figures are as they stood at the end of the period."
       >
-        <a className={buttonVariants({ variant: "outline" })} href={`/api/v1/platform/analytics/export?${query}`}>
-          Export CSV
-        </a>
+        {mayExport && (
+          <a className={buttonVariants({ variant: "outline" })} href={`/api/v1/platform/analytics/export?${query}`}>
+            Export CSV
+          </a>
+        )}
       </PageHeader>
       <UsageTotalsSection />
       {controls}

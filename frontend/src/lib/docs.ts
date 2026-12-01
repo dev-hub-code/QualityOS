@@ -1315,7 +1315,8 @@ export const DOC_PAGES: DocPage[] = [
         title: "Good to know",
         list: [
           "The Control Center link only appears for platform administrators.",
-          "Each operator belongs to a team: Super Admin, Support, Sales, Finance, Audit, Security or Data analytics. A team sees only its own pages, and only a Super Admin changes who is in it.",
+          "What an operator sees and does comes from their roles. A role is a list of permissions, and someone can hold several. Nobody can change their own roles, or give anyone access they do not have themselves.",
+          "Invite someone under Operators. They get an email, choose a password, and need no organisation of their own.",
           "Critical actions ask for your password again, then allow 10 minutes.",
           "An operator can turn on two-factor authentication under My account. Signing in then asks for a code from it as well as the password. A Super Admin can reset it for a lost phone, and a customer's too when their own organisation cannot.",
           "Support sees account and billing facts only, and support notes are never shown to customers.",

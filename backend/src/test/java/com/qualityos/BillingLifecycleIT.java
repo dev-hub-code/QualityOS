@@ -459,10 +459,10 @@ class BillingLifecycleIT extends AbstractIntegrationTest {
     @Test
     void moreTimeForALapsedOrganisationStartsNow() throws Exception {
         ended("60 days");
-        as(() -> subscriptions.extend(14) == null ? 0 : 1);
+        as(() -> subscriptions.extend(14, false) == null ? 0 : 1);
         assertThat(state()).isEqualTo("TRIAL");
         assertThat(daysLeft()).isBetween(13L, 14L);
-        as(() -> subscriptions.extend(7) == null ? 0 : 1);
+        as(() -> subscriptions.extend(7, false) == null ? 0 : 1);
         assertThat(daysLeft()).as("added to what is left").isBetween(20L, 21L);
     }
 

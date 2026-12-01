@@ -19,7 +19,7 @@ const time = (value: string) => new Date(value).toLocaleString("en-IN", { dateSt
 export default function PlatformEmailLogsPage() {
   const refresh = useRefresh();
   const { data: me } = useMe();
-  const manage = me?.permissions.includes("PLATFORM_CUSTOMER_MANAGE") ?? false;
+  const manage = me?.permissions.includes("PLATFORM_SUPPORT_WORK") ?? false;
   const [q, setQ] = useState("");
   const [state, setState] = useState("");
   const [page, setPage] = useState(0);

@@ -16,7 +16,7 @@ class ModuleBoundariesTest {
     static final List<String> MODULES = List.of(
             "identity", "organization", "supplier", "material", "product", "purchaseorder", "materialreceipt",
             "inspection", "notification", "quality", "traceability", "recall", "calibration", "auditmanagement", "reporting", "subscription",
-            "production");
+            "production", "controlcenter");
 
     private static final JavaClasses CLASSES = new ClassFileImporter()
             .withImportOption(new ImportOption.DoNotIncludeTests())
@@ -37,6 +37,23 @@ class ModuleBoundariesTest {
         noClasses().that().resideInAPackage("com.qualityos.common..")
                 .should().dependOnClassesThat().resideInAnyPackage(
                         MODULES.stream().map(m -> "com.qualityos." + m + "..").toArray(String[]::new))
+                .check(CLASSES);
+    }
+
+    /** The company's own records and customers' records never meet in code, either way but through the platform. */
+    @Test
+    void noCustomerModuleUsesTheControlCenter() {
+        noClasses().that().resideOutsideOfPackage("com.qualityos.controlcenter..")
+                .should().dependOnClassesThat().resideInAPackage("com.qualityos.controlcenter..")
+                .check(CLASSES);
+    }
+
+    @Test
+    void theControlCenterUsesNoManufacturingModule() {
+        noClasses().that().resideInAPackage("com.qualityos.controlcenter..")
+                .should().dependOnClassesThat().resideInAnyPackage(MODULES.stream()
+                        .filter(module -> !List.of("identity", "subscription", "controlcenter").contains(module))
+                        .map(module -> "com.qualityos." + module + "..").toArray(String[]::new))
                 .check(CLASSES);
     }
 

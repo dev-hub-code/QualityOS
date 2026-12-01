@@ -7,9 +7,10 @@ import { sealedForSql, TEST_SECRET, totp } from "./second-factor";
  * Being a platform administrator can only be granted in the database, on purpose. The operator gets an
  * authenticator app already set up, unless a test wants to watch that happen.
  */
-export function makePlatformAdmin(email: string, recentlyConfirmed = true, enrolled = true) {
+export function makePlatformAdmin(email: string, recentlyConfirmed = true, enrolled = true, role = "SUPER_ADMIN") {
   const statements = [
-    `INSERT INTO platform_admins (user_id, reauthenticated_until) SELECT id, ${recentlyConfirmed ? "now() + INTERVAL '1 hour'" : "NULL"} FROM users WHERE email = '${email}'`,
+    `SELECT control_center.bootstrap_operator(id, '${role}') FROM users WHERE email = '${email}'`,
+    `UPDATE platform_admins SET reauthenticated_until = ${recentlyConfirmed ? "now() + INTERVAL '1 hour'" : "NULL"} WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`,
   ];
   if (enrolled) {
     statements.push(

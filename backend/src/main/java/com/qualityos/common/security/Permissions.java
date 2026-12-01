@@ -33,7 +33,10 @@ public final class Permissions {
     public static final String RECALL_CLOSE = "RECALL_CLOSE";
     public static final String REPORT_VIEW = "REPORT_VIEW";
     public static final String SUBSCRIPTION_MANAGE = "SUBSCRIPTION_MANAGE";
-    /** Not a role permission: held by those listed in platform_admins, whichever organisation they sign in to. */
+    /**
+     * Not a role permission: held by those listed in platform_admins, whichever organisation they sign in to. The other
+     * PLATFORM_ and CC_ permissions come from the roles in the control_center schema.
+     */
     public static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
     public static final String PLATFORM_BILLING_MANAGE = "PLATFORM_BILLING_MANAGE";
     public static final String PLATFORM_CUSTOMER_MANAGE = "PLATFORM_CUSTOMER_MANAGE";
@@ -48,25 +51,15 @@ public final class Permissions {
     public static final String PLATFORM_SUPPORT_VIEW = "PLATFORM_SUPPORT_VIEW";
     public static final String PLATFORM_SYSTEM_VIEW = "PLATFORM_SYSTEM_VIEW";
     public static final String PLATFORM_SECOND_FACTOR_RESET = "PLATFORM_SECOND_FACTOR_RESET";
-    /** What each of the platform's teams may read and change. PLATFORM_ADMIN on its own opens nothing. */
-    public static final Map<String, Set<String>> PLATFORM_ROLES = Map.of(
-            "SUPER_ADMIN", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_BILLING_VIEW, PLATFORM_USAGE_VIEW,
-                    PLATFORM_ANALYTICS_VIEW, PLATFORM_SUPPORT_VIEW, PLATFORM_SYSTEM_VIEW, PLATFORM_AUDIT_VIEW,
-                    PLATFORM_BILLING_MANAGE, PLATFORM_CUSTOMER_MANAGE, PLATFORM_OPERATOR_MANAGE,
-                    PLATFORM_SETTINGS_MANAGE, PLATFORM_SECOND_FACTOR_RESET),
-            // Support
-            "SUPPORT_ADMIN", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_USAGE_VIEW, PLATFORM_SUPPORT_VIEW,
-                    PLATFORM_CUSTOMER_MANAGE),
-            "SALES", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_USAGE_VIEW),
-            // Finance
-            "BILLING_ADMIN", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_BILLING_VIEW,
-                    PLATFORM_BILLING_MANAGE),
-            // Audit
-            "READ_ONLY_AUDITOR", Set.of(PLATFORM_CUSTOMER_VIEW, PLATFORM_PLAN_VIEW, PLATFORM_BILLING_VIEW,
-                    PLATFORM_USAGE_VIEW, PLATFORM_ANALYTICS_VIEW, PLATFORM_SUPPORT_VIEW, PLATFORM_SYSTEM_VIEW,
-                    PLATFORM_AUDIT_VIEW),
-            "SECURITY_ADMIN", Set.of(PLATFORM_AUDIT_VIEW, PLATFORM_SECOND_FACTOR_RESET),
-            "DATA_ANALYST", Set.of(PLATFORM_ANALYTICS_VIEW));
+    /** Tickets and emails: what everyone in Support does. Changing a customer's account is PLATFORM_CUSTOMER_MANAGE. */
+    public static final String PLATFORM_SUPPORT_WORK = "PLATFORM_SUPPORT_WORK";
+    /** Invoices and payments: what everyone in Finance does. The rest of billing is PLATFORM_BILLING_MANAGE. */
+    public static final String PLATFORM_INVOICE_MANAGE = "PLATFORM_INVOICE_MANAGE";
+    public static final String PLATFORM_TRIAL_MANAGE = "PLATFORM_TRIAL_MANAGE";
+    public static final String PLATFORM_ANALYTICS_EXPORT = "PLATFORM_ANALYTICS_EXPORT";
+    public static final String CC_ROLE_VIEW = "CC_ROLE_VIEW";
+    public static final String CC_ROLE_MANAGE = "CC_ROLE_MANAGE";
+
     /**
      * Never held in a support session, even one the organisation lets make changes: who has access, billing, costs,
      * and every approval, closure and sign-off. Those are the organisation's own people's decisions.
@@ -77,7 +70,7 @@ public final class Permissions {
     /** Whether a support session that may make changes holds this permission. A new approval is left out by its name. */
     public static boolean supportMayHold(String code) {
         return !NEVER_BY_SUPPORT.contains(code) && !code.endsWith("_APPROVE") && !code.endsWith("_CLOSE")
-                && !code.startsWith("PLATFORM_");
+                && !code.startsWith("PLATFORM_") && !code.startsWith("CC_");
     }
 
     public static final String CALIBRATION_MANAGE = "CALIBRATION_MANAGE";
@@ -148,6 +141,14 @@ public final class Permissions {
         public static final String RECALL_CLOSE = "hasAuthority('RECALL_CLOSE')";
         public static final String REPORT_VIEW = "hasAuthority('REPORT_VIEW')";
         public static final String SUBSCRIPTION_MANAGE = "hasAuthority('SUBSCRIPTION_MANAGE')";
+        public static final String PLATFORM_SUPPORT_WORK = "hasAuthority('PLATFORM_SUPPORT_WORK')";
+        public static final String PLATFORM_INVOICE_MANAGE = "hasAuthority('PLATFORM_INVOICE_MANAGE')";
+        public static final String PLATFORM_ANALYTICS_EXPORT = "hasAuthority('PLATFORM_ANALYTICS_EXPORT')";
+        public static final String CC_ROLE_VIEW = "hasAuthority('CC_ROLE_VIEW')";
+        public static final String CC_ROLE_LIST = "hasAnyAuthority('CC_ROLE_VIEW', 'PLATFORM_OPERATOR_MANAGE')";
+        public static final String CC_ROLE_MANAGE = "hasAuthority('CC_ROLE_MANAGE')";
+        public static final String PLATFORM_EXTEND =
+                "hasAnyAuthority('PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'PLATFORM_TRIAL_MANAGE')";
         public static final String PLATFORM_ADMIN = "hasAuthority('PLATFORM_ADMIN')";
         public static final String PLATFORM_CUSTOMER_VIEW = "hasAuthority('PLATFORM_CUSTOMER_VIEW')";
         public static final String PLATFORM_PLAN_VIEW = "hasAuthority('PLATFORM_PLAN_VIEW')";

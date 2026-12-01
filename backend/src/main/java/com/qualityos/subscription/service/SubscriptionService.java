@@ -523,8 +523,11 @@ public class SubscriptionService {
 
     /** Runs under the organisation being given the time, and leaves a trace that it can read. */
     @Transactional
-    public SubscriptionResponse extend(int days) {
+    public SubscriptionResponse extend(int days, boolean trialOnly) {
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
+        if (trialOnly && subscription.getStatus() != Subscription.Status.TRIALING) {
+            throw new BusinessRuleException("Your team can only extend a trial.");
+        }
         subscription.extend(Duration.ofDays(days));
         audit.record(subscription.getStatus() == Subscription.Status.TRIALING ? "TRIAL_EXTENDED" : "SUBSCRIPTION_EXTENDED",
                 "Subscription", subscription.getId(), null, Map.of("days", days));

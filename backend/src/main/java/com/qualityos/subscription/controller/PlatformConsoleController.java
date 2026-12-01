@@ -88,14 +88,14 @@ class PlatformConsoleController {
     }
 
     @PostMapping("/support/tickets")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void open(@Valid @RequestBody OpenTicketRequest request) {
         console.open(request);
     }
 
     @PutMapping("/support/tickets/{id}/status")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeStatus(@PathVariable UUID id, @Valid @RequestBody TicketStatusRequest request) {
         console.changeStatus(id, request);
@@ -108,7 +108,7 @@ class PlatformConsoleController {
     }
 
     @PostMapping("/support/tickets/{id}/notes")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void addNote(@PathVariable UUID id, @Valid @RequestBody AddNoteRequest request) {
         console.addNote(id, request);

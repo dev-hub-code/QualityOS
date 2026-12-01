@@ -114,13 +114,16 @@ an operator of a customer organisation into it.
 ## Bootstrap
 
 The first operator cannot be created by the application, on purpose. Register the account normally, then run this as a
-database superuser. Later operators are added under Operators by a Super Admin.
+database superuser. Everyone later is invited or added under Operators.
 
 ```sql
-INSERT INTO platform_admins (user_id, role) SELECT id, 'SUPER_ADMIN' FROM users WHERE email = 'someone@example.com';
+SELECT control_center.bootstrap_operator(id, 'SUPER_ADMIN') FROM users WHERE email = 'someone@example.com';
 ```
 
-An account must belong to an organisation to sign in, so a dedicated operator registers one too. Delete that
+An account must belong to an organisation to sign in. Invited people belong to a reserved one, `Platform
+team`, which V18 makes. They have no role in it, it has no subscription, and so it is no customer and has no records.
+
+The first operator registers an organisation of their own. Delete that
 organisation's subscription so that it stops being a customer: it then has no plan or state, and no Control Center list
 or count includes it except the audit, email and notification logs. Its members see only their account settings and
 documentation, and its records are read-only.
@@ -131,36 +134,58 @@ DELETE FROM subscriptions WHERE tenant_id = (
 ```
 
 The same statement is the recovery process if no Super Admin can sign in. The application refuses to remove or demote
-the last active Super Admin, so this only arises when that account is lost. For a deactivated row, run
-`UPDATE platform_admins SET deactivated_at = NULL, role = 'SUPER_ADMIN' WHERE user_id = ...` instead. If the last
+the last active Super Admin, so this only arises when that account is lost. The same call
+brings back a deactivated operator, and replaces whatever roles they had. The application cannot make it. If the last
 Super Admin has lost their phone, `DELETE FROM user_second_factors WHERE user_id = ...` lets them sign in
 with their password alone.
 
 ## Operator roles
 
-Each operator belongs to one of the platform's teams, which decides what they may read and change. Only a Super Admin adds,
-moves or removes a team's users, on the Operators page.
+Roles are data, in the `control_center` schema (V19). A role is a list of permissions, an operator can hold several, and what
+they may do is the sum. No code and no database function names a role: endpoints and functions each ask for a permission.
+Adding or changing a role needs no release, and takes effect on the next request. Until the role editor of slice 1c, roles
+are made and changed through the [API](API_CONTRACTS.md).
 
-| Team | Code | Can read | Can change |
+These come with it. Everyone kept exactly what they had before V19.
+
+| Role | Code | Can read | Can change |
 |---|---|---|---|
-| Super Admin | `SUPER_ADMIN` | Everything | Everything, including every team's users |
+| Super Admin | `SUPER_ADMIN` | Everything | Everything, including permissions added later. It cannot be edited |
 | Support | `SUPPORT_ADMIN` | Customers, usage, tickets, announcements, email log | Suspend, reactivate, extend, end a trial, tickets, announcements, retry an email, support sessions |
 | Sales | `SALES` | Customers, plans, features, usage | Nothing |
 | Finance | `BILLING_ADMIN` | Customers, plans, features, invoices, payments, billing notices | Plans, features, invoices, payments, subscriptions |
 | Audit | `READ_ONLY_AUDITOR` | Everything | Nothing |
-| Security | `SECURITY_ADMIN` | Operators, audit log | Reset an authenticator, except their own or a Super Admin's |
+| Security | `SECURITY_ADMIN` | Operators, roles, audit log | Reset an authenticator, except their own or a Super Admin's |
 | Data analytics | `DATA_ANALYST` | Dashboard, analytics, usage totals: no organisation's own figures | Nothing |
+
+The database holds these rules, whatever the application does:
+
+- Nobody changes their own roles, or a role they hold. Leaving is allowed.
+- Nobody gives, takes away or edits a permission they do not hold. Someone who holds more than you is not yours to change,
+  deactivate or bring back.
+- Only a Super Admin makes a Super Admin, and the last one cannot leave or be demoted.
+- A role given to someone ends rather than disappears, so who could do what on a day can be answered.
+- A role change needs the password again and a reason. Its event is written in the same step, in `control_center.audit_events`,
+  which no customer can read and the application cannot write to directly.
+
+A role with few permissions may be listed in a menu whose pages also call for others. The page then says so.
+
+### Invitations
+
+The link works once, for seven days, for the address it was sent to, and only while whoever sent it could still give
+that role. Sending it again or withdrawing it stops the old link. An existing account proves itself with its password, and with its
+code if it has an authenticator. Deactivating an invited person ends their session and their sign-in.
 
 The organisation list and page are shared by several teams. The server leaves invoices and payments out for a team that
 does not see billing, refuses it the unpaid filter and never sorts by what is owed. Usage and recent activity are left out the
 same way. The audit log is not filtered by area, so Security sees entries about billing in it. Each database function checks
-the team too (V17). Being an operator opens nothing by itself: an endpoint must name its area (`PlatformTeamsIT`).
+the permission too. Being an operator opens nothing by itself: an endpoint must name its area (`PlatformTeamsIT`).
 
-Roles come from `platform_admins` on every request. Removing someone takes effect on their next request.
+Permissions are read on every request. Removing someone takes effect on their next request.
 
 ## Re-authentication
 
-Adding or changing an operator, saving or archiving a plan, raising an invoice, recording a payment, cancelling, and
+Inviting, adding or changing an operator, saving or archiving a plan, raising an invoice, recording a payment, cancelling, and
 suspending or reactivating an organisation need the password again, then allow 10 minutes. The time is held in the
 database, and wrong passwords count towards the normal sign-in lockout.
 

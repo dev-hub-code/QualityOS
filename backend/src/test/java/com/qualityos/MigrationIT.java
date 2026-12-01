@@ -140,7 +140,7 @@ class MigrationIT extends AbstractIntegrationTest {
                     SELECT c.conrelid::regclass::text AS tbl, a.attname AS col
                     FROM pg_constraint c
                     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[array_length(c.conkey, 1)]
-                    WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+                    WHERE c.contype = 'f' AND c.connamespace IN ('public'::regnamespace, 'control_center'::regnamespace)
                 ), idx AS (
                     SELECT i.indrelid::regclass::text AS tbl, array_agg(a.attname ORDER BY k.n) AS cols
                     FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum, n)

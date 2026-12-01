@@ -10,6 +10,7 @@ import { OrganizationForm } from "@/components/app/organization-form";
 import { OrganizationLogoSettings } from "@/components/app/organization-logo";
 import { applyServerErrors } from "@/components/forms/apply-server-errors";
 import { Field, FormError } from "@/components/forms/field";
+import { SecondFactorSettings } from "@/components/platform/second-factor-setup";
 import { Button } from "@/components/ui/button";
 import { useMe, usePermission } from "@/hooks/use-me";
 import { api, hardNavigate } from "@/lib/api";
@@ -152,6 +153,7 @@ export default function AccountSettingsPage() {
         </h2>
         <ChangePasswordForm />
       </section>
+      {me?.permissions.includes("PLATFORM_ADMIN") && <SecondFactorSettings />}
       {customer && (
         <section>
           <NotificationPreferences />

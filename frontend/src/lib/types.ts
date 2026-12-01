@@ -1784,7 +1784,7 @@ export interface PlatformOperator {
   deactivatedAt: string | null;
   addedBy: string | null;
   lastActivity: string | null;
-  /** Whether the operator has an authenticator app: without one, the Control Center is closed to them. */
+  /** Whether the operator has set up an authenticator app, which is their choice. */
   secondFactor: "NONE" | "PENDING" | "ENROLLED";
 }
 

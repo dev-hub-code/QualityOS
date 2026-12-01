@@ -152,8 +152,8 @@ export default function PlatformOperatorsPage() {
           extra={
             change.authenticator ? (
               <p className="text-sm text-muted-foreground">
-                For a lost phone. They are told by email, and set up a new authenticator app the next time they open
-                the Control Center.
+                For a lost phone. They are told by email, and sign in with their password alone until they set up a
+                new authenticator app.
               </p>
             ) : undefined
           }

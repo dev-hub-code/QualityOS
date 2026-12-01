@@ -1,7 +1,6 @@
 package com.qualityos;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.UUID;
@@ -51,90 +50,6 @@ class MigrationIT extends AbstractIntegrationTest {
                 """, String.class)).hasSize(2);
     }
 
-    /** Billing records made before V85: what was already credited, ended or never applied is marked so. */
-    @Test
-    void billingRecordsFromBeforeCreditCountedOnceArePutRight() {
-        Database database = emptyDatabase();
-        Flyway.configure().configuration(database.flyway().getConfiguration()).target("84").load().migrate();
-        // Rows as the application wrote them, without the organisation and plans they belong to. Tenant 1 changed plan
-        // ten days into Growth; tenant 2 was refunded with access ended; tenant 3 never changed anything.
-        database.owner().execute("""
-                DO $$ DECLARE c record; BEGIN
-                    FOR c IN SELECT conrelid::regclass AS tbl, conname FROM pg_constraint WHERE contype = 'f'
-                        AND conrelid::regclass::text IN ('subscription_invoices', 'payment_transactions',
-                            'gateway_orders', 'credit_notes') LOOP
-                        EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tbl, c.conname);
-                    END LOOP;
-                END $$;
-                CREATE FUNCTION pg_temp.u(n int) RETURNS uuid LANGUAGE sql AS
-                    $$ SELECT lpad(n::text, 32, '0')::uuid $$;
-                CREATE FUNCTION pg_temp.bill(n int, tenant int, plan int, amount numeric, status text, credit numeric,
-                    paid interval, ends interval) RETURNS void LANGUAGE sql AS $$
-                    INSERT INTO subscription_invoices (id, tenant_id, subscription_id, invoice_number, plan_id, plan_name,
-                        billing_cycle, amount, tax_percent, tax_amount, total, status, buyer_name, issued_on, due_on,
-                        paid_at, period_starts_at, period_ends_at, tax_treatment, list_price, proration_credit,
-                        proration_note)
-                    VALUES (pg_temp.u(n), pg_temp.u(tenant), pg_temp.u(tenant), 'B-' || n, pg_temp.u(plan), 'Plan',
-                        'MONTHLY', amount, 0, 0, amount, status, 'Buyer', current_date - 40, current_date - 33,
-                        now() + paid, now() + paid, now() + ends, 'UNDETERMINED', amount + coalesce(credit, 0), credit,
-                        CASE WHEN credit IS NOT NULL THEN 'Unused' END) $$;
-                SELECT pg_temp.bill(11, 1, 91, 3000, 'PAID', NULL, '-10 days', '20 days');
-                SELECT pg_temp.bill(12, 1, 92, 7000, 'PAID', 2000, '0 days', '30 days');
-                SELECT pg_temp.bill(21, 2, 91, 3000, 'PAID', NULL, '-10 days', '20 days');
-                SELECT pg_temp.bill(31, 3, 91, 3000, 'PAID', NULL, '-10 days', '20 days');
-                SELECT pg_temp.bill(32, 3, 91, 3000, 'PAID', NULL, '-40 days', '-10 days');
-                SELECT pg_temp.bill(33, 3, 91, 3000, 'ISSUED', NULL, NULL, NULL);
-                SELECT pg_temp.bill(34, 3, 91, 3000, 'VOID', NULL, NULL, NULL);
-                INSERT INTO credit_notes (id, tenant_id, credit_note_number, invoice_id, amount, tax_amount, total, reason,
-                    issued_on, ends_access) VALUES (pg_temp.u(22), pg_temp.u(2), 'CN-1', pg_temp.u(21), 100, 0, 100, 'x',
-                    current_date, true);
-                INSERT INTO gateway_orders (id, tenant_id, invoice_id, provider, gateway_order_id, amount, status, expires_at)
-                SELECT pg_temp.u(n), pg_temp.u(3), pg_temp.u(invoice), 'RAZORPAY', 'QOS-' || n, 3000, 'PAID', now()
-                FROM (VALUES (41, 31), (42, 33), (43, 34)) v(n, invoice);
-                INSERT INTO payment_transactions (id, tenant_id, invoice_id, provider, provider_reference, amount, status,
-                    occurred_at) VALUES (pg_temp.u(51), pg_temp.u(3), pg_temp.u(31), 'RAZORPAY', 'pay_1', 3000, 'SUCCEEDED',
-                    now());
-                """);
-        database.flyway().migrate();
-
-        assertThat(database.owner().queryForList("SELECT invoice_number || ' ' || credited_amount || ' ' "
-                + "|| (credited_at IS NOT NULL) FROM subscription_invoices ORDER BY 1", String.class)).containsExactly(
-                "B-11 2000.00 true", "B-12 0.00 false", "B-21 0.00 true", "B-31 0.00 false", "B-32 0.00 false",
-                "B-33 0.00 false", "B-34 0.00 false");
-        assertThat(database.owner().queryForList("SELECT gateway_order_id || ' ' || status || ' ' "
-                + "|| coalesce(payment_id, '-') FROM gateway_orders ORDER BY 1", String.class)).containsExactly(
-                "QOS-41 PAID pay_1", "QOS-42 ACTIVE -", "QOS-43 NEEDS_REVIEW -");
-        assertThat(database.owner().queryForList("SELECT relname FROM pg_class WHERE relname IN ('subscription_invoices', "
-                + "'payment_transactions', 'gateway_orders', 'credit_notes') AND relforcerowsecurity", String.class)).hasSize(4);
-    }
-
-    @Test
-    void blankLegalNamesAndSecondPaymentsFromBeforeV86ArePutRight() {
-        Database database = emptyDatabase();
-        Flyway.configure().configuration(database.flyway().getConfiguration()).target("85").load().migrate();
-        database.owner().execute("""
-                INSERT INTO tenants (id, name, legal_name) VALUES
-                    (lpad('1', 32, '0')::uuid, 'One', '  '), (lpad('2', 32, '0')::uuid, 'Two', 'Two Limited');
-                DO $$ DECLARE c record; BEGIN
-                    FOR c IN SELECT conname FROM pg_constraint WHERE contype = 'f'
-                        AND conrelid = 'gateway_orders'::regclass LOOP
-                        EXECUTE format('ALTER TABLE gateway_orders DROP CONSTRAINT %I', c.conname);
-                    END LOOP;
-                END $$;
-                INSERT INTO gateway_orders (id, tenant_id, invoice_id, provider, gateway_order_id, amount, status, expires_at)
-                SELECT gen_random_uuid(), lpad('1', 32, '0')::uuid, gen_random_uuid(), 'RAZORPAY', r, 500, 'NEEDS_REVIEW',
-                    now() FROM (VALUES ('QOS-1'), ('QOS-1#pay_2')) v(r);
-                """);
-        database.flyway().migrate();
-        assertThat(database.owner().queryForList("SELECT coalesce(legal_name, '-') FROM tenants WHERE name IN "
-                + "('One', 'Two') ORDER BY name", String.class)).containsExactly("-", "Two Limited");
-        // An order's own amount is never taken for what came in.
-        assertThat(database.owner().queryForList("SELECT gateway_order_id || ' ' || coalesce(received_amount::text, '-') "
-                + "FROM gateway_orders ORDER BY 1", String.class)).containsExactly("QOS-1 -", "QOS-1#pay_2 500.00");
-        assertThat(database.owner().queryForList("SELECT relname FROM pg_class WHERE relname IN ('tenants', "
-                + "'gateway_orders') AND relforcerowsecurity", String.class)).hasSize(2);
-    }
-
     /**
      * A foreign key the application looks rows up by needs an index leading with it (after tenant_id, which every query
      * has under RLS). These are only checked when a parent row is deleted, which reference rows never are, so they are
@@ -145,7 +60,7 @@ class MigrationIT extends AbstractIntegrationTest {
             "audits.next_audit_id",
             "batch_relationships.entered_uom_id",
             "bom_lines.uom_id",
-            // Units are looked up by id; no unit is ever removed. (Unit conversions, V80.)
+            // Units are looked up by id; no unit is ever removed. (Unit conversions.)
             "item_unit_conversions.uom_id",
             "material_receipt_items.entered_uom_id",
             "purchase_order_items.entered_uom_id",

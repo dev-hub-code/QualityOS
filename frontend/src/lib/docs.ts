@@ -1063,7 +1063,7 @@ export const DOC_PAGES: DocPage[] = [
           ],
           [
             "Material rejection",
-            "Quantity rejected, out of quantity decided, with no unit conversion.",
+            "Quantity rejected, out of quantity decided, in the base unit of each kind. Kinds that cannot be added, such as kilograms and pieces, each get a rate, weighed by their lots.",
           ],
           [
             "Defect rate",

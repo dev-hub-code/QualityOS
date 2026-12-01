@@ -24,6 +24,22 @@ a notification channel interface.
 
 Phase 11 started on 18 November 2026, with UAT first. It follows the rule of adding each scaling layer only when its bottleneck appears: two app instances behind a load balancer and a database with a standby now; caching, read replicas, a message queue and sharding only when measurements call for them.
 
+## Since phase 13
+
+Built after the phases above, between 18 November and 1 December 2026:
+
+| Area | Change |
+|---|---|
+| SPC | Control charts with Cp and Cpk, from a bounded query ([ANALYTICS.md](ANALYTICS.md)) |
+| Calendar | State and All India holidays, weekly and alternate days off, and a holiday calendar for every member |
+| Units | Units page and item conversions; entered units across purchasing, production and dispatch |
+| Products and batches | Shelf life and expiry, serial numbers by product, expected yield, certificates of analysis |
+| Recalls | Closure accounts for every shipment, return, transfer and stock on hand; goods back after a closed recall need recall permission |
+| Control | A second person approves suppliers, plan excess and serial corrections; data checks; one CAPA for several NCRs |
+| Billing | Razorpay in place of Cashfree, a job for missed webhooks, refunds retried, net collected |
+| Operations | Backup and restore, multi-instance and billing migration drills ([DEPLOYMENT.md](DEPLOYMENT.md)) |
+| Human testing | The reports are in `human-tested*.md` |
+
 ## Known gaps
 
 Deliberately left for a later phase. None of them weakens tenant isolation.
@@ -44,35 +60,38 @@ Deliberately left for a later phase. None of them weakens tenant isolation.
 | NCRs are raised automatically from failed inspections, audit findings, failed calibrations, shop-floor rejects (when Manufacturing settings ask) returns recorded as quality complaints, and complaints with nothing sent back (such as a phone call), recorded on the dispatch. Evidence can be attached to the CAPA as a whole or to each action (`CAPA_ACTION`); both follow the CAPA's permissions and lock when it is finished. An administrator can require evidence on each action before it is completed | When a user needs it |
 | An inspection takes the one published template that fits when none is chosen: the material's or product's own before a general one, of IQC for a lot, the type due at a batch's stage, or FQC/OQC for returns. When several or none fit, the person chooses, and the start dialogs list only fitting templates with that one preselected | Review after real use |
 | Production batches take IPQC and FQC, and once released an optional OQC of what is left to ship. Nothing is dispatched from a batch while its OQC is open; dispatch waits for the decision (or a cancellation). The other template types have no production flow | When a user needs it |
-| Material used can be entered in any unit of the same kind as its lot or batch, and is converted to that unit. The dialog lists every unit and the server refuses one that does not convert. A correction can be entered in another unit too, and is converted the same way. Units are added through the API alone, as before | When a user needs it |
+| Quantities can be entered in any unit the item converts from: units of the same kind, and the item's own conversions (1 DRUM = 200 KG). A typed amount must convert exactly to 6 decimal places. Units are added on the Units of measure page. A conversion is never edited, and cannot be removed while something is entered in its unit | By design |
 | A customer who returned everything still shows as having received the batch. This is deliberate: a recall should reach them | By design |
 | A return covers any lines of one dispatch at once. A return across several dispatches is recorded once per dispatch. Crediting or refunding the customer for a return is not built; it stays in the factory's own accounts (subscription credit notes and refunds are built, below) | When a user needs it |
 | Global search stops at 10 matches of each kind (customers and dispatches now open their own pages) | When a user needs it |
 | A lot's internal batch number cannot be corrected, because other records refer to it by number. It is generated, so it cannot be mistyped | By design |
 | A corrected lot keeps its original purchase order line, and a finished NCR keeps its original supplier and material | By design: history is preserved |
 | A correction of an inspected lot does not trigger reinspection. It needs two approvers, who decide whether to act | Review after real use |
-| Naming serial numbers on a dispatch is optional, so a batch can ship without saying which units went. A trace then shows the customer by batch, not by unit | Review after real use |
+| A counted batch that is always serialised, or has serial numbers on hand, is dispatched and transferred by number. A product without serial numbers ships by batch, and a trace then shows the customer by batch, not by unit | By design |
 | A dispatch only counts as shipped once someone confirms it. Traces flag it until then, and managers get a daily reminder after three days | Review after real use |
 | A limited member sees only records placed in their facilities. Anything that cannot be placed stays with unlimited members: older manual NCRs and CAPAs, and new ones raised without a facility | By design |
 | A dispatch leaves from one plant. Older dispatches carrying goods from two plants stay hidden from a member limited to one of them, as do their returns | By design |
 | A lot from another plant cannot be consumed by a member limited elsewhere. Stock moves between plants by a transfer, which sends any part of a lot or batch | Review after real use |
-| Serial numbers stay with the batch they were made in. A batch received from another plant is dispatched by batch, not by unit | When a user needs it |
+| Serial numbers move with goods between plants. A wrong number is replaced or removed by an approved correction, but not once it has left, has come back from a customer, or its batch is under an open recall | By design |
+| Older records that do not meet a newer rule (no expiry date, incomplete serial numbers, orders above plan without a reason) are listed under data checks and changed only by hand | By design |
+| A batch's expiry date can be set or brought forward, never extended. Nothing reminds anyone of batches about to expire | Review after real use |
+| A certificate of analysis carries the final inspection's results only, and is made on request rather than kept | When a user needs it |
 | A batch trace can still show inspections and NCRs of a lot from another plant, because lineage must stay whole | By design |
 | A dispatch of a batch under an open recall, or of anything made from it, is refused. Someone with `RECALL_MANAGE` can override with a reason, which is audited, and the customer joins the recall at once. Every built-in role that can dispatch can also manage recalls, so in practice the override is a reason, not a second person | Review after real use |
 | A dispatch recorded before a recall started can still have its shipment confirmed. The recall already covers its customer | Review after real use |
 | Recording an instrument on an inspection is optional. Each measurement may name the instrument that took it | Review after real use |
 | A decision to reinspect after a failed calibration holds the goods that are left and starts the new inspection. What was already used or dispatched is shown, with its recall report, but recalling it is a person's decision | By design |
 | A recorded audit finding cannot be edited. A wrong one is handled by cancelling its NCR, and it stays on the report | Review after real use |
-| `tenant_settings` holds the review rule, the two NCR and CAPA rules and the action evidence rule so far | Grows as rules are added |
+| `tenant_settings` holds the review rule, the two NCR and CAPA rules, the action evidence rule and the CAPA escalation days so far | Grows as rules are added |
 | Dashboard figures are kept for 60 seconds per organisation, period and facility scope. Anything written to the audit log clears them at once on the same instance. Other changes, and changes on another instance, show within 60 seconds | When figures must agree across instances: a shared cache, or PostgreSQL `NOTIFY` to clear them |
 | Key figures and charts need `REPORT_VIEW` and the view permission of their records, like reports. The figures are worked out once per organisation and kept; what a person may not view is taken out on each request | By design |
 | The material rejection rate converts quantities to the base unit of their kind. Kinds that cannot be added together, such as kilograms and pieces, each get a rate, and the figure weighs those rates by their lots. The material rejection report shows each material in its own unit | Review after real use |
 | NCRs raised before unit conversion keep their rejected quantity without a unit | By design |
-| Razorpay checkout is built and its calls are tested against a local stand-in, but no payment has yet gone through Razorpay's test mode: the test keys given were refused by Razorpay | Before enabling live keys |
-| A credit note takes back money; it does not change the invoice it is against, which stays `PAID`. A credit note's refund that fails at Razorpay is shown as failed and is then made by hand outside ProductionOS; a refund of a payment no invoice could take goes back to review and can be sent again | When a user needs it |
+| Razorpay checkout has taken two payments in Razorpay's test mode, by hand (human-tested.md, W23). Failure, duplicate webhooks and bad signatures are tested only against a local stand-in. Live keys have not been used | Before enabling live keys |
+| A credit note takes back money; it does not change the invoice it is against, which stays `PAID`. A credit note's refund that fails at Razorpay can be made again, through Razorpay or by bank transfer; a refund of a payment no invoice could take goes back to review and can be sent again | When a user needs it |
 | A renewal invoice is raised on its own, but the customer pays it. There are no saved cards or automatic debits (Razorpay recurring payments) | When a user needs it |
 | CGST, SGST, IGST, place of supply and SAC are worked out from GSTINs, but no accountant has reviewed this. It does not cover exemptions, SEZ supplies, exports or an unregistered buyer. The seller's GSTIN and SAC must be set before an invoice goes to a customer | Before the first paid customer |
-| A plan change is prorated: the unused part of every paid period is credited against the new plan, before GST, and a credit larger than the new price becomes extra days at the new plan's rate. Renewing the same plan adds time and needs no credit | Review after real use |
+| A plan change is prorated: the unused part of every paid period is credited once against the new plan, before GST, and a credit larger than the new price becomes extra days at the new plan's rate. Renewing the same plan adds time and needs no credit | Review after real use |
 | The starting user and facility limits, grace period and annual prices are placeholders, editable under Plans. The trial length is under Platform settings | Owner to confirm before launch |
 | Which features each plan includes is an interpretation of the brief's table. Starter has no dashboards or reports | Owner to confirm before launch |
 | Account emails, such as reset links, cannot be retried, because a resent link would have expired. Failed ones show in the email log | By design |
@@ -82,7 +101,7 @@ Deliberately left for a later phase. None of them weakens tenant isolation.
 | Settings have no default currency, because only INR exists, and no notification defaults, because each person sets their own | When either is needed |
 | Maintenance mode removes change permissions, so a member's action is refused. Signing in, reading, billing and account actions still work | Review after real use |
 | Operators sign in with a password and an authenticator code, and the Control Center stays closed until they set one up. There are no backup codes: a Super Admin resets a lost authenticator (see [PLATFORM_ADMIN.md](PLATFORM_ADMIN.md)). Members of customer organisations sign in with a password only | Review after real use |
-| Duplicate references are checked before saving, so two identical references saved at the same moment for different organisations could both pass | With a payment gateway |
+| A payment reference pays one invoice across the platform, which a unique index enforces | Done (V19) |
 | `NCR_CAPA`, `REPORTS`, `ADVANCED` and `MANUFACTURING` are enforced. A feature added in the Control Center is listed but restricts nothing until code enforces it | When a feature is sold |
 | Attachments and report exports use local disk locally, in dev and in SIT, and S3 in UAT (`STORAGE_PROVIDER=s3`). S3 storage is tested against an S3-compatible server, not yet against AWS | With the first AWS deployment |
 | All seven manufacturing phases are built, through finished-goods receipt and OEE. Each phase's own limits are listed in [MANUFACTURING.md](MANUFACTURING.md) | Review after real use |

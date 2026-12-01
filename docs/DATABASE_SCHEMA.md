@@ -1,7 +1,9 @@
 # Database Schema
 
 > The migrations were consolidated into V1 to V11, one file per module, before the first deployment. The schema did not
-> change. V numbers later in this document mean the original files, which remain in git history before that change.
+> change. V numbers in the sections for phases 5, 9 and 10 and the Control Center mean the original files, which remain
+> in git history before that change. Every other V number, from Organisation settings (V15) on, is a file in
+> `backend/src/main/resources/db/migration`. The latest is V87.
 
 `V1__foundation.sql` adds extensions, application role privileges and shared functions.
 `V2__identity_and_tenancy.sql` adds the Phase 2 tables. Later phases below are the target design, and each
@@ -173,13 +175,13 @@ are tenant-owned with row-level security. An invoice copies its plan name, price
 changes afterwards. At most one invoice per tenant can be open, and a payment reference is unique per tenant and provider.
 
 V21 adds `currency`, `public_visible` and `archived_at` to `subscription_plans`, and `subscription_plan_versions`, which
+keeps each saved state of a plan. The application role can only add to that table. The `platform_*` functions that read
+across organisations run as the schema owner and raise an error unless the current user is in `platform_admins`.
+`platform_contracts_at` has no grant to the application role.
 
 V22 adds `suspended_at` and `suspension_reason` to `tenants`, GST detail to `subscription_invoices`, and `method`, `paid_on` and `notes` to `payment_transactions`. Invoice and payment lists use `SECURITY DEFINER` functions that call `require_platform_admin()`, and renewal reminders skip suspended organisations.
 
 V23 adds `max_storage_mb`, `max_monthly_inspections`, `max_attachments` and `feature_values` to `subscription_plans`, and the tables `feature_definitions` and `organisation_usage_snapshots`. The application role cannot read snapshots directly: `record_usage_snapshots()` writes them and `platform_usage_history()` reads them.
-keeps each saved state of a plan. The application role can only add to that table. The `platform_*` functions that read
-across organisations run as the schema owner and raise an error unless the current user is in `platform_admins`.
-`platform_contracts_at` has no grant to the application role.
 
 ## Organisation settings (V15)
 
@@ -328,3 +330,59 @@ source. A partial unique index allows one NCR per report.
 
 `operation_measurements.instrument_id` names the instrument that took a shop-floor measurement, indexed for the lookup
 a failed calibration makes. `machine_instruments` lists the instruments kept at each machine, one row per pair.
+
+## V38 to V69
+
+Every new tenant-owned table has row-level security enabled and forced.
+
+| Migration | Change |
+|---|---|
+| V38 | A one-person organisation may close its own recalls and audits, as a recorded self-review |
+| V39 | `platform_announcements.email` and `platform_announcement_emails`, so each organisation is emailed once |
+| V40 | `support_tickets.raised_by_customer` and `support_notes.shared`, with the `customer_support_*` functions |
+| V41 | `tenant_settings.action_evidence_required` |
+| V42, V48, V49 | AQL sampling on templates, `aql_switching_states`, and double sampling |
+| V43, V47 | `non_conformances.dispatch_reversal_id` for returns and `dispatch_id` for complaints |
+| V44 | `tenant_logos` |
+| V45 | `ncr_status_labels` |
+| V46, V56 | `support_access_grants`, the insert-only `support_access_events`, `allow_changes`, and `audit_logs.support_grant_id` |
+| V50 | `shelf_life_days` on materials and `material_receipt_items.expiry_date` |
+| V51, V54 | Alternates on BOM and work order lines, and `work_order_materials.scales`, both frozen on release |
+| V52 | `facility_holidays` and `work_centers.shift_ids` |
+| V53 | `tenant_logo` and `gateway_order_tenant` answer a signed-in session only what its own row security would |
+| V55 | Indexes on foreign keys the application filters or joins on |
+| V57 | Checkout reservation: gateway order states `CREATING` and `ABANDONED`, one being created per invoice |
+| V58 | `tenant_settings.capa_escalation_days` |
+| V59 | NCR sources for supplier issues and process incidents, with their line, work centre or machine |
+| V60 | Regulatory fields on `recalls`, and `recall_contact_records.escalated_at` |
+| V61 | `inspections.reinspection_of` and `inspection_results.instrument_id` |
+| V62 | `stock_transfers`, `stock_transfer_items`, and transferred quantities and sources on lots and batches |
+| V63, V67 | `credit_notes`, `refunds`, and the `REFUND_PENDING` and `REFUNDED` order states |
+| V64 | List price, proration credit, extra days and renewal on `subscription_invoices` |
+| V65 | `report_exports` |
+| V66 | `inspection_results.measured_at` |
+| V68, V69 | `auth_attempts`, `login_failures` and `login_addresses`. Not tenant data: used before a tenant is known |
+
+## V70 to V87
+
+| Migration | Change |
+|---|---|
+| V70 | Payments move to Razorpay. Rows under `CASHFREE` stay as history |
+| V71, V72 | `facilities.weekly_off_days`, `alternate_off_day` and `alternate_off_weeks` |
+| V73 | `state_holidays` (a state's GST code, or `ALL`) and `facility_working_holidays`, for a facility that works on one |
+| V74 | Seven foreign keys that named a row by id alone now include `tenant_id` |
+| V75 | `suppliers.submitted_by` and `submitted_at`, so someone else approves |
+| V76, V77 | The shared `%` unit, and the `SHIFT_END` stop reason |
+| V78 | `ncr_capa_links`: further NCRs a CAPA answers, each with a note |
+| V79 | Yes/no expected answers stored as `true` or `false` |
+| V80 | `item_unit_conversions`, and `entered_quantity` with `entered_uom_id` on purchase order and receipt lines |
+| V81 | `recalls.closure_accepted_outstanding` and `closure_released_stock`: what a closure request confirmed |
+| V82 | `products.shelf_life_days` and `expires_with_contents`, and `production_batches.expiry_date` |
+| V83 | `products.serial_tracking` and yield range, `production_batches.yield_reason`, `finished_products.transfer_item_id` for units in transit, and entered quantities on work orders, dispatches, transfers and returns |
+| V84 | Correction type `SERIALS`, and `work_orders.over_plan_reason`, `over_plan_planned` and `over_plan_ordered` |
+| V85 | `quoted_at`, `credited_at`, `credited_amount` and `proration_lapsed` on invoices, so time paid for counts once; `gateway_orders.payment_id`; `tenants_with_unconfirmed_payments()` for the `payments` job |
+| V86 | `received_amount`, `received_currency` and `review_reason` on `gateway_orders`. A blank legal name becomes none. MRR counts the price agreed, before credit |
+| V87 | `platform_dashboard` and `platform_analytics` give gross collected, refunded and net collected apart |
+
+V85 and V86 also backfill existing rows. V85 locks the billing tables while it runs: see the migration rehearsal in
+[DEPLOYMENT.md](DEPLOYMENT.md).

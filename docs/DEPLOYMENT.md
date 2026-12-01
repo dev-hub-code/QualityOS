@@ -166,7 +166,7 @@ Last run, 22 November 2026, on the local stack:
 | Restore | 3.8 s |
 | Tables | 141 tables, 153,566 rows, all matching |
 | Row-level security | On for the same 124 tables; tables owned by the migrator |
-| Schema | Flyway version 74; the backend found nothing to migrate |
+| Schema | Flyway version 74, the latest then; the backend found nothing to migrate |
 | Application on the copy | Ready in 11.4 s; sign-in worked |
 
 On AWS the same checks apply after `restore-db-instance-to-point-in-time`. The time is dominated by RDS creating the
@@ -200,7 +200,7 @@ database, with one shared key pair, every job on a 20-second interval, and a sig
 | Sign-out | Signing out on A ended the session on B |
 | Concurrent edits | B's edit from a version A had already changed got 409 |
 | Rate limit | 20 failed sign-ins alternating A and B: 8 let through, inside one shared limit of 10 |
-| Jobs | All 13 jobs ran 4 times in 70 seconds, some on each instance, never overlapping or within 90% of the interval |
+| Jobs | All 13 jobs then in place ran 4 times in 70 seconds, some on each instance, never overlapping or within 90% of the interval |
 
 A restored database carries the jobs' leases with it, so a job may wait up to one interval before its first run.
 

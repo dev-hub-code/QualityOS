@@ -2,7 +2,7 @@
 
 Base path `/api/v1`. The running service is the source of truth for what exists: see `/v3/api-docs`.
 
-**Implemented:** system info, health, authentication, organizations, users, roles, permissions and audit logs (Phases 1 and 2), and facilities, suppliers, materials, products, purchase orders, material receipts and attachments (Phase 3), inspection templates and inspections (Phase 4), notifications, invitations and account email (Phase 5), NCRs and CAPAs (Phase 6), and production, dispatch and traceability (Phase 7). Phase 8 onward is planned.
+**Implemented:** system info, health, authentication, organizations, users, roles, permissions and audit logs (Phases 1 and 2), and facilities, suppliers, materials, products, purchase orders, material receipts and attachments (Phase 3), inspection templates and inspections (Phase 4), notifications, invitations and account email (Phase 5), NCRs and CAPAs (Phase 6), production, dispatch and traceability (Phase 7), calibration and audits (8), analytics and reports (9), subscriptions (10), the Control Center (12) and manufacturing (13).
 
 ## Response envelope
 
@@ -83,16 +83,19 @@ fields are allow-listed per endpoint. `data` is a `PageResponse`:
 | `PUT`, `DELETE /suppliers/categories/{id}` | Rename or delete. Delete is refused with `409` while any supplier holds it |
 | `PUT`, `DELETE /product-categories/{id}` | Rename or delete. Delete is refused with `409` while any material or product holds it |
 | `GET /subscription/payment-gateway` | Whether online payment is available, and in which mode |
-| `POST /subscription/invoices/{id}/checkout` | Takes no body. Opens or continues a Razorpay order for the invoice's own total, with our reference as its receipt, and returns what Razorpay's checkout needs: `orderId` (ours), `gatewayOrderId` (Razorpay's), `keyId` (public), `amount` in paise, `currency`, `name`, `description`, `customerName`, `customerEmail` and `mode`. The order is reserved under the invoice's row lock first, so a second checkout at the same moment gets the same order, or `409` "A payment for this invoice is being started. Try again in a moment." while Razorpay is creating it. A reservation Razorpay turns out to hold, found by its receipt, is carried on; one it never created is set aside (`ABANDONED`) once the create call has plainly failed, or after two minutes |
+| `POST /subscription/invoices/{id}/checkout` | Takes no body. Opens or continues a Razorpay order for the invoice's own total, with our reference as its receipt, and returns what Razorpay's checkout needs: `orderId` (ours), `gatewayOrderId` (Razorpay's), `keyId` (public), `amount` in paise, `currency`, `name`, `description`, `customerName`, `customerEmail` and `mode`. The order is reserved under the invoice's row lock first, so a second checkout at the same moment gets the same order, or `409` "A payment for this invoice is being started. Try again in a moment." while Razorpay is creating it. A reservation Razorpay turns out to hold, found by its receipt, is carried on; one it never created is set aside (`ABANDONED`) once the create call has plainly failed, or after two minutes. `409` while a payment no invoice could use waits for review |
 | `POST /subscription/gateway-orders/{orderId}/confirm` | Asks Razorpay what happened and applies it, capturing a payment left authorised for the order's amount. Returns `CREATING`, `ACTIVE`, `PAID`, `NEEDS_REVIEW` or `ABANDONED`. A successful payment without an amount, or not in INR, is `NEEDS_REVIEW`; money reaching an abandoned order is still applied |
 | `POST /public/webhooks/razorpay` | Razorpay only, checked by the `X-Razorpay-Signature` HMAC of the raw body with `RAZORPAY_WEBHOOK_SECRET`; `404` when no secret is set. Reach it through the web app at `/api/webhooks/razorpay`. A payment or order event makes ProductionOS ask Razorpay about that order; a refund event, which names our order in its notes and our refund in its receipt, makes it ask where that refund stands |
 | `GET /subscription/credit-notes` | The organisation's credit notes, newest first, each with its refund |
 | `GET /subscription/credit-notes/{id}/pdf` | The credit note as a PDF |
-| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Cashfree, or ending a period that is not the current one; `409` for a bank reference already used |
+| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Razorpay, or ending a period that is not the current one; `409` for a bank reference already used |
 | `GET /platform/organisations/{tenantId}/credit-notes`, `GET .../credit-notes/{id}/pdf` | The same, for an organisation |
 | `POST /platform/organisations/{tenantId}/refunds/{refundId}/refresh` | Asks Razorpay where a pending refund stands. If Razorpay never received it, it is sent again under the same reference |
+| `POST /platform/organisations/{tenantId}/refunds/{refundId}/retry` | Billing operators, with step-up. Takes `reason`, `refundBy` (`GATEWAY` or `BANK`), and `reference` and `refundedOn` for a bank refund. Makes a credit note's failed refund again; the failed one is kept |
+| `GET /platform/organisations/{tenantId}/invoices/{invoiceId}/creditable` | What is left of a paid invoice to credit, before GST |
+| `GET /platform/organisations/{tenantId}/invoice-preview` | Billing operators. `planId`, `cycle`, optional `amount`. What raising an invoice would bill: `listPrice`, `credit`, `creditNote`, `extraDays`, `amount`, `taxAmount`, `total` and the invoice it `replaces`. Changes nothing |
 | `GET /platform/unapplied-payments` | Gateway orders in `NEEDS_REVIEW` or `REFUND_PENDING`, across organisations, each with `status`, and `refundStatus` and `refundFailure` for its latest refund |
-| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Cashfree is asked. It becomes `REFUNDED` only when Cashfree says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Cashfree, the refund stays `PENDING` and the answer is `200` |
+| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Razorpay is asked. It becomes `REFUNDED` only when Razorpay says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Razorpay, the refund stays `PENDING` and the answer is `200` |
 | `GET /auth/me` | User, current organisation, whether it has a subscription, permissions and memberships. An addition to the brief |
 
 Access token: RS256, 15 minutes, with claims `sub` and `tid` (tenant). Membership and permissions are
@@ -101,7 +104,7 @@ loaded on the server for every request, so changes apply at once rather than whe
 Browsers use the Next.js routes under `/api/auth/*`, which hold tokens in httpOnly cookies. The `/api/v1/*`
 proxy refuses token-carrying endpoints, and refuses writes from another origin.
 
-## Planned resources
+## Resources by phase
 
 | Phase | Paths |
 |---|---|
@@ -215,8 +218,18 @@ a member's facilities answer 404.
 | `POST /recalls/{id}/customers/{customerId}/exception`, `POST /recalls/{id}/send-back`, `POST /recalls/{id}/close` | `RECALL_CLOSE` |
 
 A sent email is an attempt with the outcome `NO_REPLY`. Only `REACHED` moves a customer to `CONTACTED`, and only an
-acknowledgement allows `RESOLVED`. Closing needs every customer resolved or covered by an exception, any linked CAPA closed,
-and a second person.
+acknowledgement allows `RESOLVED`. Resolving a customer who still holds recalled units needs a reason. Closing needs every
+customer resolved or covered by an exception, any linked CAPA closed, and a second person.
+
+`POST /recalls/{id}/request-closure` takes `note`, `acceptOutstanding` and `releaseStock`. It is `422` while:
+
+- goods remain with customers, unless `acceptOutstanding`;
+- recalled batches that are not rejected still have stock in the organisation's plants, unless `releaseStock`;
+- a return of recalled goods is undecided, or a transfer of them is not received. No confirmation covers these.
+
+The request records what it confirmed: goods with customers by dispatch, and cleared stock by batch. Approval looks again
+and accepts no more than that. Anything new is `422`, and the request is sent back to confirm it. Quantities are totalled
+per unit, never across units.
 
 `GET /recalls` takes `q`, matched in any case against the recall number, the reason or a batch number. `GET /dispatches` takes `q` too, matched against the dispatch number, the reference, or the customer's name or code. A member limited to some facilities still sees only what lies wholly inside them.
 
@@ -227,7 +240,7 @@ audited as `RECALL_BATCHES_ADDED` with the numbers and reason. `PUT /recalls/{id
 
 `PUT /recalls/{id}/regulatory` records what the regulator is told: `hazardClass` (`CLASS_I`, `CLASS_II`, `CLASS_III` or
 null), `regulator`, `regulatorReference`, `regulatorNotifiedOn` (not before the recall date) and `responseDays` (1 to 60,
-default 3). Every field is sent; it may change at any time, after closure too, and is audited as
+default 3). Every field is sent; it may change until the recall is closed (`422` after that), and is audited as
 `RECALL_REGULATORY_UPDATED` with before and after. `GET /recalls/{id}/regulatory-report.pdf` is the report for the
 regulator: interim while the recall is open and final once closed, with the class and reference, products and batches,
 reason and the linked CAPA's root cause, quantities and the share recovered, how many customers were reached and
@@ -303,9 +316,9 @@ checklist or facility is archived or the lead auditor has left. The QR code hold
 
 | Action | Endpoint | Rules |
 |---|---|---|
-| Send | `POST /stock-transfers` | `fromFacilityId`, `toFacilityId` (another active plant), `sentOn` (not in the future), optional `note`, and up to 50 `items`, each naming a `lotId` or a `batchId` (not both, each once) and a `quantity` in its own unit. Only released stock can go: an unexpired lot's free stock (not reserved for work orders), or a released batch's available stock. Each must be at the sending plant, which the sender must reach. The quantity leaves at once, numbered `STR-`. Audited as `STOCK_TRANSFER_SENT` |
-| Receive | `POST /stock-transfers/{id}/receive` | `receivedOn`, between `sentOn` and today. Only someone who can reach the receiving plant. Each line becomes a lot or batch of its own there, numbered after its source with `-T1`, `-T2`…: a lot keeps its goods receipt, supplier batch, inspection result and expiry, and a batch is released. A received batch is recorded as made from its source, so traces, recalls and recall holds reach it; traces from a lot also follow the lots received from it. Audited as `STOCK_TRANSFER_RECEIVED` |
-| Cancel | `POST /stock-transfers/{id}/cancel` | `reason`. While in transit, by someone who can reach the sending plant. The stock goes back. Audited as `STOCK_TRANSFER_CANCELLED` |
+| Send | `POST /stock-transfers` | `fromFacilityId`, `toFacilityId` (another active plant), `sentOn` (not in the future), optional `note`, and up to 50 `items`, each naming a `lotId` or a `batchId` (not both, each once) and a `quantity`, in its own unit unless `uomId` names another the item converts from. A serial-tracked batch also needs `serialNumbers`, one per unit. An expired batch cannot go. Only released stock can go: an unexpired lot's free stock (not reserved for work orders), or a released batch's available stock. Each must be at the sending plant, which the sender must reach. The quantity leaves at once, numbered `STR-`. Audited as `STOCK_TRANSFER_SENT` |
+| Receive | `POST /stock-transfers/{id}/receive` | `receivedOn`, between `sentOn` and today. Only someone who can reach the receiving plant. Each line becomes a lot or batch of its own there, numbered after its source with `-T1`, `-T2`…: a lot keeps its goods receipt, supplier batch, inspection result and expiry, and a batch is released. Serial numbers sent with it move to the received batch; until then they are at neither plant. A received batch is recorded as made from its source, so traces, recalls and recall holds reach it; traces from a lot also follow the lots received from it. Audited as `STOCK_TRANSFER_RECEIVED` |
+| Cancel | `POST /stock-transfers/{id}/cancel` | `reason`. While in transit, by someone who can reach the sending plant. The stock and its serial numbers go back. Audited as `STOCK_TRANSFER_CANCELLED` |
 
 A transfer is visible to anyone who can reach either plant. A lot's `facilityId` is where it is now. A goods receipt lists
 only what the supplier delivered, cannot be voided once any of it was transferred, and a lot received from another plant
@@ -442,6 +455,10 @@ was made from. `POST /dispatches` with a held batch returns `422 RECALL_HOLD`, n
 `403`. The dispatch is audited as `RECALL_HOLD_OVERRIDDEN` with the recalls and the reason, and its customer is added to
 each recall's contact list in the same transaction. Closing the recall releases the hold.
 
+Goods that left before their recall closed go back into stock afterwards only for someone with `RECALL_MANAGE`
+(`422 RECALL_HOLD` otherwise): accepting an inspected return needs `recallReleaseReason` on the disposition, and reversing
+a dispatch needs its usual reason. Both are audited as `RECALL_STOCK_RESTORED`.
+
 
 ## Manufacturing
 
@@ -461,6 +478,10 @@ machine availability. `POST /api/v1/facilities/{id}/holidays` (`date`, `name`; `
 `DELETE /api/v1/facilities/{id}/holidays/{holidayId}` keep the facility's holidays, returned from the start of this
 year on as `holidays` in the facility detail; no shift works on a holiday, for scheduling, OEE and availability alike.
 Both are audited (`HOLIDAY_ADDED`, `HOLIDAY_REMOVED`).
+See [Holidays and days off](#holidays-and-days-off) for state holidays and weekly offs.
+
+| Method and path | Also needs | Purpose |
+|---|---|---|
 | `GET /machines`, `POST /machines` | `POST`: `MANUFACTURING_MANAGE` | Filter by `q`, `workCenterId`, `status` |
 | `GET /machines/{id}`, `PUT ...` | `PUT`: `MANUFACTURING_MANAGE` | Detail with the last 100 status changes |
 | `GET /machines/{id}/instruments`, `POST ...` (`instrumentId`), `DELETE .../{instrumentId}` | `MANUFACTURING_MANAGE` to change | Instruments kept at the machine. Only instruments of the machine's facility that are not retired. Each change returns the list |
@@ -491,11 +512,11 @@ only those facilities' plans and orders; anything else is `404`.
 | `POST /production-plans/{id}/approve` | `PRODUCTION_PLAN_APPROVE` | Needs a line |
 | `POST /production-plans/{id}/close` | `PRODUCTION_PLAN_APPROVE` | Optional `note`. Refused while any of its work orders is open |
 | `POST /production-plans/{id}/cancel` | `PRODUCTION_PLAN_APPROVE` | `reason`. Refused if any work order raised from it is not cancelled |
-| `GET /work-orders`, `POST /work-orders` | `POST`: `WORK_ORDER_MANAGE` | Filter by `q` (number or product), `status`, `facilityId`, `productId`, `planId`. `POST` takes `productId`, `facilityId`, `productionLineId`, `quantity` (in the product's unit), `plannedStart`, `plannedEnd`, `priority` (LOW, NORMAL, HIGH, URGENT), `notes`, `planLineId`. From a plan line: the plan must be approved, and product and facility must match it |
+| `GET /work-orders`, `POST /work-orders` | `POST`: `WORK_ORDER_MANAGE` | Filter by `q` (number or product), `status`, `facilityId`, `productId`, `planId`. `POST` takes `productId`, `facilityId`, `productionLineId`, `quantity` (in the product's unit), `plannedStart`, `plannedEnd`, `priority` (LOW, NORMAL, HIGH, URGENT), `notes`, `planLineId`, `uomId` (when `quantity` is in another unit the product converts from) and `overPlanReason`. From a plan line: the plan must be approved, and product and facility must match it. Submitting an order that takes the line above its plan needs `overPlanReason` |
 | `GET /work-orders/{id}`, `PUT ...` | `PUT`: `WORK_ORDER_MANAGE` | Detail: the order, `definition` (the BOM or recipe and routing a release would use or did use, and `problems` that would stop it), `materials` and `operations` frozen at release, and the status `history`. `PUT` on drafts only |
 | `POST /work-orders/{id}/submit` | `WORK_ORDER_MANAGE` | DRAFT → SUBMITTED |
 | `POST /work-orders/{id}/send-back` | `WORK_ORDER_APPROVE` | `note`. SUBMITTED → DRAFT |
-| `POST /work-orders/{id}/approve` | `WORK_ORDER_APPROVE` | Optional `note`. SUBMITTED → APPROVED; the submitter cannot approve under `separateApprover`, except as a recorded self-review |
+| `POST /work-orders/{id}/approve` | `WORK_ORDER_APPROVE` | Optional `note`. SUBMITTED → APPROVED; the submitter cannot approve under `separateApprover`, except as a recorded self-review. An order above its plan is approved by someone who neither raised nor submitted it, whatever that rule says, and is audited as `WORK_ORDER_OVER_PLAN_APPROVED` with what was planned and ordered (`overPlanPlanned`, `overPlanOrdered`) |
 | `POST /work-orders/{id}/release` | `WORK_ORDER_RELEASE` | APPROVED → RELEASED. Freezes the BOM or recipe and routing in effect on the planned start and writes the materials and operations |
 | `POST /work-orders/{id}/start` | `WORK_ORDER_RELEASE` | RELEASED → IN_PROGRESS. Opens the production batch (`productionBatchId`, `productionBatchNumber`) |
 | `POST /work-orders/{id}/hold`, `/resume` | `WORK_ORDER_RELEASE` | `hold` takes `reason`, from APPROVED, RELEASED or IN_PROGRESS; `resume` returns to that status |
@@ -588,7 +609,7 @@ Reading needs `MANUFACTURING_VIEW`; changes need `QUALITY_CHECKPOINT_MANAGE`.
 | Endpoint | Permission | Notes |
 |---|---|---|
 | `GET /work-orders/{id}/completion` | `WORK_ORDER_VIEW` | `orderedQuantity`, `expectedQuantity` (the operations' good output plus accepted rework; null without operations), `rejectedQuantity`, `scrapQuantity`, `reworkedQuantity`, `serialsRequired`, `materials` (per line: `expected`, `issued`, `difference`, `percent`, `outside`), `receiveBlockers`, `receipt`, `closeBlockers`, `closesAs`, `completedAt`, `completedByName` |
-| `POST /work-orders/{id}/receipt` | `WORK_ORDER_COMPLETE` | Optional `quantity` (required without operations; otherwise must equal the expected quantity), `shortReason` (required below the order quantity less `completionTolerancePercent`), `varianceReason` (required when a material line is off by more than `materialVariancePercent`), `serialNumbers` (up to 1000; one per unit when `serialTracking` is on and the product is discrete). Completes the batch as finished goods and releases open reservations. Optional `Idempotency-Key`: the same key returns the current view; any other second receipt is `422` |
+| `POST /work-orders/{id}/receipt` | `WORK_ORDER_COMPLETE` | Optional `quantity` (required without operations; otherwise must equal the expected quantity), `shortReason` (required below the order quantity less `completionTolerancePercent`), `varianceReason` (required when a material line is off by more than `materialVariancePercent`), `yieldReason` (required when the yield is outside what the product expects; `shortReason` will do when the order is short), `serialNumbers` (up to 10,000; one per unit when the product is `ALWAYS` serialised, or follows the organisation, `serialTracking` is on and it is made from a BOM). Completes the batch as finished goods and releases open reservations. Optional `Idempotency-Key`: the same key returns the current view; any other second receipt is `422` |
 | `POST /work-orders/{id}/complete` | `WORK_ORDER_COMPLETE` | Optional `reason`, required when the order closes short. Needs the receipt, mandatory gates and rework settled, the batch not on hold and, with `completionRequiresFinalInspection`, its final inspection decided. → COMPLETED or PARTIALLY_COMPLETED |
 | `GET /work-orders/production-record?batchId=` | `WORK_ORDER_VIEW` | How the batch was made: work order, BOM or recipe revision, routing revision, operations with operators and machines, gates, rework orders, receipt. `data` is null for a batch no work order made, or one in another organisation |
 | `GET /work-orders/{id}/production-record.pdf` | `WORK_ORDER_VIEW` | The same record as a PDF, named `<work order number>-production-record.pdf`. `422` when the order has not made a batch yet |
@@ -626,7 +647,7 @@ instants; `minutes` runs to now while a stop is open.
 | `GET /downtime/{id}` | | One stop: where, `source` (`SHOP_FLOOR`, `MACHINE`, `MANUAL`), `category`, `planned`, times, `minutes`, reason, department, comments, who recorded and ended it |
 | `GET /downtime/departments` | | The departments a stop can be blamed on, across the facilities the caller can see, each with `facilityId` and `facilityCode` |
 | `GET /downtime/summary` | | `from`, `to` (dates, at most 366 days), optional `facilityId`, `groupBy` (`MACHINE` default, `WORK_CENTER`, `PRODUCTION_LINE`, `FACILITY`, `CATEGORY`, `DEPARTMENT`). Rows of `stops`, `minutes`, `plannedMinutes`, `unplannedMinutes`, and totals |
-| `POST /downtime` | `DOWNTIME_MANAGE` | `machineId` or `workCenterId`, optional `workOrderId`, `category` (not `ORDER_ON_HOLD`), `startedAt`, optional `endedAt`, `reason`, optional `responsibleDepartmentId` (one of the facility's active departments), `comments`. Only `PLANNED_MAINTENANCE` may start in the future, and then needs `endedAt`. `201` |
+| `POST /downtime` | `DOWNTIME_MANAGE` | `machineId` or `workCenterId`, optional `workOrderId`, `category` (not `ORDER_ON_HOLD`), `startedAt`, optional `endedAt`, `reason`, optional `responsibleDepartmentId` (one of the facility's active departments), `comments`. Only `PLANNED_MAINTENANCE` may start in the future, and then needs `endedAt`. A stop may not overlap another on the same machine. An open breakdown or maintenance on a machine takes it down, where its status allows, and ending the stop puts it back unless it has since been moved or another stop holds it. `201` |
 | `PUT /downtime/{id}` | `DOWNTIME_MANAGE` | Any of `category`, `startedAt`, `endedAt`, `reason`, `responsibleDepartmentId`, `comments`. On a stop not entered by hand only the last three may change |
 | `POST /downtime/{id}/end` | `DOWNTIME_MANAGE` | Optional `endedAt` (default now). Manual stops only; the others end when the operation resumes or the machine is set back |
 
@@ -654,3 +675,77 @@ Needs `PRODUCTION_COST_VIEW`. Money is text, two decimal places, in the organisa
 | Endpoint | Permission | Notes |
 |---|---|---|
 | `GET /analytics?from&to&facilityId` | `PRODUCTION_ANALYTICS_VIEW` | Up to 366 days. `production`, `plannedVersusActual`, `ordersCompleted`, `ordersPartiallyCompleted`, `ordersOnTime`, `workOrderStatus`, `quality` (quantities and rejection, scrap and rework rates), `efficiency`, `materialVariance`, `machines` and `overall` (shift, planned production, running and unplanned downtime minutes; utilisation, availability, performance, quality, OEE; `notes`), `downtimeByCategory`, and `cost` only with `PRODUCTION_COST_VIEW`. Percentages are 0 to 100; a figure without the data it needs is left out, never zero |
+
+## Holidays and days off
+
+No shift works on a day off, for scheduling, OEE and availability alike.
+
+| Endpoint | Access | Notes |
+|---|---|---|
+| `PUT /facilities/{id}/weekly-off` | `FACILITY_MANAGE` | `daysOfWeek` (Monday 1, Tuesday 2 … Sunday 64, added together; 0 for none). `alternateDay` (Monday 1 … Sunday 7) is off only on the occurrences in a month that `alternateWeeks` names (1st 1, 2nd 2, 3rd 4, 4th 8, 5th 16), so 10 is the 2nd and 4th. `204` |
+| `PUT /facilities/{id}/holidays/{holidayId}` | `FACILITY_MANAGE` | Changes a facility's own holiday |
+| `GET /state-holidays?year=&region=` | `FACILITY_VIEW` | Holidays kept for a state (its two-digit GST code) or all of India (`ALL`). Every facility there takes them |
+| `POST /state-holidays`, `PUT`, `DELETE /state-holidays/{id}` | `FACILITY_MANAGE` | `region`, `date`, `name`. One per region and day |
+| `PUT /facilities/{id}/state-holidays/{holidayId}` | `FACILITY_MANAGE` | `working`: whether the facility works on it all the same. `204`. Moving a facility to another state forgets the marks for its old state's holidays |
+| `GET /holiday-calendar?from=&to=` | Any member | Days off at the facilities the caller can see, 90 days unless given, 366 at most. `kind` is `HOLIDAY`, `STATE_HOLIDAY`, `WEEKLY_OFF` or `ALTERNATE_OFF` |
+| `GET /places/states`, `GET /places/states/{gstCode}/cities?q=` | Signed in | States and their cities, for addresses |
+
+## Units and conversions
+
+| Endpoint | Access | Notes |
+|---|---|---|
+| `GET /units`, `POST /units` | `PRODUCT_VIEW`; `PRODUCT_MANAGE` to add | A new unit equals a quantity of another (`equalsQuantity`, `equalsUnitId`), or has no factor when it is a reading |
+| `GET /items/{id}/units` | `PRODUCT_VIEW` | A material's or product's `stockUnitId`, its `conversions`, and `enterableUnitIds`, every unit a quantity of it may be entered in |
+| `POST /items/{id}/unit-conversions` | `PRODUCT_MANAGE` | `uomId` and `factor`: how many stock units one of it holds, such as 1 DRUM = 200 KG. `422` for a unit that already converts, or a shared reading such as °C; `409` when there is one. Never edited |
+| `DELETE /items/{id}/unit-conversions/{conversionId}` | `PRODUCT_MANAGE` | `422` naming the record while something is entered in that unit |
+
+Purchase orders, receipts, plans, work orders, batches, dispatches, transfers and returns take a quantity in any of these
+units. It is kept in the item's own unit, with what was typed beside it. It must convert exactly to 6 decimal places, and
+counted items need whole numbers. An item's own unit cannot change once a quantity is recorded in it or it has
+conversions.
+
+## Batch expiry, serial numbers and yield
+
+A product takes `shelfLifeDays` (1 to 36500), `expiresWithContents`, `serialTracking` (`ORGANISATION` by default,
+`ALWAYS`, `NEVER`), and `yieldMinPercent` with `yieldMaxPercent` (both or neither).
+
+| Endpoint | Access | Notes |
+|---|---|---|
+| `POST /production-batches/{id}/complete` | `TRACEABILITY_MANAGE` | `producedQuantity`, optional `uomId`. A yield outside the product's range needs `yieldReason`. The expiry date is set here: the shelf life from today and, with `expiresWithContents`, no later than anything the batch was made from |
+| `POST /production-batches/{id}/expiry` | `TRACEABILITY_MANAGE` | `expiryDate`, `reason`. Sets a missing date or brings one forward, never back. Batches received elsewhere from it follow. Audited as `BATCH_EXPIRY_CHANGED` |
+| `POST /production-batches/{id}/serials` | `TRACEABILITY_MANAGE` | Up to 10,000 numbers on a completed batch. `422` for a product that is `NEVER` serialised or not counted, or more numbers than units |
+| `POST /material-corrections` | As before | To correct serial numbers: `productionBatchId`, `serialNumbers` (up to 500) and `correctedSerialNumbers` in the same order, or none to remove them. Only units on hand that have never come back from a customer, on a batch under no open recall. Someone else approves it. Audited as `SERIALS_CORRECTED` |
+| `GET /inspections/certificate.pdf?batchId=&dispatchId=` | `INSPECTION_VIEW` and `TRACEABILITY_VIEW` | Certificate of analysis: the final inspection's results against its frozen specification. With a dispatch, it names the customer and quantity. `422` unless the batch is released, under no open recall and has an accepted final inspection. An expired batch's certificate says so. Goods from another plant are certified by the inspection where they were made |
+| `GET /data-checks` | `TRACEABILITY_MANAGE` | Older records that do not meet current rules, up to 100 listed for each check. It changes nothing |
+
+An expired batch cannot be dispatched, shipped, used or transferred. A counted batch that is `ALWAYS` serialised, or has
+serial numbers on hand, leaves by number: dispatches and transfers name one per unit, and so do returns of units that
+were dispatched by number.
+
+The checks are `BATCH_WITHOUT_EXPIRY`, `SERIALS_INCOMPLETE`, `SERIALS_LEFT_BEHIND`, `SERIALS_NOT_WANTED`,
+`BREAKDOWN_NOT_ON_MACHINE` and `ORDER_OVER_PLAN_WITHOUT_REASON`.
+
+## Control charts
+
+Both need `REPORT_VIEW` and `INSPECTION_VIEW`. How the figures are worked out is in [ANALYTICS.md](ANALYTICS.md).
+
+| Endpoint | Notes |
+|---|---|
+| `GET /spc/parameters?from&to&facilityId` | Parameters with numeric readings in the period |
+| `GET /spc/chart?templateId&parameterCode&from&to&facilityId&materialId&productId&chart` | `chart` is `AUTO` (default), `XBAR_R` or `I_MR`. A material or a product, not both. Returns points with their own limits and `signals`, `sigma`, `capability` (`cp`, `cpk`), `excluded`, `truncated`, `subgroupsInPeriod`, `readingsInPeriod`, `preliminary` and `warnings` |
+
+## Supplier approval and shared CAPAs
+
+A supplier is approved or rejected by someone other than whoever submitted it, except as a recorded self-review. Changing
+an approved supplier's name, legal name or GSTIN needs approval again.
+
+`POST /ncrs/{id}/capas` (`NCR_ASSIGN`; `capaId`, `note`) links an NCR to an existing CAPA instead of raising another.
+`422` for a finished NCR, a cancelled CAPA or one already linked. Audited as `NCR_CAPA_LINKED`.
+
+## Operator second factor
+
+| Endpoint | Notes |
+|---|---|
+| `POST /auth/login/second-factor` | `challengeToken` and `code`. Finishes an operator's sign-in |
+| `GET /platform/second-factor`, `POST /platform/second-factor/enrolment`, `.../enrolment/confirm` | Whether the operator has set up an authenticator, and setting one up |
+| `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin resets a lost authenticator, with a reason |

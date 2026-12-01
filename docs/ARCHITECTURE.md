@@ -4,7 +4,7 @@
 
 ```
 Browser ──> Next.js (web + BFF) ──> Spring Boot modular monolith ──> PostgreSQL
-                                          └──> S3 (attachments, with production work)
+                                          └──> S3 (attachments and exports, in UAT)
 ```
 
 - **Modular monolith.** One deployable. Modules sit under `com.qualityos.<module>` and are the future
@@ -92,11 +92,10 @@ Libraries with no use yet (Recharts) are added in the phase that uses them.
 
 ## Assumptions and open decisions
 
-- Data residency: AWS `ap-south-1` (Mumbai) assumed. Confirm if Phase 11 (deferred) goes ahead.
-- Payment gateway is deferred (Razorpay or similar), behind an interface.
+- Data residency: AWS `ap-south-1` (Mumbai) assumed. The UAT Terraform uses it.
+- Payments go through Razorpay. Automatic debits are not built.
 - GST invoice requirements need review by an accountant before invoices are issued to customers.
-- Offline inspection is not in the brief. Shop floors with poor connectivity may need it; revisit after
-  the IQC pilot.
+- Inspection results can be recorded without a connection and are sent when it returns. Nothing else works offline.
 
 ## Email
 
@@ -139,6 +138,10 @@ that a restart left waiting, fails any cut off mid-run, and deletes files past t
 `refunds` runs every 15 minutes. It finds Razorpay refunds still waiting two minutes after they were asked for, looks
 each up at Razorpay, and applies the answer; one Razorpay never received is sent again under its own reference, so it
 can never refund twice. Refunds are saved before Razorpay is asked, outside any transaction, as checkout is.
+
+`payments` runs every 15 minutes. It asks Razorpay about orders at least two minutes old whose payment may have been
+taken without our hearing of it: unpaid or abandoned ones for 5 days, and paid ones for a day, in case a second payment
+arrived. An order that cannot be checked is tried on the next run.
 
 ## Production module
 
@@ -210,8 +213,8 @@ so that records made before a downgrade remain readable. Reports are the excepti
 `SUBSCRIPTION_MANAGE`. Anti-escalation checks compare against what a member's roles give, not the narrowed set.
 
 State follows from `current_period_ends_at`, so access stays right if no job runs. `SubscriptionNoticeJob` only sends
-notices. `SubscriptionService.settle` is the one way money reaches an invoice. A payment gateway would add a provider
-and call it from a verified callback under the invoice's tenant. A repeated reference is harmless.
+notices. `SubscriptionService.settle` is the one way money reaches an invoice. `RazorpayPayments` calls it
+under the invoice's tenant, after asking Razorpay. A repeated reference is harmless.
 
 The platform console never bypasses row-level security. `platform_tenant_ids()` returns ids only, and each organisation
 is then read and changed under its own tenant context.
@@ -226,3 +229,15 @@ read under its own tenant context.
 
 Support tickets and notes give the application role no rights at all, so a mistake in a tenant query cannot reach them.
 Maintenance mode reuses the same permission narrowing as a read-only subscription, rather than a second switch.
+
+## Units
+
+Stock is always kept in an item's own unit. `MaterialService` converts what is typed: shared units of one kind convert
+for every item (GM to KG), and `item_unit_conversions` adds what holds for one item alone (1 DRUM = 200 KG). Conversion
+goes through the stock unit. A rule is never edited, and cannot be removed while something is entered in its unit, so a
+recorded quantity keeps its meaning. Records keep what was typed beside the converted quantity.
+
+## Data checks
+
+When a rule is added, older records may not meet it. `DataCheckService` reports them with plain SQL under row-level
+security and facility scope, and changes nothing: each is put right on its own page, by someone who may, with a reason.

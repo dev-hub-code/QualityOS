@@ -3,9 +3,9 @@
 Multi-tenant manufacturing quality management and product traceability platform.
 A modular monolith: Spring Boot API, Next.js web app, PostgreSQL.
 
-**Status:** Phases 1 to 10 are built and tested locally. This is a development-stage product: it has not been deployed
-to production, and GitHub Actions has not run yet (see [CI](docs/CI.md)). Production work (Phase 11) is deferred, so the
-Docker Compose stack here is for local use only. See [the implementation plan](docs/IMPLEMENTATION_PLAN.md) for phases
+**Status:** Phases 1 to 10, the Control Center (12) and manufacturing (13) are built and tested locally. Production work
+(Phase 11) is in progress: the UAT infrastructure is written but nothing has been deployed, and GitHub Actions has not
+run yet (see [CI](docs/CI.md)). The Docker Compose stack here is for local use only. See [the implementation plan](docs/IMPLEMENTATION_PLAN.md) for phases
 and known gaps.
 
 ## What it does
@@ -13,13 +13,14 @@ and known gaps.
 | Area | Included |
 |---|---|
 | Identity and tenancy | Organisations, roles, permissions, facility limits, invitations, email verification, password reset |
-| Master data and purchasing | Facilities, suppliers, materials, products, units, purchase orders, material receipts, attachments |
-| Inspection | Versioned templates, sampling, incoming, in-process and final inspection, approval, disposition |
+| Master data and purchasing | Facilities, suppliers, materials, products, units and per-item conversions, holiday calendars, purchase orders, material receipts, attachments |
+| Inspection | Versioned templates, sampling, incoming, in-process and final inspection, approval, disposition, control charts (SPC), certificates of analysis |
 | NCR and CAPA | Containment, root cause, corrective actions, verification, closure |
-| Traceability | Production batches, serial numbers, dispatch, returns, material corrections, forward and backward traces, recalls |
+| Traceability | Production batches, serial numbers, dispatch, returns, transfers between plants, expiry dates, corrections, data checks, forward and backward traces, recalls |
+| Manufacturing | BOMs, recipes, routings, plans, work orders, shop floor, quality gates, rework, completion, expected yield, downtime, scheduling, costing, OEE |
 | Calibration and audits | Instruments, calibration records, audit checklists, findings that raise NCRs |
 | Analytics | Dashboard, supplier scorecards, Pareto, PDF and Excel reports |
-| Subscription | Plans, limits, trials, invoices, and the Control Center at `/platform`, with operator roles, audit log, support console, settings and announcements. Payments are taken online through Razorpay once its keys are set, or recorded by hand, and invoices are not yet GST tax invoices |
+| Subscription | Plans, limits, trials, invoices, and the Control Center at `/platform`, with operator roles, audit log, support console, settings and announcements. Payments are taken online through Razorpay once its keys are set, or recorded by hand, with credit notes, refunds and proration. GST on invoices has not been reviewed by an accountant |
 
 ## Prerequisites
 
@@ -107,6 +108,15 @@ These commands are the current evidence. CI has not run them on GitHub yet.
 - [Continuous integration](docs/CI.md)
 - [Security review](docs/SECURITY_REVIEW.md)
 - [Platform administration](docs/PLATFORM_ADMIN.md)
+- [Manufacturing](docs/MANUFACTURING.md)
+- [Environments](docs/ENVIRONMENTS.md)
+- [Deployment, backups and drills](docs/DEPLOYMENT.md)
+- [Audit progress](docs/AUDIT_PROGRESS.md)
+- Human testing: [first report](human-tested.md), rounds [1](human-tested-round-1.md), [2](human-tested-round-2.md),
+  [3](human-tested-round-3.md), [4](human-tested-round-4.md), [5](human-tested-round-5.md),
+  [6](human-tested-round-6.md), [7](human-tested-round-7.md), [8](human-tested-round-8.md),
+  [9](human-tested-round-9.md), [10](human-tested-round-10.md), [11](human-tested-round-11.md),
+  [12](human-tested-round-12.md). Rounds 1 and 2 are the newest: they began a new series after round 12
 
 ## License
 

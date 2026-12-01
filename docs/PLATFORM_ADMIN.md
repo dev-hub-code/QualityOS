@@ -62,6 +62,11 @@ waiting for Razorpay to confirm, until Razorpay says the refund went through; th
 Razorpay refuses or fails puts it back to review, with the reason, to refund again. It is never revenue, so it gets no
 credit note.
 
+If a webhook never comes, the `payments` job (every 15 minutes) asks Razorpay about each order it may have taken money
+for: unpaid ones for 5 days, and paid ones for a day, in case a second payment came in. A payment that succeeds after an
+earlier attempt failed is applied. A second payment on an order is kept for refund. While money waits for review, the
+customer cannot start another checkout.
+
 Every gateway refund is saved, with its own reference, before Razorpay is asked, and Razorpay is never asked inside a
 database transaction. The reference goes to Razorpay as the refund's receipt and its `X-Refund-Idempotency` key. If
 Razorpay's answer is lost, the `refunds` job (every 15 minutes) looks the refund up: if Razorpay has it, its answer is
@@ -289,7 +294,7 @@ A feature is something a plan can include. Keep this apart from roles: a plan de
 
 Plans keep their `features` list, and any value sits beside it in `feature_values`. A value is a number, text or structured JSON. A blank number means unlimited.
 
-**A feature only restricts anything once the product enforces it.** Enforcement is code, in `PlanAccess`, and today covers `NCR_CAPA`, `REPORTS` and `ADVANCED`. The Features page shows these as "Restricted by the app". Every other feature is "Delivered by your team": it appears on plans and the website, but leaving it out of a plan takes nothing away in the product. Creating one needs the operator to confirm that, so a feature that looks like a paid module but unlocks nothing cannot be added by mistake. `PlatformEntitlementsIT` checks that an organisation without each enforced feature loses every permission it covers.
+**A feature only restricts anything once the product enforces it.** Enforcement is code, in `PlanAccess`, and today covers `NCR_CAPA`, `REPORTS`, `ADVANCED` and `MANUFACTURING`. The Features page shows these as "Restricted by the app". Every other feature is "Delivered by your team": it appears on plans and the website, but leaving it out of a plan takes nothing away in the product. Creating one needs the operator to confirm that, so a feature that looks like a paid module but unlocks nothing cannot be added by mistake. `PlatformEntitlementsIT` checks that an organisation without each enforced feature loses every permission it covers.
 
 An inactive feature cannot be added to another plan. Plans that have it keep it, and an enforced feature stays enforced. On a plan with subscribers, a change needs a reason, reaches them at once, and joins the plan's history.
 
@@ -311,7 +316,7 @@ API requests are not limited. There is no customer API to meter, so a limit woul
 
 ## Analytics definitions
 
-All amounts are in Indian rupees, without GST, and plans can only be priced in rupees. A period runs from the start of its first day to the end of its last, in India time.
+All amounts are in Indian rupees, without GST unless stated, and plans can only be priced in rupees. A period runs from the start of its first day to the end of its last, in India time.
 
 | Figure | Definition |
 |---|---|
@@ -325,9 +330,12 @@ All amounts are in Indian rupees, without GST, and plans can only be priced in r
 | Revenue by plan | MRR by the plan name on each invoice |
 | Subscription distribution | Organisations by current plan, including trials |
 | Outstanding receivables | The total of all issued invoices not yet paid, today, whatever the period |
+| Gross collected, refunded and net collected | The same as the dashboard, with GST |
 | Payment collection rate | The same as the dashboard: paid value as a share of invoices issued in the period, leaving out void ones |
 
 A suspended organisation's contract still counts towards MRR until it ends or is cancelled.
+
+CSV exports give amounts to the paisa, and negative amounts stay numbers.
 
 
 ## Settings

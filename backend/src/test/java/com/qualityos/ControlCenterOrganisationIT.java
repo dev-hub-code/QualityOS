@@ -525,7 +525,7 @@ class ControlCenterOrganisationIT extends AbstractIntegrationTest {
     @Test
     void customersAndOtherTeamsReachNothing() throws Exception {
         Session customer = register();
-        Session sales = operator("SALES");
+        Session sales = operator("SALES_MANAGER");
         Session auditor = operator("READ_ONLY_AUDITOR");
         List<String> reads = List.of("/departments", "/teams", "/employees", "/employees/" + idOf(root),
                 "/employees/" + idOf(root) + "/history", "/hierarchy");

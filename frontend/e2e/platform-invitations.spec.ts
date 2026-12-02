@@ -32,17 +32,17 @@ test("a Super Admin invites someone to Finance, gives them a second role, and re
   await colleague.getByLabel("Your name").fill("Meera Shah");
   await colleague.getByLabel("Choose a password").fill(PASSWORD);
   await colleague.getByRole("button", { name: "Accept invitation" }).click();
-  await expect(colleague).toHaveURL(/\/platform\/organisations$/);
+  await expect(colleague).toHaveURL(/\/platform\/overview$/);
   await colleague.goto("/dashboard");
-  await expect(colleague).toHaveURL(/\/platform\/organisations$/);
+  await expect(colleague).toHaveURL(/\/platform\/overview$/);
 
   await page.reload();
   await row.getByRole("button", { name: "Change roles" }).click();
   await expect(dialog.getByRole("checkbox", { name: "Finance" })).toBeChecked();
-  await dialog.getByRole("checkbox", { name: "Data analytics" }).click();
+  await dialog.getByRole("checkbox", { name: "Senior Data Scientist" }).click();
   await dialog.getByLabel("Reason").fill("Promoted");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(row).toContainText("Data analytics, Finance");
+  await expect(row).toContainText("Finance, Senior Data Scientist");
   await colleague.goto("/platform/dashboard");
   await expect(colleague.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(colleague.getByText("Your team does not have access")).toHaveCount(0);

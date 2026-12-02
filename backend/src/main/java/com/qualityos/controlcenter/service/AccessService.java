@@ -44,7 +44,7 @@ public class AccessService {
                 rows.getObject("id", UUID.class), rows.getString("code"), rows.getString("name"),
                 rows.getString("description"), rows.getBoolean("is_super"), rows.getBoolean("active"),
                 rows.getLong("version"), rows.getLong("holders"),
-                List.of((String[]) rows.getArray("permissions").getArray()), rows.getBoolean("may_grant"))));
+                List.of((String[]) rows.getArray("permissions").getArray()), rows.getBoolean("may_grant"), rows.getBoolean("held"))));
     }
 
     public List<PermissionEntry> permissions() {

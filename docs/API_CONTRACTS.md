@@ -418,7 +418,7 @@ Under `/api/v1/control-center`. A change needs the password again, like the crit
 
 | Method and path | Needs | Purpose |
 |---|---|---|
-| `GET /roles` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Every role with its permissions, how many hold it, and whether the caller may give it |
+| `GET /roles` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Every role with its permissions, how many hold it, whether the caller may give it (`assignable`) and whether the caller holds it (`held`) |
 | `POST /roles` | `CC_ROLE_MANAGE` | `code`, `name`, `description`, `permissions`, `reason` |
 | `PUT /roles/{id}` | `CC_ROLE_MANAGE` | `version`, `name`, `description`, `active`, `permissions`, `reason`. An inactive role gives nothing |
 | `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given |
@@ -429,6 +429,24 @@ Under `/api/v1/control-center`. A change needs the password again, like the crit
 
 `scopes`, such as `{"HR_MANAGER": "DEPARTMENT"}`, limits a role to the holder's `DEPARTMENT` or `TEAM`. A role left out of it keeps its
 scope, or reaches the whole `ORGANISATION` when it is new. Adding or inviting someone takes one `scope`. A scope that would give nothing is refused.
+
+## Control Center dashboard
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/dashboard` | Being an operator | The first page's figures, counted now. Each part is `null` unless the caller holds what it counts over the whole organisation |
+
+| Part | Shown with | Figures |
+|---|---|---|
+| `customers` | `PLATFORM_CUSTOMER_VIEW` | `organisations`, `active`, `trials`, `grace`, `readOnly` |
+| `billing` | `PLATFORM_BILLING_VIEW` | `unpaidInvoices`, `unpaid`, `overdueInvoices` |
+| `support` | `PLATFORM_SUPPORT_VIEW` | `open`, `inProgress`, `waitingForCustomer` tickets |
+| `people` | `CC_EMPLOYEE_VIEW` or `CC_EMPLOYEE_MANAGE` | `employees` (not exited), `onProbation`, `onLeave`, `onNotice`, `unplaced`, `joinedThisMonth`, `leftThisMonth`, `departments` with their counts |
+| `organisation` | `CC_ORG_VIEW` or `CC_ORG_MANAGE` | Active `departments` and `teams`, and those `WithoutHead` or `WithoutLead` |
+| `access` | `CC_ROLE_VIEW` | Active `roles`, `inactiveRoles`, `unusedRoles` (held by no active operator), `permissions` |
+| `security` | `PLATFORM_AUDIT_VIEW` | Active `operators`, those `withoutAuthenticator`, `openInvitations`, Control Center `changesThisWeek` |
+
+A role held over a department or a team opens no part.
 
 ## Control Center organisation
 

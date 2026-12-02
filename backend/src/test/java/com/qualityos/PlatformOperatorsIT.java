@@ -92,8 +92,8 @@ class PlatformOperatorsIT extends MasterDataFixture {
 
     @Test
     void anAddressWithNoAccountIsRefusedAndTwiceIsAConflict() throws Exception {
-        add(root, "nobody-" + UUID.randomUUID() + "@example.com", "SUPPORT_ADMIN").andExpect(status().isUnprocessableContent());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isNoContent());
+        add(root, "nobody-" + UUID.randomUUID() + "@example.com", "SUPPORT_MANAGER").andExpect(status().isUnprocessableContent());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isNoContent());
         add(root, email(owner), "BILLING_ADMIN").andExpect(status().isConflict());
     }
 
@@ -116,7 +116,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
     @Test
     void rolesLimitWhatAnOperatorMayChange() throws Exception {
         Session support = register();
-        operator(support, "SUPPORT_ADMIN");
+        operator(support, "SUPPORT_MANAGER");
         Session auditor = register();
         operator(auditor, "READ_ONLY_AUDITOR");
         Map<String, Object> plan = Map.of("code", "P" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(), "name", "Plan");
@@ -171,16 +171,16 @@ class PlatformOperatorsIT extends MasterDataFixture {
     @Test
     void criticalActionsNeedThePasswordAgainAndTheWindowExpires() throws Exception {
         asDatabaseSuperuser().update("UPDATE platform_admins SET reauthenticated_until = NULL WHERE user_id = ?", root.userId());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isForbidden())
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("REAUTHENTICATION_REQUIRED"));
         as(root, postJson(PLATFORM + "/organisations/" + owner.tenantId() + "/suspend", Map.of("reason", REASON)))
                 .andExpect(jsonPath("$.error.code").value("REAUTHENTICATION_REQUIRED"));
         as(root, postJson(PLATFORM + "/reauthenticate", Map.of("password", "not the password")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("REAUTHENTICATION_FAILED"));
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isForbidden());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isForbidden());
         as(root, postJson(PLATFORM + "/reauthenticate", Map.of("password", PASSWORD))).andExpect(status().isNoContent());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isNoContent());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isNoContent());
         asDatabaseSuperuser().update(
                 "UPDATE platform_admins SET reauthenticated_until = now() - INTERVAL '1 second' WHERE user_id = ?", root.userId());
         change(root, owner.userId(), "BILLING_ADMIN", true).andExpect(status().isForbidden());
@@ -200,7 +200,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
     void theAuditLogShowsOperatorActionsAcrossOrganisationsWithReasons() throws Exception {
         as(root, postJson(PLATFORM + "/organisations/" + owner.tenantId() + "/suspend", Map.of("reason", REASON)))
                 .andExpect(status().isNoContent());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isNoContent());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isNoContent());
         String target = owner.tenantId().toString();
         String page = body(as(root, get(PLATFORM + "/audit-logs").param("q", target).param("size", "100"))
                 .andExpect(status().isOk()));

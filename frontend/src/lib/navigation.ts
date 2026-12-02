@@ -64,6 +64,7 @@ import {
   Megaphone,
   LifeBuoy,
   HeartPulse,
+  KeyRound,
 } from "lucide-react";
 
 export const NAV_GROUPS = [
@@ -478,6 +479,7 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Overview",
     items: [
+      { label: "Overview", href: "/platform/overview", icon: Gauge },
       {
         label: "Dashboard",
         href: "/platform/dashboard",
@@ -555,6 +557,7 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
         icon: UserCog,
         anyPermission: ["PLATFORM_AUDIT_VIEW"],
       },
+      { label: "Roles", href: "/platform/roles", icon: KeyRound, anyPermission: ["CC_ROLE_VIEW"] },
       {
         label: "Audit log",
         href: "/platform/audit-logs",

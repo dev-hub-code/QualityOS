@@ -58,7 +58,7 @@ test("a person is added, moved and invited, and their whole history reads back",
 
   await page.getByRole("button", { name: "Invite" }).click();
   dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Role").selectOption({ label: "Sales" });
+  await dialog.getByLabel("Role").selectOption({ label: "Sales Manager" });
   await dialog.getByLabel("Reaches").selectOption({ label: "Own department" });
   await dialog.getByLabel("Reason").fill("Joining");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -81,7 +81,7 @@ test("a person is added, moved and invited, and their whole history reads back",
 test("the organisation pages are only for those who may read them", async ({ page }) => {
   const email = `org-sales-${unique()}@example.com`;
   await signUp(page, email);
-  makePlatformAdmin(email, true, false, "SALES");
+  makePlatformAdmin(email, true, false, "SALES_MANAGER");
   for (const path of ["departments", "teams", "employees", "hierarchy"]) {
     await page.goto(`/platform/${path}`);
     await expect(page.getByText("Your team does not have access")).toBeVisible();

@@ -102,7 +102,7 @@ class PlatformConsoleIT extends MasterDataFixture {
     @Test
     void onlyASuperAdminChangesSettingsAndThePasswordIsNeeded() throws Exception {
         Session support = register();
-        operator(support, "SUPPORT_ADMIN");
+        operator(support, "SUPPORT_MANAGER");
         putJson(support, PLATFORM + "/settings", settings(false, true)).andExpect(status().isForbidden());
         putJson(owner, PLATFORM + "/settings", settings(false, true)).andExpect(status().isForbidden());
         as(owner, get(PLATFORM + "/settings")).andExpect(status().isForbidden());

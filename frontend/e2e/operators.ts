@@ -36,5 +36,5 @@ export async function signInOperator(page: Page, email: string) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await enterSecondFactor(page);
-  await expect(page).toHaveURL(/\/platform\/dashboard/);
+  await expect(page).toHaveURL(/\/platform\/overview/);
 }

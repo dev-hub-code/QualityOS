@@ -26,7 +26,7 @@ class SupportAccessIT extends MasterDataFixture {
     void setUp() throws Exception {
         owner = register();
         operator = register();
-        makeOperator(operator, "SUPPORT_ADMIN");
+        makeOperator(operator, "SUPPORT_MANAGER");
         ncr = idOf(body(as(owner, postJson("/api/v1/ncrs", Map.of("title", "Cracked weld",
                 "description", "Found at final check", "severity", "MAJOR"))).andExpect(status().isCreated())));
     }

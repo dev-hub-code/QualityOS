@@ -79,7 +79,7 @@ class PlatformInvitationsIT extends AbstractIntegrationTest {
     void anExistingAccountProvesItselfWithItsPasswordAndCode() throws Exception {
         Session person = register();
         enrolSecondFactor(person.userId());
-        String token = invite(person.email(), "SALES");
+        String token = invite(person.email(), "SALES_MANAGER");
         accept(token, "not-their-password-1").andExpect(status().isUnauthorized());
         assertThat(isOperator(person.userId())).isFalse();
         String challenge = JsonPath.read(body(accept(token, PASSWORD).andExpect(status().isAccepted())
@@ -93,9 +93,9 @@ class PlatformInvitationsIT extends AbstractIntegrationTest {
     @Test
     void aLinkStopsWorkingWhenItIsReplacedRevokedExpiredOrItsSenderIsRemoved() throws Exception {
         String email = "late-" + UUID.randomUUID() + "@example.com";
-        String first = invite(email, "SALES");
+        String first = invite(email, "SALES_MANAGER");
         UUID id = invitationId(email);
-        as(root, postJson(PLATFORM + "/invitations", request(email, "DATA_ANALYST"))).andExpect(status().isConflict());
+        as(root, postJson(PLATFORM + "/invitations", request(email, "SENIOR_DATA_SCIENTIST"))).andExpect(status().isConflict());
 
         as(root, postJson(PLATFORM + "/invitations/" + id + "/resend", Map.of())).andExpect(status().isNoContent());
         accept(first, NEW_PASSWORD).andExpect(status().isUnprocessableContent());
@@ -105,7 +105,7 @@ class PlatformInvitationsIT extends AbstractIntegrationTest {
         accept(second, NEW_PASSWORD).andExpect(status().isUnprocessableContent());
         asDatabaseSuperuser().update("UPDATE platform_invitations SET expires_at = now() + interval '1 day' WHERE id = ?", id);
 
-        bootstrap(root, "SALES");
+        bootstrap(root, "SALES_MANAGER");
         accept(second, NEW_PASSWORD).andExpect(status().isUnprocessableContent());
         bootstrap(root, "SUPER_ADMIN");
 
@@ -127,7 +127,7 @@ class PlatformInvitationsIT extends AbstractIntegrationTest {
                         String.class, token.substring("platform.".length()))));
         assertThat(outcome).isEqualTo("INVALID");
         assertThat(isOperator(customer.userId())).isFalse();
-        for (String role : List.of("SALES", "DATA_ANALYST", "SECURITY_ADMIN", "READ_ONLY_AUDITOR")) {
+        for (String role : List.of("SALES_MANAGER", "SENIOR_DATA_SCIENTIST", "SECURITY_MANAGER", "READ_ONLY_AUDITOR")) {
             Session other = operator(role);
             assertThatThrownBy(() -> TenantContext.runAs(other.tenantId(), other.userId(),
                     () -> tx.executeWithoutResult(status -> jdbc.queryForList(
@@ -140,7 +140,7 @@ class PlatformInvitationsIT extends AbstractIntegrationTest {
     void invitingNeedsThePasswordAgain() throws Exception {
         asDatabaseSuperuser().update("UPDATE platform_admins SET reauthenticated_until = NULL WHERE user_id = ?", root.userId());
         String email = "step-" + UUID.randomUUID() + "@example.com";
-        assertThat(as(root, postJson(PLATFORM + "/invitations", request(email, "DATA_ANALYST")))
+        assertThat(as(root, postJson(PLATFORM + "/invitations", request(email, "SENIOR_DATA_SCIENTIST")))
                 .andReturn().getResponse().getStatus()).isGreaterThanOrEqualTo(400);
         assertThat(asDatabaseSuperuser().queryForObject(
                 "SELECT count(*) FROM platform_invitations WHERE email = ?", Integer.class, email)).isZero();

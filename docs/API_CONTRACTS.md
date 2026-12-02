@@ -572,6 +572,33 @@ their direct reports', or, for HR, everyone's. Another person's file answers 404
 | `PUT /api/v1/control-center/hr/attendance/{employeeId}/{day}` | `CC_ATTENDANCE_MANAGE` | `{ checkedInAt, checkedOutAt, reason }`; one's own is 403 |
 | `GET` / `PUT /api/v1/control-center/hr/roles/{employeeId}[/{role}]` | `CC_HR_ROLE_ASSIGN` | HR roles and whether they hold them; `{ hold, reason }` |
 
+## Control Center recruitment
+
+Openings and candidates answer each reader with only what they may read: recruiting everything, a hiring manager their
+openings' candidates, an interviewer the candidates they interview. Anyone else gets 404.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/recruitment/openings?view=ACTIVE\|ALL&search=` | operator | Openings the caller may read |
+| `POST /api/v1/control-center/recruitment/openings` | `CC_RECRUIT_MANAGE` | `{ title, description, departmentId, hiringManagerId, headcount, budgetMin, budgetMax }`; waits for approval |
+| `GET /api/v1/control-center/recruitment/openings/{id}` | reader | The opening, with counts and its approval |
+| `POST /api/v1/control-center/recruitment/openings/{id}/cancel` | `CC_RECRUIT_MANAGE` | `{ version, note }`; refused while an offer is out |
+| `POST /api/v1/control-center/recruitment/openings/{id}/candidates` | `CC_RECRUIT_WORK` | `{ fullName, email, phone, source, referredBy, notes }`; only on an open opening |
+| `GET /api/v1/control-center/recruitment/candidates?openingId=&stage=&search=` | operator | Candidates the caller may read |
+| `GET /api/v1/control-center/recruitment/candidates/{id}` | reader | `{ candidate, interviews, offers, activity }`; scores hidden until the reader gives theirs, offers only to recruiting and the hiring manager |
+| `PUT /api/v1/control-center/recruitment/candidates/{id}` | `CC_RECRUIT_WORK` | `{ version, fullName, email, phone, notes }` |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/stage` | `CC_RECRUIT_WORK` | `{ version, stage: APPLIED\|SCREENING\|INTERVIEW\|REJECTED\|WITHDRAWN, reason }` |
+| `POST` / `GET /api/v1/control-center/recruitment/candidates/{id}/resume` | `CC_RECRUIT_WORK` / reader | Multipart `file`; download as an attachment, `no-store` |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/interviews` | `CC_RECRUIT_WORK` | `{ round, mode, scheduledAt, durationMinutes, panel: [employeeId] }` |
+| `POST /api/v1/control-center/recruitment/interviews/{id}/cancel` | `CC_RECRUIT_WORK` | `{ version }` |
+| `POST /api/v1/control-center/recruitment/interviews/{id}/scorecard` | a panel member | `{ rating: 1..5, recommendation, notes }`; once, after it starts |
+| `GET /api/v1/control-center/recruitment/interviews/mine?upcoming=` | operator | Interviews the caller is on |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/offers` | `CC_RECRUIT_MANAGE` | `{ annualCtc, joinsOn }`; above budget waits for `CC_HIRING_APPROVE` |
+| `POST /api/v1/control-center/recruitment/offers/{id}/settle` | `CC_RECRUIT_MANAGE` | `{ version, outcome: ACCEPTED\|DECLINED\|WITHDRAWN, note }` |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/employee` | `CC_EMPLOYEE_MANAGE`, step-up | `{ workEmail, reason }`; from the joining day |
+| `GET` / `PUT /api/v1/control-center/recruitment/settings` | recruiting / `CC_RECRUIT_SETTINGS`, step-up | `{ version, retentionMonths, reason }` |
+| `GET /api/v1/control-center/recruitment/people` | recruiting | Employees to name as hiring manager, referrer or interviewer |
+
 ## Control Center security
 
 Incidents need only Control Center access: the database answers with every incident to security and with their own to

@@ -301,6 +301,12 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V29** adds recruitment: `openings` (`OP-000001`, each tied to its approval request), `candidates` (`CA-000001`; one per
+email and opening; erasing empties everything personal, which a check constraint holds), `interviews`, `interview_panel`
+(one scorecard each), `offers` (one live per candidate), `candidate_activity` and `recruitment_settings` (how many months
+candidates not hired are kept). Adds four permissions, the approval rules `OPENING` and `OFFER_ABOVE_BUDGET`, two
+notification types, and a trigger applying decided openings and offers. Nothing existing changes shape.
+
 **V28** adds security: `incidents` (number `SI-000001`; a check constraint refuses closing without a root cause) with
 `incident_activity`, `vulnerabilities` (`VN-000001`) with `vulnerability_activity`, `vulnerability_policies` (days to fix
 each severity), `risk_exceptions` (each tied to an approval request; at most one asked or holding per vulnerability),

@@ -3893,3 +3893,115 @@ export interface AccessReviewItem {
   decidable: boolean;
   revocable: boolean;
 }
+
+export interface Opening {
+  id: string;
+  number: string;
+  title: string;
+  description: string | null;
+  departmentId: string;
+  department: string;
+  hiringManagerId: string | null;
+  hiringManager: string | null;
+  headcount: number;
+  hired: number;
+  budgetMin: number | null;
+  budgetMax: number;
+  status: string;
+  requestId: string | null;
+  raisedBy: string;
+  closedAt: string | null;
+  closeNote: string | null;
+  candidates: number;
+  activeCandidates: number;
+  createdAt: string;
+  version: number;
+}
+
+export interface Candidate {
+  id: string;
+  number: string;
+  openingId: string;
+  openingNumber: string;
+  openingTitle: string;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  source: string;
+  referredBy: string | null;
+  referredByName: string | null;
+  notes: string | null;
+  stage: string;
+  stageChangedAt: string;
+  closedAt: string | null;
+  closeReason: string | null;
+  resumeFileName: string | null;
+  resumeSizeBytes: number | null;
+  employeeId: string | null;
+  erasedAt: string | null;
+  addedBy: string;
+  createdAt: string;
+  version: number;
+}
+
+export interface PanelSeat {
+  employeeId: string;
+  employeeName: string;
+  rating: number | null;
+  recommendation: string | null;
+  notes: string | null;
+  submittedAt: string | null;
+  me: boolean;
+  hidden: boolean;
+}
+
+export interface Interview {
+  id: string;
+  round: string;
+  mode: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: string;
+  version: number;
+  panel: PanelSeat[];
+}
+
+export interface JobOffer {
+  id: string;
+  annualCtc: number;
+  joinsOn: string;
+  status: string;
+  requestId: string | null;
+  madeBy: string;
+  settledAt: string | null;
+  createdAt: string;
+  version: number;
+  aboveBudget: boolean;
+}
+
+export interface CandidateDetail {
+  candidate: Candidate;
+  interviews: Interview[];
+  offers: JobOffer[];
+  activity: { body: string; actor: string | null; createdAt: string }[];
+}
+
+export interface MyInterview {
+  id: string;
+  candidateId: string;
+  candidateNumber: string;
+  candidateName: string | null;
+  openingTitle: string;
+  round: string;
+  mode: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: string;
+  submitted: boolean;
+}
+
+export interface RecruitmentPerson {
+  id: string;
+  fullName: string;
+  department: string | null;
+}

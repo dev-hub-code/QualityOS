@@ -159,6 +159,9 @@ qualityos:
     vulnerability-deadlines:
       initial-delay: PT6M
       interval: PT1H
+    candidate-retention:
+      initial-delay: PT10M
+      interval: PT24H
     monitor:
       interval: PT15M
   storage:

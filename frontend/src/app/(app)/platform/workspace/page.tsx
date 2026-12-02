@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { useMe, usePermission } from "@/hooks/use-me";
 import { api, type PageResponse } from "@/lib/api";
 import { today } from "@/lib/dates";
-import type { TaskEntry } from "@/lib/types";
+import { progress } from "@/lib/decisions";
+import type { ApprovalEntry, TaskEntry } from "@/lib/types";
 import { overdue, PRIORITY_LABEL } from "@/lib/work";
 
 function TaskList({ view, empty }: { view: "MINE" | "CREATED"; empty: string }) {
@@ -42,6 +43,28 @@ function TaskList({ view, empty }: { view: "MINE" | "CREATED"; empty: string }) 
   );
 }
 
+function ToDecide() {
+  const path = "/control-center/approvals?view=DECIDE&status=PENDING&size=100";
+  const { data, error } = useQuery({
+    queryKey: ["/control-center/approvals", path],
+    queryFn: () => api.get<PageResponse<ApprovalEntry>>(path),
+  });
+  if (!data) return <QueryState error={error} />;
+  if (data.items.length === 0) return <p className="text-sm text-muted-foreground">Nothing is waiting for your decision.</p>;
+  return (
+    <ul className="divide-y">
+      {data.items.map((approval) => (
+        <li key={approval.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+          <RecordLink href={`/platform/approvals/${approval.id}`}>{approval.title}</RecordLink>
+          <span className="text-xs text-muted-foreground">{approval.number}</span>
+          <span className="text-muted-foreground">Asked by {approval.requestedByName}</span>
+          <span>{progress(approval.status, approval.approvals, approval.approvalsNeeded)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Each operator's own work. Needs no permission: it is only ever their own. */
 export default function WorkspacePage() {
   const { data: me } = useMe();
@@ -54,6 +77,9 @@ export default function WorkspacePage() {
       </PageHeader>
       <Section title="With me">
         <TaskList view="MINE" empty="Nothing with you. Tasks given to you appear here." />
+      </Section>
+      <Section title="Waiting for my decision">
+        <ToDecide />
       </Section>
       <Section title="Started by me">
         <TaskList view="CREATED" empty="You have not started any unfinished tasks." />

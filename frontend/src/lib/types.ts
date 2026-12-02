@@ -3399,3 +3399,101 @@ export interface TaskPlace {
   teamId: string | null;
   teamName: string | null;
 }
+
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+
+export interface ApprovalEntry {
+  id: string;
+  number: string;
+  title: string;
+  ruleName: string;
+  status: ApprovalStatus;
+  departmentName: string | null;
+  teamName: string | null;
+  requestedByName: string;
+  approvals: number;
+  approvalsNeeded: number;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface Approval {
+  id: string;
+  number: string;
+  title: string;
+  details: string | null;
+  ruleId: string;
+  ruleName: string;
+  approverPermission: string;
+  approvalsNeeded: number;
+  selfApproval: boolean;
+  status: ApprovalStatus;
+  departmentId: string | null;
+  departmentName: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  requestedBy: string;
+  requestedByName: string;
+  createdAt: string;
+  decidedAt: string | null;
+  /** VIEW, ASKED (whoever asked) or DECIDE (theirs to decide). */
+  access: "VIEW" | "ASKED" | "DECIDE";
+  mayDecide: boolean;
+  mayWithdraw: boolean;
+  actions: { action: "APPROVED" | "REJECTED" | "WITHDRAWN"; actor: string; note: string | null; actedAt: string }[];
+  escalations: { escalatedTo: string | null; escalatedAt: string; acknowledgedAt: string | null }[];
+}
+
+export interface ApprovalRule {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  approverPermission: string;
+  approvalsNeeded: number;
+  selfApproval: boolean;
+  active: boolean;
+  version: number;
+  requests: number;
+}
+
+export interface ApproverPermission {
+  code: string;
+  area: string;
+  description: string;
+  scopable: boolean;
+}
+
+export interface EscalationRule {
+  id: string;
+  subject: "APPROVAL" | "TASK";
+  departmentId: string | null;
+  departmentName: string | null;
+  afterHours: number;
+  active: boolean;
+  version: number;
+  escalations: number;
+}
+
+export interface Escalation {
+  id: string;
+  subject: "APPROVAL" | "TASK";
+  requestId: string | null;
+  taskId: string | null;
+  number: string;
+  title: string;
+  waitingOnName: string | null;
+  escalatedToName: string | null;
+  escalatedAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedByName: string | null;
+  mayAcknowledge: boolean;
+}
+
+export interface EscalationNote {
+  escalatedTo: string | null;
+  escalatedAt: string;
+  acknowledgedAt: string | null;
+}

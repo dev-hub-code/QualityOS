@@ -472,6 +472,29 @@ answers 409 and nothing is saved.
 | `POST /api/v1/control-center/workflows` | `CC_WORKFLOW_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `states` (`code`, `name`, `category`, `initial`, `next`), `reason` |
 | `PUT /api/v1/control-center/workflows/{id}` | `CC_WORKFLOW_MANAGE`, password again | `version`, `active` and the fields above but `code`. Refuses removing a state with tasks, or switching off the default (422) |
 
+## Control Center decisions
+
+Requests are reached by whoever asked, by whoever holds the rule's approver permission as far as it reaches, by
+`CC_APPROVAL_VIEW` as far as it reaches, and by whoever a request was escalated to. One the caller cannot reach answers 404.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/approvals` | Being an operator | Paged. `view` `DECIDE` (waiting for my decision), `MINE` (asked by me) or `ALL`; `status`, `q` |
+| `POST /api/v1/control-center/approvals` | `CC_APPROVAL_REQUEST` | `ruleId`, `title`, `details`, `departmentId`, `teamId` |
+| `GET /api/v1/control-center/approvals/{id}` | Reaching it | With `access` (`VIEW`, `ASKED`, `DECIDE`), `mayDecide`, `mayWithdraw`, `actions` and `escalations` |
+| `POST /api/v1/control-center/approvals/{id}/decision` | The rule's approver permission over it | `decision` `APPROVED` or `REJECTED`, `note` (needed to reject). Whoever asked: 403 unless the rule allows. Already decided: 409 |
+| `POST /api/v1/control-center/approvals/{id}/withdraw` | Whoever asked | Optional `note`, while it waits |
+| `GET /api/v1/control-center/approval-rules` | Being an operator | Every rule, to choose one when asking |
+| `GET /api/v1/control-center/approval-rules/permissions` | `CC_DECISION_RULE_MANAGE` | The permissions a rule can name |
+| `POST /api/v1/control-center/approval-rules` | `CC_DECISION_RULE_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `approverPermission`, `approvalsNeeded` (1–5), `selfApproval`, `reason` |
+| `PUT /api/v1/control-center/approval-rules/{id}` | `CC_DECISION_RULE_MANAGE`, password again | `version`, `active` and the fields above but `code`. For requests made afterwards |
+| `GET /api/v1/control-center/escalation-rules` | `CC_DECISION_RULE_MANAGE` | Every escalation rule, with how many it has escalated |
+| `POST /api/v1/control-center/escalation-rules` | `CC_DECISION_RULE_MANAGE`, password again | `subject` `APPROVAL` or `TASK`, `departmentId`, `afterHours` (1–2160), `reason`. One per subject and place (409) |
+| `PUT /api/v1/control-center/escalation-rules/{id}` | `CC_DECISION_RULE_MANAGE`, password again | `version`, `afterHours`, `active`, `reason` |
+| `GET /api/v1/control-center/escalations` | Being an operator; `CC_DECISION_RULE_MANAGE` for `view=ALL` | Paged. `view` `MINE` (escalated to me, default) or `ALL`; `open=true` for those not yet seen |
+| `POST /api/v1/control-center/escalations/{id}/acknowledge` | Whoever it was escalated to | Marks it seen |
+| `GET /api/v1/control-center/tasks/{id}/escalations` | Reaching the task | When it was escalated, to whom, and whether seen |
+
 ## Control Center organisation
 
 Under `/api/v1/control-center`. Reading is limited to what the caller's roles reach: anyone else is a 404. Changes need the

@@ -123,20 +123,21 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 .contains("BILLING_ADMIN", "READ_ONLY_AUDITOR", "SUPER_ADMIN");
         assertThat(allows.keySet()).doesNotContain("SUPPORT_ADMIN", "SALES", "SECURITY_ADMIN", "DATA_ANALYST");
 
-        // The four that were renamed allow what they did before, and since V22 starting tasks.
-        assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("CC_TASK_CREATE", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
+        // The four that were renamed allow what they did before, and since V22 and V23 starting tasks and asking for approvals.
+        assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
                 "PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "PLATFORM_USAGE_VIEW");
         assertThat(allows.get("SALES_MANAGER"))
-                .containsExactly("CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW", "PLATFORM_USAGE_VIEW");
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW", "PLATFORM_USAGE_VIEW");
         assertThat(allows.get("SECURITY_MANAGER"))
-                .containsExactly("CC_ROLE_VIEW", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW", "PLATFORM_SECOND_FACTOR_RESET");
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_ROLE_VIEW", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW", "PLATFORM_SECOND_FACTOR_RESET");
         assertThat(allows.get("SENIOR_DATA_SCIENTIST"))
-                .containsExactly("CC_TASK_CREATE", "PLATFORM_ANALYTICS_EXPORT", "PLATFORM_ANALYTICS_VIEW");
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_EXPORT", "PLATFORM_ANALYTICS_VIEW");
 
         assertThat(allows.get("HR_MANAGER"))
-                .containsExactly("CC_EMPLOYEE_MANAGE", "CC_EMPLOYEE_VIEW", "CC_ORG_MANAGE", "CC_ORG_VIEW", "CC_TASK_CREATE");
-        assertThat(allows.get("RECRUITER")).containsExactly("CC_ORG_VIEW", "CC_TASK_CREATE");
-        assertThat(allows.get("DATA_SCIENTIST")).containsExactly("CC_TASK_CREATE", "PLATFORM_ANALYTICS_VIEW");
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_EMPLOYEE_MANAGE", "CC_EMPLOYEE_VIEW", "CC_ORG_MANAGE",
+                        "CC_ORG_VIEW", "CC_TASK_CREATE");
+        assertThat(allows.get("RECRUITER")).containsExactly("CC_APPROVAL_REQUEST", "CC_ORG_VIEW", "CC_TASK_CREATE");
+        assertThat(allows.get("DATA_SCIENTIST")).containsExactly("CC_APPROVAL_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_VIEW");
         // No default role but Super Admin may change roles or who holds them.
         for (String code : DEFAULTS) {
             assertThat(allows.get(code)).as(code).doesNotContain("CC_ROLE_MANAGE", "PLATFORM_OPERATOR_MANAGE");
@@ -257,10 +258,13 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
             }
         });
         // The first page, and the tasks someone started or was given, for which the database decides task by task.
-        assertThat(open).containsExactly("DELETE /task-files/{fileId}", "GET /dashboard", "GET /task-files/{fileId}",
-                "GET /tasks", "GET /tasks/{id}", "GET /tasks/{id}/activity", "GET /tasks/{id}/comments",
-                "GET /tasks/{id}/files", "GET /workflows", "POST /tasks/{id}/comments", "POST /tasks/{id}/files",
-                "POST /tasks/{id}/move", "PUT /tasks/{id}", "PUT /tasks/{id}/assignees");
+        assertThat(open).containsExactly(
+                "DELETE /task-files/{fileId}", "GET /approval-rules", "GET /approvals", "GET /approvals/{id}",
+                "GET /dashboard", "GET /escalations", "GET /task-files/{fileId}", "GET /tasks", "GET /tasks/{id}",
+                "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
+                "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
+                "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /tasks/{id}/comments",
+                "POST /tasks/{id}/files", "POST /tasks/{id}/move", "PUT /tasks/{id}", "PUT /tasks/{id}/assignees");
     }
 
     @Test
@@ -276,19 +280,23 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         });
         assertThat(reads).hasSizeGreaterThan(5);
         // Open to every operator, answering only with what is theirs: lists of nothing, and records that are not there.
-        Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/workflows");
+        Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/workflows", CC + "/approvals",
+                CC + "/approval-rules", CC + "/escalations");
         for (String path : reads) {
             assertThat(answer(customer, path)).as("a customer reading %s", path).isEqualTo(403);
             int answer = answer(nobody, path);
             if (ownOnly.contains(path)) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(200);
-            } else if (path.startsWith(CC + "/tasks/") || path.startsWith(CC + "/task-files/")) {
+            } else if (path.startsWith(CC + "/tasks/") || path.startsWith(CC + "/task-files/")
+                    || path.startsWith(CC + "/approvals/")) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(404);
             } else {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(403);
             }
         }
         as(nobody, get(CC + "/tasks")).andExpect(jsonPath("$.data.totalItems").value(0));
+        as(nobody, get(CC + "/approvals")).andExpect(jsonPath("$.data.totalItems").value(0));
+        as(nobody, get(CC + "/escalations")).andExpect(jsonPath("$.data.totalItems").value(0));
         assertThat(sectionsFor(nobody)).isEmpty();
         assertThat(answer(customer, CC + "/dashboard")).isEqualTo(403);
     }

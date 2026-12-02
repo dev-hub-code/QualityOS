@@ -204,6 +204,14 @@ roles reach. If two people change a task at once, the second is told and nothing
 change again. Comments and files never collide. **Workflows**, for whoever may manage them, sets the states tasks move through.
 See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2a).
 
+### Approvals and escalations
+
+**Approvals** lists what is waiting for your decision, what you asked for, and everything your roles let you read. Whoever
+asks never decides their own request unless its rule says so, and the database enforces that. A rejection says why.
+**Escalations** lists what has come to you because an approval waited, or a task was late, past its rule's time: you can open
+it and mark it seen. **Decision rules**, for whoever may manage them, says who decides each kind of request and how long things
+may wait. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2b).
+
 ### Invitations
 
 The link works once, for seven days, for the address it was sent to, and only while whoever sent it could still give

@@ -260,11 +260,14 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         // The first page, and the tasks someone started or was given, for which the database decides task by task.
         assertThat(open).containsExactly(
                 "DELETE /task-files/{fileId}", "GET /approval-rules", "GET /approvals", "GET /approvals/{id}",
-                "GET /dashboard", "GET /escalations", "GET /task-files/{fileId}", "GET /tasks", "GET /tasks/{id}",
+                "GET /dashboard", "GET /escalations", "GET /notifications", "GET /notifications/preferences",
+                "GET /notifications/unread-count", "GET /task-files/{fileId}", "GET /tasks", "GET /tasks/{id}",
                 "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
                 "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
-                "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /tasks/{id}/comments",
-                "POST /tasks/{id}/files", "POST /tasks/{id}/move", "PUT /tasks/{id}", "PUT /tasks/{id}/assignees");
+                "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /notifications/read-all",
+                "POST /notifications/{id}/read", "POST /tasks/{id}/comments", "POST /tasks/{id}/files",
+                "POST /tasks/{id}/move", "PUT /notifications/preferences/{type}", "PUT /tasks/{id}",
+                "PUT /tasks/{id}/assignees");
     }
 
     @Test
@@ -281,7 +284,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         assertThat(reads).hasSizeGreaterThan(5);
         // Open to every operator, answering only with what is theirs: lists of nothing, and records that are not there.
         Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/workflows", CC + "/approvals",
-                CC + "/approval-rules", CC + "/escalations");
+                CC + "/approval-rules", CC + "/escalations", CC + "/notifications", CC + "/notifications/preferences",
+                CC + "/notifications/unread-count");
         for (String path : reads) {
             assertThat(answer(customer, path)).as("a customer reading %s", path).isEqualTo(403);
             int answer = answer(nobody, path);

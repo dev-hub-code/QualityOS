@@ -270,6 +270,14 @@ by the escalation job with no user and only records what is due. `task_access()`
 to. Adds `CC_APPROVAL_REQUEST`, `CC_APPROVE`, `CC_APPROVAL_VIEW` and `CC_DECISION_RULE_MANAGE` to the catalogue and to default
 roles. Nothing existing changes shape, so it deploys without a stop.
 
+**V24** adds Control Center notifications: `notification_types` (the seven with a source), `notifications`, one per employee and
+event, with its email status (`NONE`, `PENDING`, `SENT`, `SKIPPED`, `FAILED`) and retry time, and `notification_preferences`,
+which keeps only a choice about email. Triggers on `task_assignments`, `task_comments`, `task_activity` (moves),
+`approval_requests` (new and decided), `escalations` and `employee_roles` (deferred to commit, one notice per change) raise them
+through `notify()`. The application role reaches them through `notification_page`, `notification_unread`, `notification_read`,
+`notification_preferences`, `notification_preference_set`, and, for the email job, `notification_emails_due` and
+`notification_email_result`. Nothing existing changes shape.
+
 ## Second factor
 
 `user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with

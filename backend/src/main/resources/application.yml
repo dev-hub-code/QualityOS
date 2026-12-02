@@ -150,6 +150,9 @@ qualityos:
     escalations:
       initial-delay: PT8M
       interval: PT15M
+    control-center-email:
+      initial-delay: PT2M
+      interval: PT1M
     monitor:
       interval: PT15M
   storage:

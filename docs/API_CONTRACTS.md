@@ -495,6 +495,19 @@ Requests are reached by whoever asked, by whoever holds the rule's approver perm
 | `POST /api/v1/control-center/escalations/{id}/acknowledge` | Whoever it was escalated to | Marks it seen |
 | `GET /api/v1/control-center/tasks/{id}/escalations` | Reaching the task | When it was escalated, to whom, and whether seen |
 
+## Control Center notifications
+
+Every operator reads only their own; being an operator is all these need. A notification of someone else answers 404.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/notifications?unread=&page=&size=` | `PLATFORM_ADMIN` | Your notifications, newest first |
+| `GET /api/v1/control-center/notifications/unread-count` | `PLATFORM_ADMIN` | `{ count }` for the bell |
+| `POST /api/v1/control-center/notifications/{id}/read` | `PLATFORM_ADMIN` | Mark one read (204) |
+| `POST /api/v1/control-center/notifications/read-all` | `PLATFORM_ADMIN` | Mark all read (204) |
+| `GET /api/v1/control-center/notifications/preferences` | `PLATFORM_ADMIN` | Each type, and whether it is also emailed |
+| `PUT /api/v1/control-center/notifications/preferences/{type}` | `PLATFORM_ADMIN` | `{ emailEnabled }`; an unknown type answers 422 |
+
 ## Control Center organisation
 
 Under `/api/v1/control-center`. Reading is limited to what the caller's roles reach: anyone else is a 404. Changes need the

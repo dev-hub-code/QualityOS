@@ -9,6 +9,7 @@ export interface Crumb {
 /** Pages within the workspace that the menu does not list. */
 const UNLISTED: Record<string, string> = {
   "/notifications": "Notifications",
+  "/platform/inbox": "My notifications",
   "/search": "Search",
 };
 

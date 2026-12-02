@@ -212,6 +212,13 @@ asks never decides their own request unless its rule says so, and the database e
 it and mark it seen. **Decision rules**, for whoever may manage them, says who decides each kind of request and how long things
 may wait. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2b).
 
+### Your notifications
+
+The bell in the Control Center menu is yours as a member of staff: tasks given to you, comments and moves on your tasks,
+requests waiting for your decision, decisions on your requests, things escalated to you, and changes to your roles. Open
+**Notifications** from the bell to read them and to choose which also come by email. See
+[what was built](CONTROL_CENTER_PLAN.md#as-built-in-2c).
+
 ### Invitations
 
 The link works once, for seven days, for the address it was sent to, and only while whoever sent it could still give

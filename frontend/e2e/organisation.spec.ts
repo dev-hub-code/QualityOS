@@ -58,7 +58,7 @@ test("a person is added, moved and invited, and their whole history reads back",
 
   await page.getByRole("button", { name: "Invite" }).click();
   dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Role").selectOption({ label: "Sales Manager" });
+  await dialog.getByLabel("Role").selectOption({ label: "Recruiter" });
   await dialog.getByLabel("Reaches").selectOption({ label: "Own department" });
   await dialog.getByLabel("Reason").fill("Joining");
   await dialog.getByRole("button", { name: "Save" }).click();

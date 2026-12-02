@@ -257,7 +257,8 @@ test("a platform admin runs a plan and finds a customer from the Control Center"
 
   await page.goto("/dashboard");
   await page.getByRole("link", { name: "Control Center" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Control Center" }).getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page.getByText("MRR", { exact: true })).toBeVisible();
   await expect(page.getByText("Subscriptions by plan")).toBeVisible();
   await page.getByLabel("Period").selectOption("LAST_7");

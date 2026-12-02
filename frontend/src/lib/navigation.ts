@@ -488,6 +488,14 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
     ],
   },
   {
+    heading: "Work",
+    items: [
+      { label: "My work", href: "/platform/workspace", icon: ListTodo },
+      { label: "Tasks", href: "/platform/tasks", icon: ClipboardList },
+      { label: "Workflows", href: "/platform/workflows", icon: Workflow, anyPermission: ["CC_WORKFLOW_MANAGE"] },
+    ],
+  },
+  {
     heading: "Customers",
     items: [
       {

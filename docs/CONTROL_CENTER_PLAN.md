@@ -219,6 +219,27 @@ is separate and protected.
 - Not built: the assignment ceiling of rule 3 beyond "only what you hold", and HR configuring HR roles (assumption 9).
   Both are worth a decision before Phase 3.
 
+## As built in 2a
+
+- Everyone works on the tasks they started or were given, with no permission: `task_access()` answers WORK for them. Starting a
+  task needs `CC_TASK_CREATE`, which every default role and Finance hold (owner's decision of 2 December 2026). Others' tasks open
+  with `CC_TASK_VIEW` (read) or `CC_TASK_MANAGE` (work on and reassign), both scopable; a scoped holder reaches only tasks placed in
+  their department or team. A task they cannot reach answers 404, not 403. Audit holds `CC_TASK_VIEW`. A new default role,
+  Department Lead, holds the task permissions and `CC_EMPLOYEE_VIEW`, to be given scoped to a department.
+- Who has a task is changed only by whoever started it or manages it. Ended assignments are kept.
+- **Two people changing one task.** Every change, move and reassignment carries the version it was read at. The second to save is
+  refused with 409 and told, in words, that someone else changed it and nothing was saved over; the form stays open with what they
+  typed. Comments and files do not change a task's version, so notes written at the same moment are all kept.
+  `ControlCenterWorkIT` sends two changes against one version at once and checks exactly one is saved.
+- Workflows are data (owner's decision of 2 December 2026): states in four kinds (not started, in progress, done, cancelled), one
+  to start in, and the moves allowed. A workflow may be limited to one department. Removing a state with tasks in it, switching off
+  the default, or a workflow with no way to finish are refused by the database. Changing one needs `CC_WORKFLOW_MANAGE`, the password
+  again and a reason, and is in the audit log. The default workflow, Standard, is To do, In progress, Blocked, Done, Cancelled.
+- Task files are stored under `control-center/`, apart from every customer's, checked by content (the same types as customers'
+  documents), and only for those on or managing the task. A removed file is hidden and kept. Every change, move, assignment, comment
+  and file is in the task's history.
+- Not built: notifications about tasks (2c), approvals (2b), and due-date reminders.
+
 ## Decisions taken
 
 1. **Finance and Audit.** The brief has neither, but today Finance manages plans, invoices and payments, and Audit reads everything.

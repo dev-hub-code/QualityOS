@@ -3287,3 +3287,115 @@ export interface ControlCenterOverview {
   access: { roles: number; inactiveRoles: number; unusedRoles: number; permissions: number } | null;
   security: { operators: number; withoutAuthenticator: number; openInvitations: number; changesThisWeek: number } | null;
 }
+
+export type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+export type StateCategory = "OPEN" | "ACTIVE" | "DONE" | "CANCELLED";
+
+export interface TaskEntry {
+  id: string;
+  number: string;
+  title: string;
+  priority: TaskPriority;
+  stateName: string;
+  stateCategory: StateCategory;
+  workflowName: string;
+  departmentName: string | null;
+  teamName: string | null;
+  dueOn: string | null;
+  assignees: string[];
+  createdByName: string;
+  updatedAt: string;
+}
+
+export interface Task {
+  id: string;
+  number: string;
+  title: string;
+  description: string | null;
+  priority: TaskPriority;
+  workflowId: string;
+  workflowName: string;
+  stateId: string;
+  stateName: string;
+  stateCategory: StateCategory;
+  departmentId: string | null;
+  departmentName: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  dueOn: string | null;
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  version: number;
+  /** VIEW, WORK (they started it or have it) or MANAGE. */
+  access: "VIEW" | "WORK" | "MANAGE";
+  mayAssign: boolean;
+  assignees: { id: string; name: string; since: string }[];
+  nextStates: { id: string; name: string; category: StateCategory }[];
+}
+
+export interface TaskComment {
+  id: string;
+  author: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface TaskFile {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  removable: boolean;
+}
+
+export interface TaskActivity {
+  id: number;
+  kind: "CREATED" | "CHANGED" | "MOVED" | "ASSIGNED" | "COMMENTED" | "FILE_ADDED" | "FILE_REMOVED";
+  actor: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  occurredAt: string;
+}
+
+export interface PersonOption {
+  id: string;
+  fullName: string;
+  departmentName: string | null;
+}
+
+export interface WorkflowState {
+  id?: string;
+  code: string;
+  name: string;
+  category: StateCategory;
+  initial: boolean;
+  tasks?: number;
+  next: string[];
+}
+
+export interface Workflow {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  isDefault: boolean;
+  active: boolean;
+  version: number;
+  tasks: number;
+  states: WorkflowState[];
+}
+
+/** A department, or one of its teams when `teamId` is set. */
+export interface TaskPlace {
+  departmentId: string;
+  departmentName: string;
+  teamId: string | null;
+  teamName: string | null;
+}

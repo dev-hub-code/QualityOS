@@ -448,6 +448,30 @@ scope, or reaches the whole `ORGANISATION` when it is new. Adding or inviting so
 
 A role held over a department or a team opens no part.
 
+## Control Center work
+
+Tasks are reached by whoever started them or has them, with no permission, and by `CC_TASK_VIEW` (read) or `CC_TASK_MANAGE`
+(work on and reassign) as far as those roles reach. A task the caller cannot reach answers 404. Changes carry `version`; a stale one
+answers 409 and nothing is saved.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/tasks` | Being an operator | Paged. `view` `ALL` (default), `MINE` (with me) or `CREATED`; `category` `OPEN`, `ACTIVE`, `DONE`, `CANCELLED` or `UNFINISHED`; `q`, `departmentId`, `assigneeId` |
+| `POST /api/v1/control-center/tasks` | `CC_TASK_CREATE` | `title`, `description`, `workflowId` (default workflow if left out), `priority` `LOW`–`URGENT`, `departmentId`, `teamId`, `dueOn`, `assigneeIds` |
+| `GET /api/v1/control-center/tasks/{id}` | Reaching it | With `access` (`VIEW`, `WORK`, `MANAGE`), `mayAssign`, `assignees` and `nextStates` |
+| `PUT /api/v1/control-center/tasks/{id}` | Working on it | `version` and the fields above but workflow and assignees |
+| `POST /api/v1/control-center/tasks/{id}/move` | Working on it | `version`, `stateId`, optional `note`. Only to a state the workflow allows from the current one (422 otherwise) |
+| `PUT /api/v1/control-center/tasks/{id}/assignees` | Started it, or `CC_TASK_MANAGE` over it | `version`, `assigneeIds` |
+| `GET`, `POST /api/v1/control-center/tasks/{id}/comments` | Reaching it; working on it to add | `body`. Never changes the task's version |
+| `GET`, `POST /api/v1/control-center/tasks/{id}/files` | Reaching it; working on it to add | Multipart `file`, checked by content |
+| `GET`, `DELETE /api/v1/control-center/task-files/{fileId}` | Reaching its task; whoever added it or manages the task to remove | Removing hides it and keeps it |
+| `GET /api/v1/control-center/tasks/{id}/activity` | Reaching it | Every change, oldest first, with `before` and `after` |
+| `GET /api/v1/control-center/task-people?q=` | `CC_TASK_CREATE` or `CC_TASK_MANAGE` | People a task can be given to: names and departments only |
+| `GET /api/v1/control-center/task-places` | `CC_TASK_CREATE`, `CC_TASK_MANAGE` or `CC_WORKFLOW_MANAGE` | Active departments and teams |
+| `GET /api/v1/control-center/workflows` | Being an operator | Every workflow, its states, how many tasks are in each, and the moves out of each |
+| `POST /api/v1/control-center/workflows` | `CC_WORKFLOW_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `states` (`code`, `name`, `category`, `initial`, `next`), `reason` |
+| `PUT /api/v1/control-center/workflows/{id}` | `CC_WORKFLOW_MANAGE`, password again | `version`, `active` and the fields above but `code`. Refuses removing a state with tasks, or switching off the default (422) |
+
 ## Control Center organisation
 
 Under `/api/v1/control-center`. Reading is limited to what the caller's roles reach: anyone else is a 404. Changes need the

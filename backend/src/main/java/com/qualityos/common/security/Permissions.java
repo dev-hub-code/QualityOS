@@ -63,6 +63,10 @@ public final class Permissions {
     public static final String CC_ORG_MANAGE = "CC_ORG_MANAGE";
     public static final String CC_EMPLOYEE_VIEW = "CC_EMPLOYEE_VIEW";
     public static final String CC_EMPLOYEE_MANAGE = "CC_EMPLOYEE_MANAGE";
+    public static final String CC_TASK_CREATE = "CC_TASK_CREATE";
+    public static final String CC_TASK_VIEW = "CC_TASK_VIEW";
+    public static final String CC_TASK_MANAGE = "CC_TASK_MANAGE";
+    public static final String CC_WORKFLOW_MANAGE = "CC_WORKFLOW_MANAGE";
 
     /**
      * Never held in a support session, even one the organisation lets make changes: who has access, billing, costs,
@@ -156,6 +160,12 @@ public final class Permissions {
         public static final String CC_ORG_MANAGE = "hasAuthority('CC_ORG_MANAGE')";
         public static final String CC_EMPLOYEE_LIST = "hasAnyAuthority('CC_EMPLOYEE_VIEW', 'CC_EMPLOYEE_MANAGE')";
         public static final String CC_EMPLOYEE_MANAGE = "hasAuthority('CC_EMPLOYEE_MANAGE')";
+        public static final String CC_TASK_CREATE = "hasAuthority('CC_TASK_CREATE')";
+        /** Choosing who has a task: whoever starts tasks or manages them. */
+        public static final String CC_TASK_PEOPLE = "hasAnyAuthority('CC_TASK_CREATE', 'CC_TASK_MANAGE')";
+        /** Where a task, or a workflow, can be placed. */
+        public static final String CC_TASK_PLACES = "hasAnyAuthority('CC_TASK_CREATE', 'CC_TASK_MANAGE', 'CC_WORKFLOW_MANAGE')";
+        public static final String CC_WORKFLOW_MANAGE = "hasAuthority('CC_WORKFLOW_MANAGE')";
         public static final String PLATFORM_EXTEND =
                 "hasAnyAuthority('PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'PLATFORM_TRIAL_MANAGE')";
         public static final String PLATFORM_ADMIN = "hasAuthority('PLATFORM_ADMIN')";

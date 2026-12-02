@@ -153,14 +153,19 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
 
         assertThat(allows.get("HR_MANAGER"))
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_ATTENDANCE_MANAGE", "CC_EMPLOYEE_MANAGE",
-                        "CC_EMPLOYEE_VIEW", "CC_HR_PAY_MANAGE", "CC_HR_RECORD_MANAGE", "CC_HR_RECORD_VIEW",
-                        "CC_HR_ROLE_ASSIGN", "CC_LEAVE_MANAGE", "CC_ORG_MANAGE", "CC_ORG_VIEW", "CC_TASK_CREATE");
+                        "CC_EMPLOYEE_VIEW", "CC_HIRING_APPROVE", "CC_HR_PAY_MANAGE", "CC_HR_RECORD_MANAGE",
+                        "CC_HR_RECORD_VIEW", "CC_HR_ROLE_ASSIGN", "CC_LEAVE_MANAGE", "CC_ORG_MANAGE", "CC_ORG_VIEW",
+                        "CC_RECRUIT_MANAGE", "CC_RECRUIT_SETTINGS", "CC_RECRUIT_WORK", "CC_TASK_CREATE");
         // Since V27 HR's own data: Senior HR keeps records, leave and attendance; pay and HR roles stay with the manager.
         assertThat(allows.get("SENIOR_HR")).contains("CC_HR_RECORD_VIEW", "CC_HR_RECORD_MANAGE", "CC_LEAVE_MANAGE",
                 "CC_ATTENDANCE_MANAGE").doesNotContain("CC_HR_PAY_MANAGE", "CC_HR_ROLE_ASSIGN");
         // Personal data is HR's alone: Audit reads everything else, not this.
         assertThat(allows.get("READ_ONLY_AUDITOR")).doesNotContain("CC_HR_RECORD_VIEW", "CC_HR_PAY_MANAGE");
-        assertThat(allows.get("RECRUITER")).containsExactly("CC_APPROVAL_REQUEST", "CC_ORG_VIEW", "CC_TASK_CREATE");
+        // Since V29: recruiters work candidates; openings and offers are the Recruiting Manager's, approving them HR's.
+        assertThat(allows.get("RECRUITER")).containsExactly("CC_APPROVAL_REQUEST", "CC_ORG_VIEW", "CC_RECRUIT_WORK",
+                "CC_TASK_CREATE");
+        assertThat(allows.get("RECRUITING_MANAGER")).contains("CC_RECRUIT_WORK", "CC_RECRUIT_MANAGE")
+                .doesNotContain("CC_HIRING_APPROVE", "CC_RECRUIT_SETTINGS");
         assertThat(allows.get("DATA_SCIENTIST")).containsExactly("CC_APPROVAL_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_VIEW");
         // No default role but Super Admin may change roles or who holds them.
         for (String code : DEFAULTS) {
@@ -287,16 +292,19 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "GET /dashboard", "GET /escalations", "GET /hr/attendance", "GET /hr/documents/{documentId}",
                 "GET /hr/holidays", "GET /hr/leave", "GET /hr/leave-types", "GET /hr/leave/balances", "GET /hr/me",
                 "GET /hr/records/{employeeId}", "GET /hr/records/{employeeId}/documents", "GET /notifications",
-                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /security/incidents",
-                "GET /security/incidents/{id}", "GET /task-files/{fileId}", "GET /tasks", "GET /tasks/{id}",
-                "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
+                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /recruitment/candidates",
+                "GET /recruitment/candidates/{id}", "GET /recruitment/candidates/{id}/resume",
+                "GET /recruitment/interviews/mine", "GET /recruitment/openings", "GET /recruitment/openings/{id}",
+                "GET /security/incidents", "GET /security/incidents/{id}", "GET /task-files/{fileId}", "GET /tasks",
+                "GET /tasks/{id}", "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
                 "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
                 "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /hr/attendance/check-in",
                 "POST /hr/attendance/check-out", "POST /hr/leave", "POST /hr/leave/{id}/cancel",
                 "POST /hr/leave/{id}/decision", "POST /notifications/read-all", "POST /notifications/{id}/read",
-                "POST /security/incidents", "POST /security/incidents/{id}/notes", "POST /tasks/{id}/comments",
-                "POST /tasks/{id}/files", "POST /tasks/{id}/move", "PUT /notifications/preferences/{type}",
-                "PUT /tasks/{id}", "PUT /tasks/{id}/assignees");
+                "POST /recruitment/interviews/{id}/scorecard", "POST /security/incidents",
+                "POST /security/incidents/{id}/notes", "POST /tasks/{id}/comments", "POST /tasks/{id}/files",
+                "POST /tasks/{id}/move", "PUT /notifications/preferences/{type}", "PUT /tasks/{id}",
+                "PUT /tasks/{id}/assignees");
     }
 
     @Test
@@ -315,7 +323,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/workflows", CC + "/approvals",
                 CC + "/approval-rules", CC + "/escalations", CC + "/notifications", CC + "/notifications/preferences",
                 CC + "/notifications/unread-count", CC + "/hr/attendance", CC + "/hr/holidays", CC + "/hr/leave",
-                CC + "/hr/leave-types", CC + "/hr/leave/balances", CC + "/hr/me", CC + "/security/incidents");
+                CC + "/hr/leave-types", CC + "/hr/leave/balances", CC + "/hr/me", CC + "/security/incidents",
+                CC + "/recruitment/openings", CC + "/recruitment/candidates", CC + "/recruitment/interviews/mine");
         for (String path : reads) {
             assertThat(answer(customer, path)).as("a customer reading %s", path).isEqualTo(403);
             int answer = answer(nobody, path);
@@ -323,7 +332,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(200);
             } else if (path.startsWith(CC + "/tasks/") || path.startsWith(CC + "/task-files/")
                     || path.startsWith(CC + "/approvals/") || path.startsWith(CC + "/hr/records/")
-                    || path.startsWith(CC + "/hr/documents/") || path.startsWith(CC + "/security/incidents/")) {
+                    || path.startsWith(CC + "/hr/documents/") || path.startsWith(CC + "/security/incidents/")
+                    || path.startsWith(CC + "/recruitment/openings/") || path.startsWith(CC + "/recruitment/candidates/")) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(404);
             } else {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(403);

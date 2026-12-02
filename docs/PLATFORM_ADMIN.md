@@ -239,6 +239,15 @@ decide** and read their attendance, never their personal file. Senior HR and the
 documents on each employee's page, correct attendance, adjust leave, and keep **HR settings** (leave types and holidays).
 Only the HR Manager sees and changes pay, and gives the HR roles. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c).
 
+### Recruitment
+
+The Recruiting Manager raises an **opening** under Organization; HR approves it among the approvals before anyone is
+added. Recruiters add **candidates** with their resume, move them along, and schedule interviews. Anyone can be asked to
+interview: **My interviews** lists yours; give your scorecard before you see the others'. An offer within the opening's
+budget can be given at once; above it, HR approves it first. When a hire's joining day comes, HR makes them an employee
+from their candidate page; Control Center access is still given separately. Candidates not hired are erased after the
+months HR sets (12 to begin with). See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c-2).
+
 ### Security incidents, vulnerabilities and access reviews
 
 Everyone in the Control Center has **Incidents** under Security: report anything that may put us or a customer at risk,

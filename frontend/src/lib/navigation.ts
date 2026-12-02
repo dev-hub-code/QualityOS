@@ -3,6 +3,8 @@ import type { ManufacturingModel } from "@/lib/types";
 import {
   Banknote,
   Bug,
+  BriefcaseBusiness,
+  MessagesSquare,
   CalendarCheck,
   CalendarOff,
   ShieldAlert,
@@ -106,6 +108,11 @@ export interface NavItem {
   group?: NavGroup;
   /** Shown only when the organisation's manufacturing model uses this kind of definition. */
   definition?: "BOM" | "RECIPE";
+  /**
+   * Records beneath this page open to whoever the API lets read them, though the page itself is not theirs: a hiring
+   * manager's openings, and the candidates someone interviews.
+   */
+  recordsOpen?: boolean;
 }
 
 /**
@@ -507,6 +514,7 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: "Escalations", href: "/platform/escalations", icon: Siren },
       { label: "My leave", href: "/platform/leave", icon: CalendarOff },
       { label: "Attendance", href: "/platform/attendance", icon: CalendarCheck },
+      { label: "My interviews", href: "/platform/interviews", icon: MessagesSquare },
       { label: "Workflows", href: "/platform/workflows", icon: Workflow, anyPermission: ["CC_WORKFLOW_MANAGE"] },
       { label: "Decision rules", href: "/platform/decision-rules", icon: Scale, anyPermission: ["CC_DECISION_RULE_MANAGE"] },
     ],
@@ -584,6 +592,13 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: "Employees", href: "/platform/employees", icon: HardHat, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
       { label: "Hierarchy", href: "/platform/hierarchy", icon: GitBranch, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
       { label: "HR settings", href: "/platform/hr-settings", icon: CalendarDays, anyPermission: ["CC_LEAVE_MANAGE"] },
+      {
+        label: "Openings",
+        href: "/platform/recruitment",
+        icon: BriefcaseBusiness,
+        anyPermission: ["CC_RECRUIT_WORK", "CC_RECRUIT_MANAGE", "CC_HIRING_APPROVE"],
+        recordsOpen: true,
+      },
     ],
   },
   {
@@ -709,6 +724,17 @@ export function forManufacturingModel(
 }
 
 /** The one link to highlight: the longest href that the path is, or sits under. */
+/**
+ * The Control Center page a user may not open at this address, if any. A convenience only: the backend refuses every
+ * request on its own.
+ */
+export function refusedPage(pathname: string, permissions: readonly string[]): NavItem | undefined {
+  const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+  const page = items.find((item) => item.href === activeNavHref(pathname, items));
+  if (!page || (page.recordsOpen && pathname !== page.href)) return undefined;
+  return visibleNavItems(permissions, [page]).length === 0 ? page : undefined;
+}
+
 export function activeNavHref(
   pathname: string,
   items: readonly NavItem[],

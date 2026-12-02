@@ -79,6 +79,10 @@ public final class Permissions {
     public static final String CC_LEAVE_MANAGE = "CC_LEAVE_MANAGE";
     public static final String CC_ATTENDANCE_MANAGE = "CC_ATTENDANCE_MANAGE";
     public static final String CC_HR_ROLE_ASSIGN = "CC_HR_ROLE_ASSIGN";
+    public static final String CC_RECRUIT_WORK = "CC_RECRUIT_WORK";
+    public static final String CC_RECRUIT_MANAGE = "CC_RECRUIT_MANAGE";
+    public static final String CC_HIRING_APPROVE = "CC_HIRING_APPROVE";
+    public static final String CC_RECRUIT_SETTINGS = "CC_RECRUIT_SETTINGS";
     public static final String CC_SECURITY_VIEW = "CC_SECURITY_VIEW";
     public static final String CC_SECURITY_WORK = "CC_SECURITY_WORK";
     public static final String CC_SECURITY_MANAGE = "CC_SECURITY_MANAGE";
@@ -205,6 +209,13 @@ public final class Permissions {
         public static final String CC_LEAVE_MANAGE = "hasAuthority('CC_LEAVE_MANAGE')";
         public static final String CC_ATTENDANCE_MANAGE = "hasAuthority('CC_ATTENDANCE_MANAGE')";
         public static final String CC_HR_ROLE_ASSIGN = "hasAuthority('CC_HR_ROLE_ASSIGN')";
+        public static final String CC_RECRUIT_READ =
+                "hasAnyAuthority('CC_RECRUIT_WORK', 'CC_RECRUIT_MANAGE', 'CC_HIRING_APPROVE')";
+        public static final String CC_RECRUIT_WORK = "hasAuthority('CC_RECRUIT_WORK')";
+        public static final String CC_RECRUIT_MANAGE = "hasAuthority('CC_RECRUIT_MANAGE')";
+        /** Decided through the approvals of slice 2b, which ask the database who may decide. */
+        public static final String CC_HIRING_APPROVE = "hasAuthority('CC_HIRING_APPROVE')";
+        public static final String CC_RECRUIT_SETTINGS = "hasAuthority('CC_RECRUIT_SETTINGS')";
         public static final String CC_SECURITY_READ =
                 "hasAnyAuthority('CC_SECURITY_VIEW', 'CC_SECURITY_WORK', 'CC_SECURITY_MANAGE')";
         public static final String CC_SECURITY_WORK = "hasAuthority('CC_SECURITY_WORK')";

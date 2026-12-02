@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  refusedPage,
   activeNavHref,
   forManufacturingModel,
   landingPage,
@@ -36,7 +37,7 @@ describe("landingPage", () => {
     expect(landingPage(["PLATFORM_ADMIN", ...permissions])).toBe("/platform/overview");
   });
 
-  it("shows an operator with no role only the overview, their own work, leave and attendance, system health and incidents", () => {
+  it("shows an operator with no role only the overview, their own work, leave, attendance and interviews, system health and incidents", () => {
     const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
     expect(
       visibleNavItems(["PLATFORM_ADMIN"], items).map(({ href }) => href),
@@ -48,6 +49,7 @@ describe("landingPage", () => {
       "/platform/escalations",
       "/platform/leave",
       "/platform/attendance",
+      "/platform/interviews",
       "/status",
       "/platform/security/incidents",
     ]);
@@ -66,6 +68,7 @@ describe("landingPage", () => {
       "/platform/escalations",
       "/platform/leave",
       "/platform/attendance",
+      "/platform/interviews",
       "/status",
       "/platform/security/incidents",
     ]);
@@ -325,5 +328,14 @@ describe("menu order", () => {
       "Administration",
       "Account and help",
     ]);
+  });
+
+  it("opens a hiring manager's or interviewer's records beneath Openings, but not Openings itself", () => {
+    const operator = ["PLATFORM_ADMIN"];
+    expect(refusedPage("/platform/recruitment", operator)?.label).toBe("Openings");
+    expect(refusedPage("/platform/recruitment/candidates/c-1", operator)).toBeUndefined();
+    expect(refusedPage("/platform/recruitment", [...operator, "CC_RECRUIT_WORK"])).toBeUndefined();
+    expect(refusedPage("/platform/security/vulnerabilities/v-1", operator)?.label).toBe("Vulnerabilities");
+    expect(refusedPage("/platform/leave", operator)).toBeUndefined();
   });
 });

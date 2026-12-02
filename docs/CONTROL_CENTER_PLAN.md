@@ -346,7 +346,31 @@ is separate and protected.
 - **HR roles** (assumption 9, owner's decision): `CC_HR_ROLE_ASSIGN` (HR Manager) gives and takes Senior HR, Recruiter and
   Recruiting Manager, never to themselves, only roles whose permissions they hold, never someone's last role, and each
   change audited with a reason. The HR Manager role stays with Super Admins.
-- Not built: recruitment (next), shifts, payroll, leave carried over between years, and employees editing their own details.
+- Not built: shifts, payroll, leave carried over between years, and employees editing their own details. Recruitment came in 3c-2.
+
+## As built in 3c-2
+
+- **Openings** (owner's decision of 3 December 2026): `CC_RECRUIT_MANAGE` (Recruiting Manager, HR Manager) raises an
+  opening (role, department, hiring manager, how many, the yearly budget each). It is an approval of slice 2b, rule
+  `OPENING`, decided by `CC_HIRING_APPROVE` (HR Manager) and never by whoever raised it; nobody is added until it is
+  approved. Cancelling it withdraws everyone still in it; it fills when its last hire accepts.
+- **Candidates** (owner's decision): `CC_RECRUIT_WORK` (Recruiter and above) adds them to an open opening, once per email,
+  with a resume (downloaded, never shown in the page), and moves them through applied, screening and interview, or out with
+  a reason. An offer, and hiring, come only from an offer. Recruiting reads every candidate; an opening's hiring manager
+  reads its candidates; anyone else reads only those they interview.
+- **Interviews and scorecards** (owner's decision): recruiting schedules a round with 1 to 10 employees, who are told.
+  Each gives one scorecard (1 to 5, a recommendation, notes) once the interview has started, and sees the others' only
+  after giving their own; recruiting sees them all. **My interviews** is in every operator's menu.
+- **Offers and hiring** (owner's decision): `CC_RECRUIT_MANAGE` makes an offer (pay a year, joining day). Within the
+  opening's budget it is approved at once; above it, rule `OFFER_ABOVE_BUDGET` waits for `CC_HIRING_APPROVE`. An approved
+  offer is accepted, declined or withdrawn; accepted hires them, and the hiring manager and whoever may add employees are
+  told. From the joining day, `CC_EMPLOYEE_MANAGE` makes the hire an employee (on probation, in the opening's department,
+  reporting to its hiring manager) with their personal email and phone in their personal file and, for whoever may set
+  pay, the accepted pay, with the password again. Control Center access is still given separately.
+- **Erasing those not hired** (owner's decision): a daily job erases candidates turned down or withdrawn longer ago than
+  HR keeps them (12 months, changed by `CC_RECRUIT_SETTINGS`, the HR Manager, with the password again): name, contact
+  details, resume, notes, scorecard notes and history. Their number, stage and dates remain for counts.
+- Not built: a careers page for applicants, sending offer letters, and interview calendars.
 
 ## As built in 3d
 

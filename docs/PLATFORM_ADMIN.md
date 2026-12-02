@@ -230,6 +230,15 @@ when it qualifies. On a deal, draft a proposal: choose the plan and the discount
 sent, then accepted or declined; accepting wins the deal. Changing the organisation's plan stays with Finance. The limits
 are under **Discount limits**. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3b).
 
+### Leave, attendance and HR
+
+Everyone in the Control Center has **My leave** and **Attendance**. Ask for leave there; your manager decides it, or HR if
+you have none, and you are told either way. Check in when you start and out when you finish; leave and holidays fill
+themselves in. **My personal file** shows what HR keeps about you. Managers decide their reports' leave under **To
+decide** and read their attendance, never their personal file. Senior HR and the HR Manager keep personal files and
+documents on each employee's page, correct attendance, adjust leave, and keep **HR settings** (leave types and holidays).
+Only the HR Manager sees and changes pay, and gives the HR roles. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c).
+
 ### Your notifications
 
 The bell in the Control Center menu is yours as a member of staff: tasks given to you, comments and moves on your tasks,

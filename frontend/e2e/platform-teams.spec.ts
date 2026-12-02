@@ -3,11 +3,11 @@ import { signUp, unique } from "./helpers";
 import { makePlatformAdmin } from "./operators";
 
 const TEAMS: [team: string, role: string, start: RegExp, menu: string[], closed: string][] = [
-  ["Support", "SUPPORT_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "Organisations", "Subscriptions", "Trials", "Usage", "Announcements", "Support", "Support settings", "Email log"], "/platform/invoices"],
-  ["Sales", "SALES_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "Organisations", "Subscriptions", "Trials", "Usage", "Pipeline", "Leads", "Plans", "Features"], "/platform/payments"],
-  ["Finance", "BILLING_ADMIN", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "Organisations", "Subscriptions", "Trials", "Plans", "Invoices", "Payments", "Features", "Notifications"], "/platform/usage"],
-  ["Security", "SECURITY_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "Operators", "Roles", "Audit log"], "/platform/organisations"],
-  ["Data analytics", "SENIOR_DATA_SCIENTIST", /\/platform\/overview$/, ["Overview", "Dashboard", "My work", "Tasks", "Approvals", "Escalations", "Analytics"], "/platform/usage"],
+  ["Support", "SUPPORT_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "Organisations", "Subscriptions", "Trials", "Usage", "Announcements", "Support", "Support settings", "Email log"], "/platform/invoices"],
+  ["Sales", "SALES_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "Organisations", "Subscriptions", "Trials", "Usage", "Pipeline", "Leads", "Plans", "Features"], "/platform/payments"],
+  ["Finance", "BILLING_ADMIN", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "Organisations", "Subscriptions", "Trials", "Plans", "Invoices", "Payments", "Features", "Notifications"], "/platform/usage"],
+  ["Security", "SECURITY_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "Operators", "Roles", "Audit log"], "/platform/organisations"],
+  ["Data analytics", "SENIOR_DATA_SCIENTIST", /\/platform\/overview$/, ["Overview", "Dashboard", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "Analytics"], "/platform/usage"],
 ];
 
 for (const [team, role, start, menu, closed] of TEAMS) {

@@ -295,6 +295,12 @@ approved, sent or accepted proposal without its approvals, and deletion, for eve
 `organisation_id`. Adds `CC_SALES_WORK`, `CC_SALES_VIEW_ALL`, `CC_SALES_MANAGE` and `CC_DISCOUNT_APPROVE`, and two
 notification types. Nothing existing changes shape.
 
+**V27** adds HR: `hr_records` and `hr_pay` (one row per employee, made on first save), `hr_documents`, `hr_holidays`,
+`leave_types`, `leave_adjustments`, `leave_requests` (number `LV-000001`; a check constraint refuses anyone deciding
+their own) and `attendance` (one row per person and day, India time). `roles` gains `hr_assignable`, true for Senior HR,
+Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
+`CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
+
 ## Second factor
 
 `user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with

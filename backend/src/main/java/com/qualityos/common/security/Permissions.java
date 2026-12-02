@@ -73,6 +73,12 @@ public final class Permissions {
     public static final String CC_DECISION_RULE_MANAGE = "CC_DECISION_RULE_MANAGE";
     public static final String CC_TICKET_ASSIGN = "CC_TICKET_ASSIGN";
     public static final String CC_SLA_MANAGE = "CC_SLA_MANAGE";
+    public static final String CC_HR_RECORD_VIEW = "CC_HR_RECORD_VIEW";
+    public static final String CC_HR_RECORD_MANAGE = "CC_HR_RECORD_MANAGE";
+    public static final String CC_HR_PAY_MANAGE = "CC_HR_PAY_MANAGE";
+    public static final String CC_LEAVE_MANAGE = "CC_LEAVE_MANAGE";
+    public static final String CC_ATTENDANCE_MANAGE = "CC_ATTENDANCE_MANAGE";
+    public static final String CC_HR_ROLE_ASSIGN = "CC_HR_ROLE_ASSIGN";
     public static final String CC_SALES_WORK = "CC_SALES_WORK";
     public static final String CC_SALES_VIEW_ALL = "CC_SALES_VIEW_ALL";
     public static final String CC_SALES_MANAGE = "CC_SALES_MANAGE";
@@ -185,6 +191,13 @@ public final class Permissions {
         public static final String CC_SALES_READ = "hasAnyAuthority('CC_SALES_WORK', 'CC_SALES_VIEW_ALL')";
         public static final String CC_SALES_MANAGE = "hasAuthority('CC_SALES_MANAGE')";
         public static final String CC_DISCOUNT_APPROVE = "hasAuthority('CC_DISCOUNT_APPROVE')";
+        /** Records are read through the database, which also lets each person read their own. */
+        public static final String CC_HR_RECORD_READ = "hasAnyAuthority('CC_HR_RECORD_VIEW', 'CC_HR_RECORD_MANAGE')";
+        public static final String CC_HR_RECORD_MANAGE = "hasAuthority('CC_HR_RECORD_MANAGE')";
+        public static final String CC_HR_PAY_MANAGE = "hasAuthority('CC_HR_PAY_MANAGE')";
+        public static final String CC_LEAVE_MANAGE = "hasAuthority('CC_LEAVE_MANAGE')";
+        public static final String CC_ATTENDANCE_MANAGE = "hasAuthority('CC_ATTENDANCE_MANAGE')";
+        public static final String CC_HR_ROLE_ASSIGN = "hasAuthority('CC_HR_ROLE_ASSIGN')";
         public static final String CC_DISCOUNT_LIMITS_READ =
                 "hasAnyAuthority('CC_SALES_WORK', 'CC_SALES_VIEW_ALL', 'CC_DECISION_RULE_MANAGE')";
         public static final String PLATFORM_EXTEND =

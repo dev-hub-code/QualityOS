@@ -6,6 +6,7 @@ import { useState } from "react";
 import { formatDate } from "@/components/billing/subscription-banner";
 import { REASON_FIELD } from "@/components/platform/billing-dialogs";
 import { EmployeeDialog } from "@/components/platform/employee-dialog";
+import { HrRoles, PersonalFile, WorkLinks } from "@/components/platform/hr-parts";
 import { Details, PageHeader, QueryState, RecordLink, Section, StatusBadge, useRefresh } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
@@ -100,6 +101,9 @@ export default function EmployeePage() {
           ]}
         />
       </Section>
+      <WorkLinks employeeId={employee.id} />
+      <PersonalFile employeeId={employee.id} />
+      <HrRoles employeeId={employee.id} />
       <Section title="History">
         {!history ? (
           <QueryState error={historyError} />

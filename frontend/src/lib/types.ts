@@ -3695,3 +3695,102 @@ export interface DiscountLimit {
   abovePercent: number;
   version: number;
 }
+
+export interface HrRecord {
+  employeeId: string;
+  fullName: string;
+  dateOfBirth: string | null;
+  personalEmail: string | null;
+  personalPhone: string | null;
+  address: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  version: number;
+  updatedAt: string | null;
+  /** False for HR who may not read pay: the pay fields are then null. */
+  payVisible: boolean;
+  payGrade: string | null;
+  annualCtc: number | null;
+  payVersion: number | null;
+  editable: boolean;
+  payEditable: boolean;
+}
+
+export interface HrDocument {
+  id: string;
+  kind: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export interface HrHoliday {
+  date: string;
+  name: string;
+}
+
+export interface LeaveType {
+  code: string;
+  name: string;
+  annualDays: number | null;
+  paid: boolean;
+  active: boolean;
+  position: number;
+  version: number;
+}
+
+export interface LeaveBalance {
+  leaveType: string;
+  name: string;
+  paid: boolean;
+  entitled: number | null;
+  adjusted: number;
+  taken: number;
+  pending: number;
+  remaining: number | null;
+}
+
+export interface LeaveRequestEntry {
+  id: string;
+  number: string;
+  employeeId: string;
+  employeeName: string;
+  leaveType: string;
+  leaveTypeName: string;
+  startsOn: string;
+  endsOn: string;
+  halfDay: boolean;
+  days: number;
+  reason: string | null;
+  status: string;
+  approverId: string | null;
+  approverName: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  version: number;
+  decidable: boolean;
+}
+
+export interface AttendanceDay {
+  day: string;
+  kind: string;
+  checkedInAt: string | null;
+  checkedOutAt: string | null;
+  workedMinutes: number | null;
+  corrected: boolean;
+  correctedReason: string | null;
+  leaveNumber: string | null;
+  holiday: string | null;
+  version: number | null;
+}
+
+export interface HrRole {
+  code: string;
+  name: string;
+  held: boolean;
+  changeable: boolean;
+}

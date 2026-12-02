@@ -2,6 +2,8 @@ import { usesKind } from "@/lib/manufacturing";
 import type { ManufacturingModel } from "@/lib/types";
 import {
   Banknote,
+  CalendarCheck,
+  CalendarOff,
   Handshake,
   Percent,
   UserPlus,
@@ -500,6 +502,8 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: "Tasks", href: "/platform/tasks", icon: ClipboardList },
       { label: "Approvals", href: "/platform/approvals", icon: Stamp },
       { label: "Escalations", href: "/platform/escalations", icon: Siren },
+      { label: "My leave", href: "/platform/leave", icon: CalendarOff },
+      { label: "Attendance", href: "/platform/attendance", icon: CalendarCheck },
       { label: "Workflows", href: "/platform/workflows", icon: Workflow, anyPermission: ["CC_WORKFLOW_MANAGE"] },
       { label: "Decision rules", href: "/platform/decision-rules", icon: Scale, anyPermission: ["CC_DECISION_RULE_MANAGE"] },
     ],
@@ -576,6 +580,7 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: "Teams", href: "/platform/teams", icon: Boxes, anyPermission: ["CC_ORG_VIEW", "CC_ORG_MANAGE", "CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
       { label: "Employees", href: "/platform/employees", icon: HardHat, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
       { label: "Hierarchy", href: "/platform/hierarchy", icon: GitBranch, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      { label: "HR settings", href: "/platform/hr-settings", icon: CalendarDays, anyPermission: ["CC_LEAVE_MANAGE"] },
     ],
   },
   {

@@ -10,6 +10,7 @@ export interface Crumb {
 const UNLISTED: Record<string, string> = {
   "/notifications": "Notifications",
   "/platform/inbox": "My notifications",
+  "/platform/my-file": "My personal file",
   "/search": "Search",
 };
 

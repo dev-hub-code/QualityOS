@@ -143,8 +143,14 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_EXPORT", "PLATFORM_ANALYTICS_VIEW");
 
         assertThat(allows.get("HR_MANAGER"))
-                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_EMPLOYEE_MANAGE", "CC_EMPLOYEE_VIEW", "CC_ORG_MANAGE",
-                        "CC_ORG_VIEW", "CC_TASK_CREATE");
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_ATTENDANCE_MANAGE", "CC_EMPLOYEE_MANAGE",
+                        "CC_EMPLOYEE_VIEW", "CC_HR_PAY_MANAGE", "CC_HR_RECORD_MANAGE", "CC_HR_RECORD_VIEW",
+                        "CC_HR_ROLE_ASSIGN", "CC_LEAVE_MANAGE", "CC_ORG_MANAGE", "CC_ORG_VIEW", "CC_TASK_CREATE");
+        // Since V27 HR's own data: Senior HR keeps records, leave and attendance; pay and HR roles stay with the manager.
+        assertThat(allows.get("SENIOR_HR")).contains("CC_HR_RECORD_VIEW", "CC_HR_RECORD_MANAGE", "CC_LEAVE_MANAGE",
+                "CC_ATTENDANCE_MANAGE").doesNotContain("CC_HR_PAY_MANAGE", "CC_HR_ROLE_ASSIGN");
+        // Personal data is HR's alone: Audit reads everything else, not this.
+        assertThat(allows.get("READ_ONLY_AUDITOR")).doesNotContain("CC_HR_RECORD_VIEW", "CC_HR_PAY_MANAGE");
         assertThat(allows.get("RECRUITER")).containsExactly("CC_APPROVAL_REQUEST", "CC_ORG_VIEW", "CC_TASK_CREATE");
         assertThat(allows.get("DATA_SCIENTIST")).containsExactly("CC_APPROVAL_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_VIEW");
         // No default role but Super Admin may change roles or who holds them.
@@ -269,14 +275,17 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         // The first page, and the tasks someone started or was given, for which the database decides task by task.
         assertThat(open).containsExactly(
                 "DELETE /task-files/{fileId}", "GET /approval-rules", "GET /approvals", "GET /approvals/{id}",
-                "GET /dashboard", "GET /escalations", "GET /notifications", "GET /notifications/preferences",
-                "GET /notifications/unread-count", "GET /task-files/{fileId}", "GET /tasks", "GET /tasks/{id}",
-                "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
-                "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
-                "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /notifications/read-all",
-                "POST /notifications/{id}/read", "POST /tasks/{id}/comments", "POST /tasks/{id}/files",
-                "POST /tasks/{id}/move", "PUT /notifications/preferences/{type}", "PUT /tasks/{id}",
-                "PUT /tasks/{id}/assignees");
+                "GET /dashboard", "GET /escalations", "GET /hr/attendance", "GET /hr/documents/{documentId}",
+                "GET /hr/holidays", "GET /hr/leave", "GET /hr/leave-types", "GET /hr/leave/balances", "GET /hr/me",
+                "GET /hr/records/{employeeId}", "GET /hr/records/{employeeId}/documents", "GET /notifications",
+                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /task-files/{fileId}",
+                "GET /tasks", "GET /tasks/{id}", "GET /tasks/{id}/activity", "GET /tasks/{id}/comments",
+                "GET /tasks/{id}/escalations", "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
+                "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /hr/attendance/check-in",
+                "POST /hr/attendance/check-out", "POST /hr/leave", "POST /hr/leave/{id}/cancel",
+                "POST /hr/leave/{id}/decision", "POST /notifications/read-all", "POST /notifications/{id}/read",
+                "POST /tasks/{id}/comments", "POST /tasks/{id}/files", "POST /tasks/{id}/move",
+                "PUT /notifications/preferences/{type}", "PUT /tasks/{id}", "PUT /tasks/{id}/assignees");
     }
 
     @Test
@@ -294,14 +303,16 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         // Open to every operator, answering only with what is theirs: lists of nothing, and records that are not there.
         Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/workflows", CC + "/approvals",
                 CC + "/approval-rules", CC + "/escalations", CC + "/notifications", CC + "/notifications/preferences",
-                CC + "/notifications/unread-count");
+                CC + "/notifications/unread-count", CC + "/hr/attendance", CC + "/hr/holidays", CC + "/hr/leave",
+                CC + "/hr/leave-types", CC + "/hr/leave/balances", CC + "/hr/me");
         for (String path : reads) {
             assertThat(answer(customer, path)).as("a customer reading %s", path).isEqualTo(403);
             int answer = answer(nobody, path);
             if (ownOnly.contains(path)) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(200);
             } else if (path.startsWith(CC + "/tasks/") || path.startsWith(CC + "/task-files/")
-                    || path.startsWith(CC + "/approvals/")) {
+                    || path.startsWith(CC + "/approvals/") || path.startsWith(CC + "/hr/records/")
+                    || path.startsWith(CC + "/hr/documents/")) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(404);
             } else {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(403);

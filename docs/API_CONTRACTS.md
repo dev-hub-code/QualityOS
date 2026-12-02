@@ -544,6 +544,34 @@ Stale versions are 409; rule breaks 422.
 `GET /api/v1/control-center/approval-rules` now gives each rule `askedDirectly`; a rule that is not cannot be asked for
 with `POST /api/v1/control-center/approvals` (422).
 
+## Control Center HR
+
+Leave, attendance and one's own record need only Control Center access; the database answers with what is the caller's,
+their direct reports', or, for HR, everyone's. Another person's file answers 404 to whoever may not read it.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/hr/me` | operator | One's own personal file, with pay |
+| `GET /api/v1/control-center/hr/records/{employeeId}` | the person, `CC_HR_RECORD_VIEW` | The file; pay fields null and `payVisible` false without `CC_HR_PAY_MANAGE` |
+| `PUT /api/v1/control-center/hr/records/{employeeId}` | `CC_HR_RECORD_MANAGE` | `{ version, dateOfBirth, personalEmail, personalPhone, address, emergencyContactName, emergencyContactPhone, reason }` |
+| `PUT /api/v1/control-center/hr/records/{employeeId}/pay` | `CC_HR_PAY_MANAGE`, step-up | `{ version, payGrade, annualCtc, reason }`; one's own is 403 |
+| `GET` / `POST /api/v1/control-center/hr/records/{employeeId}/documents` | read / `CC_HR_RECORD_MANAGE` | Multipart `file` and `kind` (`OFFER_LETTER`, `CONTRACT`, `ID_PROOF`, `ADDRESS_PROOF`, `EDUCATION`, `OTHER`) |
+| `GET` / `DELETE /api/v1/control-center/hr/documents/{id}` | read / `CC_HR_RECORD_MANAGE` | Download (attachment, `no-store`); remove with `?reason=` |
+| `GET /api/v1/control-center/hr/holidays?year=` | operator | HR's holidays |
+| `POST` / `DELETE /api/v1/control-center/hr/holidays[/{date}]` | `CC_LEAVE_MANAGE`, step-up | `{ date, name, reason }`; remove with `?reason=` |
+| `GET /api/v1/control-center/hr/leave-types` | operator | Types and their days a year (`null`: no limit) |
+| `POST` / `PUT /api/v1/control-center/hr/leave-types[/{code}]` | `CC_LEAVE_MANAGE`, step-up | `{ code, name, annualDays, paid, reason }` / `{ version, name, annualDays, paid, active, reason }` |
+| `GET /api/v1/control-center/hr/leave/balances?employeeId=&year=` | the person, their manager, `CC_LEAVE_MANAGE` | Entitled, adjusted, taken, waiting and left for each type |
+| `POST /api/v1/control-center/hr/leave/adjustments` | `CC_LEAVE_MANAGE` | `{ employeeId, leaveType, year, days, reason }`; one's own is 403 |
+| `GET /api/v1/control-center/hr/leave?view=MINE\|DECIDE\|TEAM\|ALL&status=&employeeId=` | operator; `ALL` needs `CC_LEAVE_MANAGE` | Requests, each saying whether the caller decides it |
+| `POST /api/v1/control-center/hr/leave` | operator | `{ leaveType, startsOn, endsOn, halfDay, reason }` |
+| `POST /api/v1/control-center/hr/leave/{id}/decision` | the manager, or HR when none | `{ version, decision: APPROVED\|REJECTED, note }` (a note to refuse) |
+| `POST /api/v1/control-center/hr/leave/{id}/cancel` | the person, or HR | `{ version, note }` |
+| `GET /api/v1/control-center/hr/attendance?employeeId=&month=` | the person, their manager, `CC_ATTENDANCE_MANAGE` | Each day of the month |
+| `POST /api/v1/control-center/hr/attendance/check-in` / `check-out` | operator | Today, India time |
+| `PUT /api/v1/control-center/hr/attendance/{employeeId}/{day}` | `CC_ATTENDANCE_MANAGE` | `{ checkedInAt, checkedOutAt, reason }`; one's own is 403 |
+| `GET` / `PUT /api/v1/control-center/hr/roles/{employeeId}[/{role}]` | `CC_HR_ROLE_ASSIGN` | HR roles and whether they hold them; `{ hold, reason }` |
+
 ## Control Center notifications
 
 Every operator reads only their own; being an operator is all these need. A notification of someone else answers 404.

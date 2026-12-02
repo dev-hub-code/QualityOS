@@ -134,7 +134,7 @@ Each slice is usable, tested and its own PR into `dev`. A page joins the menu on
 | **2c** Notifications | In-app, email, preferences | Every type in section 8 that has a source |
 | **3a** Support | Extends the existing tickets: triage, assignment, service levels | A ticket's clocks count only support's working time, and customers' screens do not change |
 | **3b** Sales | Leads to proposal, promotions, discount approval | A discount above its limit cannot reach a customer without its approvals, whoever writes to the database |
-| **3c** HR | Employees, leave and attendance first, then recruitment | |
+| **3c** HR | Employees, leave and attendance first, then recruitment | Nobody decides their own leave, whoever writes to the database, and a manager never reads a report's personal file |
 | **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | |
 | **3e** Analytics | Datasets, reports, exports | |
 | **4** Enterprise | SLA automation, configurable workflows, forecasting, report builder, department performance | |
@@ -216,7 +216,7 @@ is separate and protected.
   API itself: no change to one's own roles, nothing given beyond what one holds, Super Admin protected, a scoped role opens
   nothing organisation-wide, every endpoint names a permission, and every read refuses an operator with none and a customer.
   `ControlCenterRolesIT`.
-- Not built: the assignment ceiling of rule 3 beyond "only what you hold", and HR configuring HR roles (assumption 9).
+- Not built: the assignment ceiling of rule 3 beyond "only what you hold". HR configuring HR roles (assumption 9) came in 3c.
   Both are worth a decision before Phase 3.
 
 ## As built in 2a
@@ -324,6 +324,29 @@ is separate and protected.
   only with a reason; neither reopens. Converting a lead carries its activity to the deal.
 - Two notification types join: a lead or deal given to me, and my proposal's discount decided.
 - Not built: promotion codes (their own slice), targets and territories, forecasting, sending proposals by email.
+
+## As built in 3c
+
+- **Scope** (owner's decision of 3 December 2026): personal records, pay, documents, leave and attendance now; recruitment
+  (requisitions, candidates, interviews) is its own slice next.
+- **Personal file.** Date of birth, personal email and phone, address and emergency contact, and documents (offer letter,
+  contract, proofs, education), read by the person themselves and by `CC_HR_RECORD_VIEW`, changed by `CC_HR_RECORD_MANAGE`
+  (Senior HR, HR Manager) with a reason. Pay grade and annual CTC are read by the person and by `CC_HR_PAY_MANAGE` (HR
+  Manager), who never changes their own, with the password again. The audit names the fields that changed, never their
+  values. Audit has none of this: rule 6 holds, and a manager reads a report's leave and attendance, never their file.
+- **Leave** (owner's decision): each type has days a year (seeded casual 12, sick 12, earned 15, unpaid with no limit),
+  which HR adjusts per person and year with a reason. A request counts working days, Monday to Friday less HR's own
+  holidays (seeded with the fixed national ones), or half a day; it stays within one year, may not overlap another, and may
+  not take more than is left. The reporting manager decides it; with no manager able to, HR (`CC_LEAVE_MANAGE`). A
+  database constraint refuses anyone deciding their own. The person cancels before it starts; HR cancels any, saying why.
+  Two notification types: leave waiting for my decision, my leave decided.
+- **Attendance** (owner's decision): each person checks in and out once a day, India time. A month reads each day as
+  present, on leave, a holiday, a weekend or absent. `CC_ATTENDANCE_MANAGE` (Senior HR, HR Manager) corrects someone
+  else's day with a reason, audited with the times before and after.
+- **HR roles** (assumption 9, owner's decision): `CC_HR_ROLE_ASSIGN` (HR Manager) gives and takes Senior HR, Recruiter and
+  Recruiting Manager, never to themselves, only roles whose permissions they hold, never someone's last role, and each
+  change audited with a reason. The HR Manager role stays with Super Admins.
+- Not built: recruitment (next), shifts, payroll, leave carried over between years, and employees editing their own details.
 
 ## Decisions taken
 

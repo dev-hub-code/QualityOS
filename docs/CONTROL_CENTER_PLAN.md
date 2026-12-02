@@ -1,6 +1,6 @@
 # Control Center: assessment and plan
 
-Status: **slice 1a is built (V19), the rest is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a (V19) and 1b (V20) are built, the rest is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -180,6 +180,25 @@ is separate and protected.
 - The existing `PLATFORM_` codes were kept, so that endpoints and screens did not change. New permissions start with `CC_`.
 - An assignment has no scope yet: scopes mean something only once there are departments, in 1b.
 - Super Admin is a flag on one role rather than a list of permissions, so a permission added later is included.
+
+## As built in 1b
+
+- An employee has one department, one team in it and one manager at a time, as columns on `employees`. Section 6 proposed
+  separate membership tables. `employee_history` instead keeps the whole position after every change, so where someone was
+  on a day is read rather than worked out. The database stops a team outside its department and a circle of managers.
+- An employee needs no account. Inviting or adding someone by the same address joins the account to the record they have.
+- A role is given over the **whole organisation, the holder's department or their team**. Only permissions marked `scopable`
+  (`CC_EMPLOYEE_VIEW`, `CC_EMPLOYEE_MANAGE`) count when it is less than the whole. Any other permission in such a role gives
+  nothing, so it cannot open a page by accident. What is held that way cannot be passed on.
+- Being moved ends roles limited to the old department or team, and withdraws such an invitation.
+- "Own records" is left to My Workspace in 2a, which is where someone would read them.
+- Being a head, a lead or a manager gives no access. That is the holder's roles alone, so no business rule names a position.
+- Nobody changes their own record. Leaving needs access to be taken away first, by someone who may, so that managing
+  employees is not a way to remove an operator. A department head, team lead or manager is replaced before they go.
+- Changes take effect on the day given, today or earlier, and never before the last one. Future-dated changes are not built.
+- Personal data (address, salary, documents) is not here. It comes with HR in 3c, under its own permission.
+- The five departments are seeded and nobody is placed in one. Existing operators become employees with no position.
+- The Read-only Auditor role gets the two reading permissions. No other existing role changed.
 
 ## Decisions taken
 

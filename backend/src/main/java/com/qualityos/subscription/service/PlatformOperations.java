@@ -112,7 +112,8 @@ public class PlatformOperations {
             List<String> codes = List.of((String[]) rows.getArray("role_codes").getArray());
             return new Operator(rows.getObject("user_id", UUID.class), rows.getString("email"),
                     rows.getString("full_name"), codes.isEmpty() ? null : codes.getFirst(), codes,
-                    List.of((String[]) rows.getArray("role_names").getArray()), rows.getBoolean("super_admin"),
+                    List.of((String[]) rows.getArray("role_names").getArray()),
+                    List.of((String[]) rows.getArray("role_scopes").getArray()), rows.getBoolean("super_admin"),
                     instant(rows, "added_at"), instant(rows, "deactivated_at"), rows.getString("added_by"),
                     instant(rows, "last_activity"), rows.getString("second_factor"));
         });
@@ -125,28 +126,34 @@ public class PlatformOperations {
     public void add(AddOperatorRequest request) {
         stepUp.require();
         tx.executeWithoutResult(status -> {
-            String outcome = jdbc.queryForObject("SELECT platform_operator_add(?, ?)", String.class,
-                    request.email().trim(), request.role());
+            String outcome = jdbc.queryForObject("SELECT platform_operator_add(?, ?, ?)", String.class,
+                    request.email().trim(), request.role(), request.scope());
             switch (outcome) {
                 case "NO_ACCOUNT" -> throw new BusinessRuleException(
                         "There is no confirmed account with this email. They must register first.");
                 case "ALREADY_OPERATOR" -> throw new ConflictException(
                         "This account is already an operator. Change it from the list instead.");
-                case "UNKNOWN_ROLE", "OWN_ROLES", "BEYOND_YOURS" -> throw PlatformInvitations.refusedRole(outcome);
+                case "UNKNOWN_ROLE", "OWN_ROLES", "BEYOND_YOURS", "SCOPE", "EXITED" -> throw PlatformInvitations.refusedRole(outcome);
                 default -> audit.record("OPERATOR_ADDED", "PlatformOperator", outcome, null,
-                        Map.of("role", request.role(), "reason", request.reason()));
+                        Map.of("role", request.role(), "scope", scope(request.scope()), "reason", request.reason()));
             }
         });
+    }
+
+    private static String scope(String given) {
+        return given == null ? "ORGANISATION" : given;
     }
 
     public void change(UUID user, ChangeOperatorRequest request) {
         stepUp.require();
         List<String> roles = request.roles() != null ? request.roles()
                 : request.role() != null ? List.of(request.role()) : null;
+        Map<String, String> scopes = request.scopes() == null ? Map.of() : request.scopes();
         tx.executeWithoutResult(status -> {
             List<String> before = operatorRoles(user);
-            String outcome = jdbc.queryForObject("SELECT platform_operator_change(?, ?, ?)", String.class, user,
-                    roles == null ? null : roles.toArray(String[]::new), request.active());
+            String outcome = jdbc.queryForObject("SELECT platform_operator_change(?, ?, ?, ?)", String.class, user,
+                    roles == null ? null : roles.toArray(String[]::new),
+                    roles == null ? null : roles.stream().map(scopes::get).toArray(String[]::new), request.active());
             switch (outcome) {
                 case "OK" -> { }
                 case "NOT_FOUND" -> throw new ResourceNotFoundException("Operator", user.toString());
@@ -154,9 +161,11 @@ public class PlatformOperations {
                         "This is the last Super Admin. Make someone else a Super Admin first.");
                 default -> throw PlatformInvitations.refusedRole(outcome);
             }
+            // Someone who has just left may no longer read roles. Theirs are unchanged: nobody changes their own.
+            List<String> after = roles == null || user.equals(TenantContext.getCurrentUserId()) ? before : operatorRoles(user);
             audit.record(request.active() ? "OPERATOR_UPDATED" : "OPERATOR_DEACTIVATED", "PlatformOperator", user,
                     Map.of("roles", before),
-                    Map.of("roles", roles == null ? before : roles, "active", request.active(), "reason", request.reason()));
+                    Map.of("roles", after, "active", request.active(), "reason", request.reason()));
         });
     }
 
@@ -196,7 +205,7 @@ public class PlatformOperations {
 
     public void invite(AddOperatorRequest request) {
         stepUp.require();
-        invitations.invite(request.email(), request.role(), request.reason());
+        invitations.invite(request.email(), request.role(), request.scope(), request.reason());
     }
 
     public void resendInvitation(UUID id) {

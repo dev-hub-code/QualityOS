@@ -63,7 +63,7 @@ class AccessController {
     }
 
     @GetMapping("/permissions")
-    @PreAuthorize(Require.CC_ROLE_VIEW)
+    @PreAuthorize(Require.CC_ROLE_LIST)
     public ApiResponse<List<PermissionEntry>> permissions() {
         return ApiResponse.ok(access.permissions());
     }

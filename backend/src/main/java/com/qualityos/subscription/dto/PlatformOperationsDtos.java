@@ -3,6 +3,7 @@ package com.qualityos.subscription.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,6 +12,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class PlatformOperationsDtos {
+
+    private static final String SCOPES = "ORGANISATION|DEPARTMENT|TEAM";
 
     private PlatformOperationsDtos() {
     }
@@ -22,12 +25,17 @@ public final class PlatformOperationsDtos {
     public record AddOperatorRequest(
             @NotBlank @Email @Size(max = 320) String email,
             @NotBlank String role,
+            @Pattern(regexp = SCOPES) String scope,
             @NotBlank @Size(max = 500) String reason) {
     }
 
-    /** Roles are left as they are when neither is given. {@code role} is the whole list when it is the only one. */
+    /**
+     * Roles are left as they are when neither is given. {@code role} is the whole list when it is the only one. A role
+     * missing from {@code scopes} keeps its scope, or covers the whole organisation when it is new.
+     */
     public record ChangeOperatorRequest(
-            String role, @Size(min = 1, max = 20) List<@NotBlank String> roles, @NotNull Boolean active,
+            String role, @Size(min = 1, max = 20) List<@NotBlank String> roles,
+            Map<String, @NotNull @Pattern(regexp = SCOPES) String> scopes, @NotNull Boolean active,
             @NotBlank @Size(max = 500) String reason) {
     }
 
@@ -36,6 +44,7 @@ public final class PlatformOperationsDtos {
 
     public record Operator(
             UUID userId, String email, String fullName, String role, List<String> roles, List<String> roleNames,
+            List<String> scopes,
             boolean superAdmin, Instant addedAt, Instant deactivatedAt, String addedBy, Instant lastActivity, String secondFactor) {
     }
 

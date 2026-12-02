@@ -59,6 +59,10 @@ public final class Permissions {
     public static final String PLATFORM_ANALYTICS_EXPORT = "PLATFORM_ANALYTICS_EXPORT";
     public static final String CC_ROLE_VIEW = "CC_ROLE_VIEW";
     public static final String CC_ROLE_MANAGE = "CC_ROLE_MANAGE";
+    public static final String CC_ORG_VIEW = "CC_ORG_VIEW";
+    public static final String CC_ORG_MANAGE = "CC_ORG_MANAGE";
+    public static final String CC_EMPLOYEE_VIEW = "CC_EMPLOYEE_VIEW";
+    public static final String CC_EMPLOYEE_MANAGE = "CC_EMPLOYEE_MANAGE";
 
     /**
      * Never held in a support session, even one the organisation lets make changes: who has access, billing, costs,
@@ -147,6 +151,11 @@ public final class Permissions {
         public static final String CC_ROLE_VIEW = "hasAuthority('CC_ROLE_VIEW')";
         public static final String CC_ROLE_LIST = "hasAnyAuthority('CC_ROLE_VIEW', 'PLATFORM_OPERATOR_MANAGE')";
         public static final String CC_ROLE_MANAGE = "hasAuthority('CC_ROLE_MANAGE')";
+        public static final String CC_ORG_LIST =
+                "hasAnyAuthority('CC_ORG_VIEW', 'CC_ORG_MANAGE', 'CC_EMPLOYEE_VIEW', 'CC_EMPLOYEE_MANAGE')";
+        public static final String CC_ORG_MANAGE = "hasAuthority('CC_ORG_MANAGE')";
+        public static final String CC_EMPLOYEE_LIST = "hasAnyAuthority('CC_EMPLOYEE_VIEW', 'CC_EMPLOYEE_MANAGE')";
+        public static final String CC_EMPLOYEE_MANAGE = "hasAuthority('CC_EMPLOYEE_MANAGE')";
         public static final String PLATFORM_EXTEND =
                 "hasAnyAuthority('PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'PLATFORM_TRIAL_MANAGE')";
         public static final String PLATFORM_ADMIN = "hasAuthority('PLATFORM_ADMIN')";

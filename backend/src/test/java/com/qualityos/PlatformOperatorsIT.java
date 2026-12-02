@@ -109,7 +109,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
     @Test
     void theDatabaseItselfRefusesAnyoneButASuperAdmin() {
         assertThatThrownBy(() -> inside(owner, (() -> jdbc.queryForObject(
-                "SELECT platform_operator_add(?, 'SUPER_ADMIN')", String.class, email(owner)))))
+                "SELECT platform_operator_add(?, 'SUPER_ADMIN', NULL)", String.class, email(owner)))))
                 .rootCause().hasMessageContaining("platform permission required");
     }
 

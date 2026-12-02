@@ -93,12 +93,12 @@ public class PlatformInvitations {
     public record OpenInvitation(UUID id, String email, String roleName, Instant expiresAt) {
     }
 
-    public void invite(String email, String role, String reason) {
+    public void invite(String email, String role, String scope, String reason) {
         String address = AuthService.normalizeEmail(email);
         String secret = RefreshTokens.generate();
         UUID id = UuidV7.generate();
         tx.executeWithoutResult(status -> {
-            String outcome = jdbc.queryForObject("SELECT platform_invite(?, ?, ?, ?)", String.class, id, address, role,
+            String outcome = jdbc.queryForObject("SELECT platform_invite(?, ?, ?, ?, ?)", String.class, id, address, role, scope,
                     RefreshTokens.hash(secret));
             switch (outcome) {
                 case "OK" -> { }
@@ -109,7 +109,7 @@ public class PlatformInvitations {
                 default -> throw refusedRole(outcome);
             }
             audit.record("OPERATOR_INVITED", "PlatformInvitation", id, null,
-                    Map.of("email", address, "role", role, "reason", reason));
+                    Map.of("email", address, "role", role, "scope", scope == null ? "ORGANISATION" : scope, "reason", reason));
             send(find(PREFIX + secret), secret);
         });
     }
@@ -118,6 +118,9 @@ public class PlatformInvitations {
     public static BusinessRuleException refusedRole(String outcome) {
         return new BusinessRuleException(switch (outcome) {
             case "UNKNOWN_ROLE" -> "Unknown role.";
+            case "SCOPE" -> "This role cannot be limited that way: it has nothing that can be, or the person has no "
+                    + "department or team yet.";
+            case "EXITED" -> "This person has left. Change their employment status first.";
             case "OWN_ROLES" -> "You cannot change your own roles.";
             case "BEYOND_YOURS" -> "You cannot give or take away access you do not have yourself.";
             default -> throw new IllegalStateException(outcome);

@@ -131,7 +131,7 @@ class PlatformInvitationsIT extends AbstractIntegrationTest {
             Session other = operator(role);
             assertThatThrownBy(() -> TenantContext.runAs(other.tenantId(), other.userId(),
                     () -> tx.executeWithoutResult(status -> jdbc.queryForList(
-                            "SELECT platform_invite('" + UUID.randomUUID() + "', 'x@example.com', 'SUPER_ADMIN', 'h')"))))
+                            "SELECT platform_invite('" + UUID.randomUUID() + "', 'x@example.com', 'SUPER_ADMIN', NULL, 'h')"))))
                     .rootCause().hasMessageContaining("platform permission required");
         }
     }

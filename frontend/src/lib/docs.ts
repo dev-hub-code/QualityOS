@@ -1316,6 +1316,9 @@ export const DOC_PAGES: DocPage[] = [
         list: [
           "The Control Center link only appears for platform administrators.",
           "What an operator sees and does comes from their roles. A role is a list of permissions, and someone can hold several. Nobody can change their own roles, or give anyone access they do not have themselves.",
+          "Departments, teams and employees are ProductionOS's own people, and have nothing to do with a customer's. An employee can be recorded before they have access, and keeps the same record when invited.",
+          "Moving someone, or changing their manager, status or designation, adds a line to their history and removes nothing.",
+          "A role that reads or manages employees can be limited to the holder's own department or team. Moving them ends it.",
           "Invite someone under Operators. They get an email, choose a password, and need no organisation of their own.",
           "Critical actions ask for your password again, then allow 10 minutes.",
           "An operator can turn on two-factor authentication under My account. Signing in then asks for a code from it as well as the password. A Super Admin can reset it for a lost phone, and a customer's too when their own organisation cannot.",

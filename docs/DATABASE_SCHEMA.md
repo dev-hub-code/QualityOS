@@ -24,6 +24,7 @@ in December 2026, before the first deployment. The schema and starting data did 
 | `V17__platform_teams` | The platform's teams, and what each may read |
 | `V18__platform_team_roles` | Invitations, and the reserved organisation invited users belong to. Its levels and HR role are replaced by V19 |
 | `V19__control_center_access` | The `control_center` schema: permissions, roles, employees, who holds which role, and their audit events |
+| `V20__control_center_organisation` | Departments, teams, positions and their history, and roles limited to a department or team |
 
 A foreign key or trigger that needs a later module's table or function is in that later file.
 
@@ -236,10 +237,15 @@ has given out nothing, so that a released batch can go on hold after some of it 
 keeps an invoice from being chased twice.
 
 **V19** moves roles out of `platform_admins`, which now says only who may enter the Control Center, into the `control_center`
-schema. Nothing there has a tenant, and the application role has no rights on its tables: it may call seven functions, which check
+schema. Nothing there has a tenant, and the application role has no rights on its tables: it may call only functions that check
 the caller. `platform_*` functions ask `control_center.require(permission)` instead of naming roles. The migration stops if an operator is a
 team Member or in HR, or if there are operators and no active Super Admin. V18's open invitations are withdrawn. An older
 backend cannot run on this schema, so deploy it with a stop.
+
+**V20** adds `departments`, `teams` and `employee_history` to that schema, positions to `employees`, `scope` to `employee_roles` and
+`platform_invitations`, `scopable` to `permissions` and `department_id` to `audit_events`. A foreign key on team and department together
+keeps a team inside its department. `control_center.reach(permissions)` says how far the caller holds any of them, and
+`require` counts only what is held over the whole organisation. Four `platform_*` functions change shape, so deploy it with a stop.
 
 ## Second factor
 

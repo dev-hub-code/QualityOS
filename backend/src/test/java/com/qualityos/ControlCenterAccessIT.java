@@ -171,7 +171,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
         // The database by itself, without the second look taken before the email goes.
         assertThat(TenantContext.callAs(manager.tenantId(), manager.userId(), () ->
                 new TransactionTemplate(transactionManager).execute(status -> jdbc.queryForObject(
-                        "SELECT platform_invite(gen_random_uuid(), 'beyond@example.com', 'SUPER_ADMIN', 'h')",
+                        "SELECT platform_invite(gen_random_uuid(), 'beyond@example.com', 'SUPER_ADMIN', NULL, 'h')",
                         String.class))).toString()).isEqualTo("BEYOND_YOURS");
         // Someone with more is not theirs to change, demote or deactivate.
         give(manager, finance.userId(), true, small).andExpect(status().isUnprocessableContent());
@@ -284,8 +284,10 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'control_center'::regnamespace
                   AND has_function_privilege('qualityos_app', p.oid, 'EXECUTE') ORDER BY 1
                 """, String.class);
-        assertThat(callable).containsExactly("audit_page", "my_permissions", "permission_list", "role_change",
-                "role_create", "role_list", "roles_of");
+        assertThat(callable).containsExactly("audit_page", "department_list", "department_save",
+                "employee_change", "employee_create", "employee_get", "employee_history_of", "employee_page", "hierarchy",
+                "my_permissions", "permission_list", "role_change", "role_create", "role_list", "roles_of", "team_list",
+                "team_save");
         assertThat(asDatabaseSuperuser().queryForList("""
                 SELECT tablename FROM pg_tables WHERE schemaname = 'control_center' AND NOT rowsecurity
                 """, String.class)).isEmpty();
@@ -305,8 +307,8 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                     "SELECT control_center.role_change(gen_random_uuid(), 0, 'X', NULL, true, '{}', 'r', NULL, NULL)",
                     "SELECT * FROM control_center.role_list()", "SELECT * FROM control_center.audit_page(1, 0)",
                     "SELECT * FROM control_center.permission_list()", "SELECT control_center.roles_of(gen_random_uuid())",
-                    "SELECT platform_operator_change('" + session.userId() + "', ARRAY['SUPER_ADMIN'], true)",
-                    "SELECT platform_invite(gen_random_uuid(), 'x@example.com', 'SUPER_ADMIN', 'h')")) {
+                    "SELECT platform_operator_change('" + session.userId() + "', ARRAY['SUPER_ADMIN'], NULL, true)",
+                    "SELECT platform_invite(gen_random_uuid(), 'x@example.com', 'SUPER_ADMIN', NULL, 'h')")) {
                 assertThatThrownBy(() -> inDatabase(session, call)).as(call)
                         .rootCause().hasMessageContaining("platform permission required");
             }

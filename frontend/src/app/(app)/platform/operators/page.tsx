@@ -11,7 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { FieldDef } from "@/lib/record-form";
-import type { ControlCenterRole, OperatorInvitation, PlatformOperator } from "@/lib/types";
+import { holdsLimitable, SCOPE_LABEL, SCOPE_OPTIONS } from "@/lib/organisation";
+import type { ControlCenterPermission, ControlCenterRole, OperatorInvitation, PlatformOperator } from "@/lib/types";
 
 type Adding = "account" | "invitation";
 type Change = { operator: PlatformOperator; active: boolean; role?: boolean; authenticator?: boolean };
@@ -21,6 +22,14 @@ const AUTHENTICATOR: Record<PlatformOperator["secondFactor"], string> = {
   PENDING: "Being set up",
   ENROLLED: "Set up",
 };
+
+function chosenRoles(chosen: Record<string, unknown>) {
+  const roles = Object.keys(chosen).filter((name) => chosen[name] === true);
+  const scopes = Object.fromEntries(
+    roles.filter((role) => chosen[`scope:${role}`]).map((role) => [role, chosen[`scope:${role}`]]),
+  );
+  return { roles, scopes };
+}
 
 export default function PlatformOperatorsPage() {
   const refresh = useRefresh();
@@ -46,6 +55,11 @@ export default function PlatformOperatorsPage() {
     queryFn: () => api.get<ControlCenterRole[]>("/control-center/roles"),
     enabled: manage,
   });
+  const { data: permissions } = useQuery({
+    queryKey: ["/control-center/permissions"],
+    queryFn: () => api.get<ControlCenterPermission[]>("/control-center/permissions"),
+    enabled: manage,
+  });
   const choices = (roles ?? []).filter(({ active, assignable }) => active && assignable);
   const addFields: FieldDef[] = [
     {
@@ -60,13 +74,21 @@ export default function PlatformOperatorsPage() {
       required: true,
       options: choices.map(({ code, name }) => ({ value: code, label: name })),
     },
+    { name: "scope", label: "Reaches", type: "select", required: true, options: SCOPE_OPTIONS },
     REASON_FIELD,
   ];
   /** What someone holds is always listed, so that saving cannot drop a role the reader was not shown. */
   const roleFields = (operator: PlatformOperator): FieldDef[] =>
     (roles ?? [])
       .filter(({ code, active, assignable }) => (active && assignable) || operator.roles.includes(code))
-      .map(({ code, name }) => ({ name: code, label: name, type: "checkbox" }));
+      .flatMap((role): FieldDef[] => [
+        { name: role.code, label: role.name, type: "checkbox" },
+        ...(holdsLimitable(role, permissions ?? [])
+          ? [{ name: `scope:${role.code}`, label: `${role.name} reaches`, type: "select" as const, options: SCOPE_OPTIONS }]
+          : []),
+      ]);
+  const scopesOf = (operator: PlatformOperator) =>
+    Object.fromEntries(operator.roles.map((code, index) => [code, operator.scopes[index]]));
   return (
     <div className="space-y-6">
       <PageHeader
@@ -112,7 +134,13 @@ export default function PlatformOperatorsPage() {
                     <div className="font-medium">{operator.fullName}</div>
                     <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground">{operator.email}</div>
                   </TableCell>
-                  <TableCell>{operator.roleNames.join(", ") || "None"}</TableCell>
+                  <TableCell>
+                    {operator.roleNames
+                      .map((name, index) =>
+                        operator.scopes[index] === "ORGANISATION" ? name : `${name} (${SCOPE_LABEL[operator.scopes[index]].toLowerCase()})`,
+                      )
+                      .join(", ") || "None"}
+                  </TableCell>
                   <TableCell>
                     <StatusBadge status={operator.deactivatedAt ? "DEACTIVATED" : "ACTIVE"} />
                   </TableCell>
@@ -129,7 +157,7 @@ export default function PlatformOperatorsPage() {
                     {manage && (
                       <>
                         {operator.userId !== me?.user.id && (
-                          <Button size="sm" variant="outline" disabled={!roles} onClick={() => setChange({ operator, active: true, role: true })}>
+                          <Button size="sm" variant="outline" disabled={!roles || !permissions} onClick={() => setChange({ operator, active: true, role: true })}>
                             Change roles
                           </Button>
                         )}
@@ -209,6 +237,7 @@ export default function PlatformOperatorsPage() {
         <RecordDialog
           title={adding === "invitation" ? "Invite" : "Add operator"}
           fields={addFields}
+          record={{ scope: "ORGANISATION" }}
           extra={
             adding === "invitation" ? (
               <p className="text-sm text-muted-foreground">
@@ -257,7 +286,10 @@ export default function PlatformOperatorsPage() {
                 : `${change.active ? "Reactivate" : "Deactivate"} ${change.operator.email}`
           }
           fields={change.role ? [...roleFields(change.operator), REASON_FIELD] : [REASON_FIELD]}
-          record={Object.fromEntries(change.operator.roles.map((role) => [role, true]))}
+          record={{
+            ...Object.fromEntries((roles ?? []).map(({ code }) => [`scope:${code}`, scopesOf(change.operator)[code] ?? "ORGANISATION"])),
+            ...Object.fromEntries(change.operator.roles.map((role) => [role, true])),
+          }}
           extra={
             change.authenticator ? (
               <p className="text-sm text-muted-foreground">
@@ -275,7 +307,7 @@ export default function PlatformOperatorsPage() {
             }
             await api.put(`/platform/operators/${change.operator.userId}`, {
               reason,
-              ...(change.role ? { roles: Object.keys(chosen).filter((role) => chosen[role] === true) } : {}),
+              ...(change.role ? chosenRoles(chosen) : {}),
               active: change.role ? !change.operator.deactivatedAt : change.active,
             });
             await refresh();

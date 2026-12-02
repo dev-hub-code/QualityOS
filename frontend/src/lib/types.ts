@@ -1802,6 +1802,95 @@ export interface ControlCenterRole {
   assignable: boolean;
 }
 
+export interface ControlCenterPermission {
+  code: string;
+  area: string;
+  description: string;
+  /** Whether a role holding it can be given over one department or team only. */
+  scopable: boolean;
+}
+
+export type RoleScope = "ORGANISATION" | "DEPARTMENT" | "TEAM";
+
+export interface Department {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  headId: string | null;
+  headName: string | null;
+  active: boolean;
+  version: number;
+  employees: number;
+}
+
+export interface Team {
+  id: string;
+  departmentId: string;
+  name: string;
+  description: string | null;
+  leadId: string | null;
+  leadName: string | null;
+  active: boolean;
+  version: number;
+  employees: number;
+}
+
+export type EmploymentStatus = "PROBATION" | "ACTIVE" | "ON_LEAVE" | "NOTICE_PERIOD" | "EXITED";
+
+export interface EmployeeEntry {
+  id: string;
+  employeeNumber: string;
+  fullName: string;
+  email: string;
+  designation: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  managerId: string | null;
+  managerName: string | null;
+  status: EmploymentStatus;
+  joinedOn: string;
+  hasAccess: boolean;
+}
+
+export interface Employee extends EmployeeEntry {
+  exitedOn: string | null;
+  version: number;
+  /** Whether there is an account, whose address this then is. */
+  linked: boolean;
+  editable: boolean;
+  /** Null to someone who may not read roles. */
+  roles: string[] | null;
+}
+
+export interface EmployeeHistoryEntry {
+  sequence: number;
+  kind: string;
+  effectiveOn: string;
+  fullName: string;
+  email: string;
+  designation: string | null;
+  departmentName: string | null;
+  teamName: string | null;
+  managerName: string | null;
+  status: EmploymentStatus;
+  reason: string;
+  changedBy: string | null;
+  changedAt: string;
+}
+
+export interface HierarchyEntry {
+  id: string;
+  fullName: string;
+  designation: string | null;
+  managerId: string | null;
+  departmentName: string | null;
+  teamName: string | null;
+  status: EmploymentStatus;
+}
+
 export interface OperatorInvitation {
   id: string;
   email: string;
@@ -1815,6 +1904,8 @@ export interface PlatformOperator {
   fullName: string;
   roles: string[];
   roleNames: string[];
+  /** One for each role, in the same order. */
+  scopes: RoleScope[];
   superAdmin: boolean;
   addedAt: string;
   deactivatedAt: string | null;

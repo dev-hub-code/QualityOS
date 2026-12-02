@@ -15,7 +15,7 @@ public final class AccessDtos {
     private AccessDtos() {
     }
 
-    public record PermissionEntry(String code, String area, String description) {
+    public record PermissionEntry(String code, String area, String description, boolean scopable) {
     }
 
     /** @param assignable whether the person asking may give this role to someone */
@@ -41,7 +41,8 @@ public final class AccessDtos {
             @NotBlank @Size(max = 500) String reason) {
     }
 
-    public record AuditEvent(UUID id, Instant occurredAt, String actor, String action, String entityType, String entityId,
+    public record AuditEvent(UUID id, Instant occurredAt, String actor, String action, String department,
+            String entityType, String entityId,
             Map<String, Object> before, Map<String, Object> after, String reason, String ipAddress, String correlationId) {
     }
 }

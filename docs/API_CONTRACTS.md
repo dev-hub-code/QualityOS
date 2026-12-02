@@ -421,11 +421,33 @@ Under `/api/v1/control-center`. A change needs the password again, like the crit
 | `GET /roles` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Every role with its permissions, how many hold it, and whether the caller may give it |
 | `POST /roles` | `CC_ROLE_MANAGE` | `code`, `name`, `description`, `permissions`, `reason` |
 | `PUT /roles/{id}` | `CC_ROLE_MANAGE` | `version`, `name`, `description`, `active`, `permissions`, `reason`. An inactive role gives nothing |
-| `GET /permissions` | `CC_ROLE_VIEW` | What a role can be given |
-| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | Role changes: `page`, `size` up to 100 |
+| `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given |
+| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | Changes to roles and to the organisation, with the department: `page`, `size` up to 100 |
 
 `PUT /api/v1/platform/operators/{id}` takes `roles`, the codes of every role to hold. Left out, they stay as they are.
 `role`, for one only, still works.
+
+`scopes`, such as `{"HR_MANAGER": "DEPARTMENT"}`, limits a role to the holder's `DEPARTMENT` or `TEAM`. A role left out of it keeps its
+scope, or reaches the whole `ORGANISATION` when it is new. Adding or inviting someone takes one `scope`. A scope that would give nothing is refused.
+
+## Control Center organisation
+
+Under `/api/v1/control-center`. Reading is limited to what the caller's roles reach: anyone else is a 404. Changes need the
+password again and a `reason`. Rules are refused with 422, a stale `version` or a taken name, code or email with 409.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /departments`, `GET /teams` | Any `CC_ORG_` or `CC_EMPLOYEE_` permission | All of them, with their head or lead and how many people |
+| `POST /departments` | `CC_ORG_MANAGE` | `code`, `name`, `description` |
+| `PUT /departments/{id}` | `CC_ORG_MANAGE` | `version`, `name`, `description`, `headId`, `active`. Closed only once empty |
+| `POST /teams` | `CC_ORG_MANAGE` | `departmentId`, `name`, `description` |
+| `PUT /teams/{id}` | `CC_ORG_MANAGE` | `version`, `name`, `description`, `leadId`, `active`. A team stays in its department |
+| `GET /employees` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `q`, `departmentId`, `teamId`, `managerId`, `status`, `page`, `size` up to 100. Without a status, everyone who has not left. `ANY` is everyone |
+| `POST /employees` | `CC_EMPLOYEE_MANAGE` | `fullName`, `email`, `designation`, `departmentId`, `teamId`, `managerId`, `status`, `joinedOn` |
+| `GET /employees/{id}` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `roles` is null to someone who may not read roles |
+| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version` |
+| `GET /employees/{id}/history` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everything as it was after each change, latest first |
+| `GET /hierarchy` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everyone here now, with their manager |
 
 ## Platform operations
 

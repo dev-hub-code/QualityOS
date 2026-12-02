@@ -168,6 +168,14 @@ The database holds these rules, whatever the application does:
 - A role change needs the password again and a reason. Its event is written in the same step, in `control_center.audit_events`,
   which no customer can read and the application cannot write to directly.
 
+### Departments, teams and employees
+
+Under **Organization**. These are ProductionOS's own people and have nothing to do with a customer's. Someone can be recorded
+before they have access, and keeps the same record when invited. Changing their position adds to their history and removes
+nothing. A role that reads or manages employees can be limited to the holder's own department or team, under Operators, and ends
+when they are moved. To record that an operator has left, deactivate them first. See
+[what was built and assumed](CONTROL_CENTER_PLAN.md#as-built-in-1b).
+
 A role with few permissions may be listed in a menu whose pages also call for others. The page then says so.
 
 ### Invitations

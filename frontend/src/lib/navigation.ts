@@ -538,6 +538,15 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
     ],
   },
   {
+    heading: "Organization",
+    items: [
+      { label: "Departments", href: "/platform/departments", icon: Building, anyPermission: ["CC_ORG_VIEW", "CC_ORG_MANAGE", "CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      { label: "Teams", href: "/platform/teams", icon: Boxes, anyPermission: ["CC_ORG_VIEW", "CC_ORG_MANAGE", "CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      { label: "Employees", href: "/platform/employees", icon: HardHat, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      { label: "Hierarchy", href: "/platform/hierarchy", icon: GitBranch, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+    ],
+  },
+  {
     heading: "Security",
     items: [
       {

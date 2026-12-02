@@ -49,7 +49,8 @@ public class AccessService {
 
     public List<PermissionEntry> permissions() {
         return tx.execute(status -> jdbc.query("SELECT * FROM control_center.permission_list()", (rows, row) ->
-                new PermissionEntry(rows.getString("code"), rows.getString("area"), rows.getString("description"))));
+                new PermissionEntry(rows.getString("code"), rows.getString("area"), rows.getString("description"),
+                        rows.getBoolean("scopable"))));
     }
 
     public RoleEntry create(CreateRoleRequest request, String address) {
@@ -77,7 +78,8 @@ public class AccessService {
                 (rows, row) -> {
                     total.add(rows.getLong("total"));
                     return new AuditEvent(rows.getObject("id", UUID.class), rows.getTimestamp("occurred_at").toInstant(),
-                            rows.getString("actor"), rows.getString("action"), rows.getString("entity_type"),
+                            rows.getString("actor"), rows.getString("action"), rows.getString("department"),
+                            rows.getString("entity_type"),
                             rows.getString("entity_id"), map(rows.getString("previous_state")),
                             map(rows.getString("new_state")), rows.getString("reason"), rows.getString("ip_address"),
                             rows.getString("correlation_id"));

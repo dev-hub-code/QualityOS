@@ -71,6 +71,8 @@ public final class Permissions {
     public static final String CC_APPROVE = "CC_APPROVE";
     public static final String CC_APPROVAL_VIEW = "CC_APPROVAL_VIEW";
     public static final String CC_DECISION_RULE_MANAGE = "CC_DECISION_RULE_MANAGE";
+    public static final String CC_TICKET_ASSIGN = "CC_TICKET_ASSIGN";
+    public static final String CC_SLA_MANAGE = "CC_SLA_MANAGE";
 
     /**
      * Never held in a support session, even one the organisation lets make changes: who has access, billing, costs,
@@ -173,6 +175,8 @@ public final class Permissions {
         public static final String CC_WORKFLOW_MANAGE = "hasAuthority('CC_WORKFLOW_MANAGE')";
         public static final String CC_APPROVAL_REQUEST = "hasAuthority('CC_APPROVAL_REQUEST')";
         public static final String CC_DECISION_RULE_MANAGE = "hasAuthority('CC_DECISION_RULE_MANAGE')";
+        public static final String CC_SLA_MANAGE = "hasAuthority('CC_SLA_MANAGE')";
+        public static final String CC_TICKET_ASSIGN = "hasAuthority('CC_TICKET_ASSIGN')";
         public static final String PLATFORM_EXTEND =
                 "hasAnyAuthority('PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'PLATFORM_TRIAL_MANAGE')";
         public static final String PLATFORM_ADMIN = "hasAuthority('PLATFORM_ADMIN')";

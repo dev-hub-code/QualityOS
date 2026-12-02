@@ -153,6 +153,9 @@ qualityos:
     control-center-email:
       initial-delay: PT2M
       interval: PT1M
+    support-sla:
+      initial-delay: PT4M
+      interval: PT5M
     monitor:
       interval: PT15M
   storage:

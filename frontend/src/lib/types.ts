@@ -3514,3 +3514,72 @@ export interface ControlCenterNotificationPreference {
   description: string;
   emailEnabled: boolean;
 }
+
+export interface SupportSla {
+  firstResponseDue: string | null;
+  firstRespondedAt: string | null;
+  firstResponseBreached: boolean;
+  resolutionDue: string;
+  resolvedAt: string | null;
+  resolutionBreached: boolean;
+  paused: boolean;
+}
+
+export interface SupportDeskEntry {
+  id: string;
+  number: string;
+  tenantId: string;
+  organisation: string;
+  subject: string;
+  status: string;
+  raisedByCustomer: boolean;
+  category: string;
+  categoryName: string;
+  priority: string;
+  severity: string;
+  triaged: boolean;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  sla: SupportSla;
+  updatedAt: string;
+}
+
+export interface SupportDeskTicket extends SupportDeskEntry {
+  openedBy: string;
+  createdAt: string;
+  version: number;
+  detailsVersion: number;
+}
+
+export interface SupportActivity {
+  kind: string;
+  actor: string | null;
+  detail: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface SupportAssignee {
+  id: string;
+  fullName: string;
+  openTickets: number;
+  me: boolean;
+}
+
+export interface SlaPolicy {
+  priority: string;
+  firstResponseMinutes: number;
+  resolutionMinutes: number;
+  version: number;
+  updatedAt: string;
+}
+
+export interface WorkingDay {
+  weekday: number;
+  opens: string;
+  closes: string;
+}
+
+export interface SupportHoliday {
+  date: string;
+  name: string;
+}

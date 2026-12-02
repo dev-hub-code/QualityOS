@@ -466,7 +466,7 @@ test("an operator posts an announcement and keeps a private support ticket", asy
   await page.getByLabel("Subject").fill("Renewal question");
   await page.getByLabel("First internal note").fill("Asked about annual billing.");
   await page.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("row", { name: "Renewal question" }).getByRole("button", { name: "View" }).click();
+  await page.getByRole("row", { name: "Renewal question" }).getByRole("link", { name: /Renewal question/ }).click();
   await expect(page.getByText("Asked about annual billing.")).toBeVisible();
 
   await page.goto("/platform/settings");
@@ -502,9 +502,11 @@ test("a customer raises a support request and reads support's reply, never the i
   await signUp(page, email);
   makePlatformAdmin(email);
   await page.goto("/platform/support");
+  await page.getByRole("tab", { name: "All tickets" }).click();
+  await page.getByLabel("Number or words").fill(subject);
   const row = page.getByRole("row", { name: subject });
   await expect(row).toContainText("from customer");
-  await row.getByRole("button", { name: "View" }).click();
+  await row.getByRole("link", { name: new RegExp(subject) }).click();
   await page.getByRole("button", { name: "Add note" }).click();
   await page.getByLabel("Internal note", { exact: true }).fill("Probably the driver again");
   await page.getByRole("button", { name: "Save" }).click();

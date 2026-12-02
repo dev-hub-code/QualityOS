@@ -253,6 +253,14 @@ Security Manager and Senior Data Scientist, keeping their permissions, holders a
 uses one of those codes or names. `control_center.overview()` counts the first page, leaving out each part the caller does not
 hold over the whole organisation. `role_list()` also returns `held`, so it is dropped and made again: deploy with a stop.
 
+**V22** adds work: `workflows`, `workflow_states` and `workflow_transitions`, seeded with the default Standard workflow; `tasks`,
+numbered `T-000001` from `task_numbers`, whose state belongs to its workflow and whose team to its department by composite foreign
+keys; `task_assignments`, whose ended rows are kept; `task_comments`, which are only ever added; `task_files`, whose storage key must
+start `control-center/`; and `task_activity`. RLS is on and the application role has no rights on any of them. `task_access()` says
+what the caller may do with a task, and every `task_*` and `workflow_*` function asks it. `version` on tasks and workflows makes a
+stale change answer `STALE`. Adds `CC_TASK_CREATE`, `CC_TASK_VIEW`, `CC_TASK_MANAGE` and `CC_WORKFLOW_MANAGE`, the Department Lead
+role, and `CC_TASK_CREATE` to every default role and Finance. Nothing existing changes shape, so it deploys without a stop.
+
 ## Second factor
 
 `user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with

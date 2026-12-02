@@ -196,6 +196,14 @@ when they are moved. To record that an operator has left, deactivate them first.
 
 A role with few permissions may be listed in a menu whose pages also call for others. The page then says so.
 
+### Work
+
+**My work** lists each operator's unfinished tasks: those with them and those they started. **Tasks** lists every task the reader can
+see. Anyone can work on a task they started or were given; others' tasks open to roles that read or manage tasks, as far as those
+roles reach. If two people change a task at once, the second is told and nothing is saved over the first: reload and make the
+change again. Comments and files never collide. **Workflows**, for whoever may manage them, sets the states tasks move through.
+See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2a).
+
 ### Invitations
 
 The link works once, for seven days, for the address it was sent to, and only while whoever sent it could still give

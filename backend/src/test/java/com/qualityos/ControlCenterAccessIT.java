@@ -286,8 +286,10 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 """, String.class);
         assertThat(callable).containsExactly("audit_page", "department_list", "department_save",
                 "employee_change", "employee_create", "employee_get", "employee_history_of", "employee_page", "hierarchy",
-                "my_permissions", "overview", "permission_list", "role_change", "role_create", "role_list", "roles_of", "team_list",
-                "team_save");
+                "my_permissions", "overview", "permission_list", "role_change", "role_create", "role_list", "roles_of",
+                "task_activity_of", "task_assign", "task_change", "task_comment", "task_comments_of", "task_create",
+                "task_file_add", "task_file_get", "task_file_remove", "task_files_of", "task_get", "task_move", "task_page",
+                "task_people", "task_places", "team_list", "team_save", "workflow_list", "workflow_save");
         assertThat(asDatabaseSuperuser().queryForList("""
                 SELECT tablename FROM pg_tables WHERE schemaname = 'control_center' AND NOT rowsecurity
                 """, String.class)).isEmpty();
@@ -383,6 +385,17 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
             Matcher matcher = Pattern.compile("control_center\\.require\\('([A-Z_]+)'\\)").matcher(source);
             while (matcher.find()) {
                 asked.add(matcher.group(1));
+            }
+        }
+        // How far someone holds a permission is asked by reach(), and by reach_quiet() where nowhere is an answer.
+        for (String source : asDatabaseSuperuser().queryForList(
+                "SELECT prosrc FROM pg_proc WHERE prosrc ~ 'control_center\\.reach(_quiet)?\\(ARRAY'", String.class)) {
+            Matcher list = Pattern.compile("control_center\\.reach(?:_quiet)?\\(ARRAY\\[([^]]+)]").matcher(source);
+            while (list.find()) {
+                Matcher matcher = name.matcher(list.group(1));
+                while (matcher.find()) {
+                    asked.add(matcher.group(1));
+                }
             }
         }
         asked.removeIf("PLATFORM_ADMIN"::equals);

@@ -36,19 +36,27 @@ describe("landingPage", () => {
     expect(landingPage(["PLATFORM_ADMIN", ...permissions])).toBe("/platform/overview");
   });
 
-  it("shows an operator with no role only the overview and system health", () => {
+  it("shows an operator with no role only the overview, their own work and system health", () => {
     const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
     expect(
       visibleNavItems(["PLATFORM_ADMIN"], items).map(({ href }) => href),
-    ).toEqual(["/platform/overview", "/status"]);
+    ).toEqual(["/platform/overview", "/platform/workspace", "/platform/tasks", "/status"]);
     expect(landingPage(["PLATFORM_ADMIN"])).toBe("/platform/overview");
   });
 
-  it("names a permission for every Control Center page but the two every operator has", () => {
+  it("names a permission for every Control Center page but those every operator has", () => {
     const open = CONTROL_CENTER_NAV.flatMap((section) => section.items)
       .filter((item) => !item.anyPermission?.length && !item.allPermissions?.length)
       .map(({ href }) => href);
-    expect(open).toEqual(["/platform/overview", "/status"]);
+    expect(open).toEqual(["/platform/overview", "/platform/workspace", "/platform/tasks", "/status"]);
+  });
+
+  it("shows Workflows only to whoever may manage them", () => {
+    const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+    const shown = (held: string[]) =>
+      visibleNavItems(["PLATFORM_ADMIN", ...held], items).some(({ href }) => href === "/platform/workflows");
+    expect(shown(["CC_WORKFLOW_MANAGE"])).toBe(true);
+    expect(shown(["CC_TASK_CREATE", "CC_TASK_MANAGE"])).toBe(false);
   });
 
   it("shows Roles to whoever may read roles, and to nobody else", () => {

@@ -180,7 +180,7 @@ public class AttachmentService {
     }
 
     /** Drops any client path and control characters; the name is only ever used for display and download. */
-    static String sanitize(String name) {
+    public static String sanitize(String name) {
         String base = name == null ? "file" : name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
         String clean = base.replaceAll("[\\p{Cntrl}\"]", "").trim();
         if (clean.isEmpty()) {

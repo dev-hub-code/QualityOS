@@ -37,6 +37,8 @@ test("an engineer asks for leave, their manager approves it, and the engineer ch
   await manager.goto("/platform/leave");
   await manager.getByRole("tab", { name: /To decide/ }).click();
   await manager.getByRole("button", { name: /^Approve LV-/ }).click();
+  await expect(manager.getByText("No leave requests.")).toBeVisible();
+  await manager.getByRole("tab", { name: "My team" }).click();
   await expect(manager.getByText("Approved", { exact: true })).toBeVisible();
 
   await page.reload();

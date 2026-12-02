@@ -261,6 +261,15 @@ what the caller may do with a task, and every `task_*` and `workflow_*` function
 stale change answer `STALE`. Adds `CC_TASK_CREATE`, `CC_TASK_VIEW`, `CC_TASK_MANAGE` and `CC_WORKFLOW_MANAGE`, the Department Lead
 role, and `CC_TASK_CREATE` to every default role and Finance. Nothing existing changes shape, so it deploys without a stop.
 
+**V23** adds decisions: `approval_rules`, seeded with General approval; `approval_requests`, numbered `A-000001`, which copy their
+rule's approver permission, approvals needed and whether self-approval is allowed; `approval_actions`, only ever added to; and
+`escalation_rules`, seeded for approvals (48 hours) and tasks (24 hours late), with `escalations`, one per thing and rule. Triggers
+refuse a decision by whoever asked unless the request allows it, a decision on a decided request, a second decision by one
+person (with a unique index), and any change to a decision or a decided request, whoever the caller. `escalate_due()` is called
+by the escalation job with no user and only records what is due. `task_access()` also gives VIEW to whoever a task was escalated
+to. Adds `CC_APPROVAL_REQUEST`, `CC_APPROVE`, `CC_APPROVAL_VIEW` and `CC_DECISION_RULE_MANAGE` to the catalogue and to default
+roles. Nothing existing changes shape, so it deploys without a stop.
+
 ## Second factor
 
 `user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with

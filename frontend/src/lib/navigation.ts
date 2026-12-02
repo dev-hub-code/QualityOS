@@ -47,6 +47,8 @@ import {
   SquareCheckBig,
   ShieldEllipsis,
   Siren,
+  Stamp,
+  Scale,
   Ruler,
   Tags,
   ToggleRight,
@@ -492,7 +494,10 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
     items: [
       { label: "My work", href: "/platform/workspace", icon: ListTodo },
       { label: "Tasks", href: "/platform/tasks", icon: ClipboardList },
+      { label: "Approvals", href: "/platform/approvals", icon: Stamp },
+      { label: "Escalations", href: "/platform/escalations", icon: Siren },
       { label: "Workflows", href: "/platform/workflows", icon: Workflow, anyPermission: ["CC_WORKFLOW_MANAGE"] },
+      { label: "Decision rules", href: "/platform/decision-rules", icon: Scale, anyPermission: ["CC_DECISION_RULE_MANAGE"] },
     ],
   },
   {

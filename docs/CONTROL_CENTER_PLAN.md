@@ -238,7 +238,30 @@ is separate and protected.
 - Task files are stored under `control-center/`, apart from every customer's, checked by content (the same types as customers'
   documents), and only for those on or managing the task. A removed file is hidden and kept. Every change, move, assignment, comment
   and file is in the task's history.
-- Not built: notifications about tasks (2c), approvals (2b), and due-date reminders.
+- Not built: notifications about tasks (2c) and due-date reminders. Approvals and escalation came in 2b.
+
+## As built in 2b
+
+- **Approvals are generic, and their rules are data** (owner's decision of 2 December 2026). A rule names the permission that
+  decides it, how many different people must approve (1 to 5), whether whoever asked may be one of them, and optionally one
+  department. Each request copies its rule, so a rule changed later never changes a request already made. The seeded rule,
+  General approval, needs one approval by `CC_APPROVE` and refuses self-approval. Phase 3 modules add their own rules and types.
+- **Self-approval is refused by the database.** A trigger on `approval_actions` refuses an approval or rejection by whoever
+  asked, unless the request's rule allows it, from any caller including a superuser. It also refuses a second decision by
+  the same person, any decision on a request already decided, and any change or removal of a decision. A decided request
+  cannot be changed. `ControlCenterDecisionsIT` writes to the table directly to prove it.
+- The first rejection decides, and needs a reason; enough different approvals decide. Two people approving at once are taken
+  one after the other, so both count. Only whoever asked may withdraw, while it waits.
+- `CC_APPROVAL_REQUEST` to ask (every default role, Finance and Department Lead); `CC_APPROVE` to decide, scopable (the four
+  department managers and Department Lead); `CC_APPROVAL_VIEW` to read others' requests, scopable (Audit);
+  `CC_DECISION_RULE_MANAGE` for rules, which needs the password again and a reason and is audited.
+- **Escalation covers approvals and tasks** (owner's decision of 2 December 2026). An escalation rule gives the hours an approval
+  may wait, or a task may be late after its due day ends in India, for every department or one; a department's own rule wins,
+  even switched off. A job every 15 minutes escalates each once per rule: to the manager of whoever asked or has the task (its
+  first assignee, else whoever started it), otherwise to the department's head, never to the person themselves. With neither,
+  it is still recorded, to nobody. Whoever it goes to may read the request or task, and marks it seen. Seeded: approvals after
+  48 hours, tasks 24 hours late.
+- Not built: escalating again to the next level, notifications (2c), and approvals that gate existing actions.
 
 ## Decisions taken
 

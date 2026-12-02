@@ -284,10 +284,13 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'control_center'::regnamespace
                   AND has_function_privilege('qualityos_app', p.oid, 'EXECUTE') ORDER BY 1
                 """, String.class);
-        assertThat(callable).containsExactly("audit_page", "department_list", "department_save",
-                "employee_change", "employee_create", "employee_get", "employee_history_of", "employee_page", "hierarchy",
+        assertThat(callable).containsExactly("approval_create", "approval_decide", "approval_get", "approval_page",
+                "approval_rule_list", "approval_rule_save", "approval_withdraw", "approver_permissions", "audit_page", "department_list", "department_save",
+                "employee_change", "employee_create", "employee_get", "employee_history_of", "employee_page", "escalate_due",
+                "escalation_acknowledge", "escalation_page", "escalation_rule_list", "escalation_rule_save", "hierarchy",
                 "my_permissions", "overview", "permission_list", "role_change", "role_create", "role_list", "roles_of",
                 "task_activity_of", "task_assign", "task_change", "task_comment", "task_comments_of", "task_create",
+                "task_escalations_of",
                 "task_file_add", "task_file_get", "task_file_remove", "task_files_of", "task_get", "task_move", "task_page",
                 "task_people", "task_places", "team_list", "team_save", "workflow_list", "workflow_save");
         assertThat(asDatabaseSuperuser().queryForList("""
@@ -398,6 +401,9 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 }
             }
         }
+        // An approval rule names the permission that decides it.
+        asked.addAll(asDatabaseSuperuser().queryForList(
+                "SELECT DISTINCT approver_permission FROM control_center.approval_rules", String.class));
         asked.removeIf("PLATFORM_ADMIN"::equals);
         assertThat(asked).hasSizeGreaterThan(40).allMatch(known::contains);
         assertThat(asked).containsAll(known);

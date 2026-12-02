@@ -40,7 +40,14 @@ describe("landingPage", () => {
     const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
     expect(
       visibleNavItems(["PLATFORM_ADMIN"], items).map(({ href }) => href),
-    ).toEqual(["/platform/overview", "/platform/workspace", "/platform/tasks", "/status"]);
+    ).toEqual([
+      "/platform/overview",
+      "/platform/workspace",
+      "/platform/tasks",
+      "/platform/approvals",
+      "/platform/escalations",
+      "/status",
+    ]);
     expect(landingPage(["PLATFORM_ADMIN"])).toBe("/platform/overview");
   });
 
@@ -48,14 +55,25 @@ describe("landingPage", () => {
     const open = CONTROL_CENTER_NAV.flatMap((section) => section.items)
       .filter((item) => !item.anyPermission?.length && !item.allPermissions?.length)
       .map(({ href }) => href);
-    expect(open).toEqual(["/platform/overview", "/platform/workspace", "/platform/tasks", "/status"]);
+    expect(open).toEqual([
+      "/platform/overview",
+      "/platform/workspace",
+      "/platform/tasks",
+      "/platform/approvals",
+      "/platform/escalations",
+      "/status",
+    ]);
   });
 
-  it("shows Workflows only to whoever may manage them", () => {
+  it("shows Workflows and Decision rules only to whoever may manage them", () => {
     const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
     const shown = (held: string[]) =>
       visibleNavItems(["PLATFORM_ADMIN", ...held], items).some(({ href }) => href === "/platform/workflows");
     expect(shown(["CC_WORKFLOW_MANAGE"])).toBe(true);
+    const rules = (held: string[]) =>
+      visibleNavItems(["PLATFORM_ADMIN", ...held], items).some(({ href }) => href === "/platform/decision-rules");
+    expect(rules(["CC_DECISION_RULE_MANAGE"])).toBe(true);
+    expect(rules(["CC_APPROVE", "CC_APPROVAL_REQUEST"])).toBe(false);
     expect(shown(["CC_TASK_CREATE", "CC_TASK_MANAGE"])).toBe(false);
   });
 

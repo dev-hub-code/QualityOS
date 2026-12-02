@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { formatDateTime, today } from "@/lib/dates";
-import type { Task, TaskActivity, TaskComment, TaskFile } from "@/lib/types";
+import type { EscalationNote, Task, TaskActivity, TaskComment, TaskFile } from "@/lib/types";
 import { describeActivity, overdue, PRIORITY_LABEL } from "@/lib/work";
 
 function Comments({ task }: { task: Task }) {
@@ -139,6 +139,25 @@ function History({ task }: { task: Task }) {
   );
 }
 
+function Escalations({ task }: { task: Task }) {
+  const path = `/control-center/tasks/${task.id}/escalations`;
+  const { data = [] } = useQuery({ queryKey: [path], queryFn: () => api.get<EscalationNote[]>(path) });
+  if (data.length === 0) return null;
+  return (
+    <Section title="Escalations">
+      <ul aria-label="Escalations" className="space-y-1 text-sm">
+        {data.map((escalation) => (
+          <li key={escalation.escalatedAt}>
+            Late, so escalated to {escalation.escalatedTo ?? "nobody (no manager or department head)"},{" "}
+            {formatDateTime(escalation.escalatedAt)}
+            {escalation.acknowledgedAt && `, seen ${formatDateTime(escalation.acknowledgedAt)}`}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function Assign({ task, onClose }: { task: Task; onClose: () => void }) {
   const refresh = useRefresh();
   const [people, setPeople] = useState(task.assignees.map(({ id, name }) => ({ id, name })));
@@ -211,6 +230,7 @@ export default function TaskPage() {
         />
         {task.description && <p className="mt-4 whitespace-pre-wrap text-sm">{task.description}</p>}
       </Section>
+      <Escalations task={task} />
       <Comments task={task} />
       <Files task={task} />
       <Section title="History">

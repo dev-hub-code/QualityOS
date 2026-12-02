@@ -147,6 +147,9 @@ qualityos:
     payments:
       initial-delay: PT4M
       interval: PT15M
+    escalations:
+      initial-delay: PT8M
+      interval: PT15M
     monitor:
       interval: PT15M
   storage:

@@ -3497,3 +3497,20 @@ export interface EscalationNote {
   escalatedAt: string;
   acknowledgedAt: string | null;
 }
+
+export interface ControlCenterNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface ControlCenterNotificationPreference {
+  type: string;
+  name: string;
+  description: string;
+  emailEnabled: boolean;
+}

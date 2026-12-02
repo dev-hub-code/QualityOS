@@ -238,7 +238,7 @@ is separate and protected.
 - Task files are stored under `control-center/`, apart from every customer's, checked by content (the same types as customers'
   documents), and only for those on or managing the task. A removed file is hidden and kept. Every change, move, assignment, comment
   and file is in the task's history.
-- Not built: notifications about tasks (2c) and due-date reminders. Approvals and escalation came in 2b.
+- Not built: due-date reminders. Approvals and escalation came in 2b, notifications in 2c.
 
 ## As built in 2b
 
@@ -261,7 +261,25 @@ is separate and protected.
   first assignee, else whoever started it), otherwise to the department's head, never to the person themselves. With neither,
   it is still recorded, to nobody. Whoever it goes to may read the request or task, and marks it seen. Seeded: approvals after
   48 hours, tasks 24 hours late.
-- Not built: escalating again to the next level, notifications (2c), and approvals that gate existing actions.
+- Not built: escalating again to the next level, and approvals that gate existing actions.
+
+## As built in 2c
+
+- **Their own store.** `control_center.notifications` belongs to an employee, not a tenant, and is reached only through
+  functions that show a person their own. Customers' notifications are unchanged.
+- **Raised by the database, in the same transaction.** Triggers on the records raise them, so no path that changes a task, a
+  request, an escalation or someone's roles can leave one out, and none exists for something rolled back. Nobody is told about
+  their own action, anyone who has left or has no account is left out, and each person is told once per event.
+- **The seven types with a source:** a task given to me; a comment on a task I started or have; my task moved; a request my
+  roles decide (holders of its approver permission through a role other than Super Admin's, as far as it reaches, never
+  whoever asked unless the rule allows it); my request decided, with the reason; something escalated to me; my roles
+  changed (one notice per change, sent at commit, listing the roles as they end up). Types for support, sales, HR and security
+  come with their Phase 3 modules.
+- **Inbox and email.** Everything is in the inbox, reached from the Control Center's own bell (polled every 30 seconds) at
+  `/platform/inbox`. Each person turns email off type by type; it is on by default. A job every minute sends what is due, holds
+  each batch for ten minutes so two instances never send one twice, tries again after 5, 30 and 120 minutes, and skips anyone who
+  has since lost access. Emails go from the staff organisation and are logged with the other emails.
+- Not built: a live stream for the Control Center bell, daily digests, and due-date reminders.
 
 ## Decisions taken
 

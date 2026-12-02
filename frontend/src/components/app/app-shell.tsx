@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Breadcrumbs } from "@/components/app/breadcrumbs";
 import { GlobalSearch } from "@/components/app/global-search";
 import { OrganizationLogo } from "@/components/app/organization-logo";
-import { NotificationBell, useNotificationStream } from "@/components/app/notification-bell";
+import { ControlCenterBell, NotificationBell, useNotificationStream } from "@/components/app/notification-bell";
 import { SupportSessionBanner } from "@/components/app/support-session-banner";
 import { VerifyEmailBanner } from "@/components/app/verify-email-banner";
 import { Button } from "@/components/ui/button";
@@ -200,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/70 bg-white/70 px-4 py-3 backdrop-blur-lg md:hidden print:hidden">
         <Brand name={controlCenter ? "Control Center" : "ProductionOS"} light={false} />
         <span className="flex-1" />
-        <NotificationBell />
+        {controlCenter ? <ControlCenterBell /> : <NotificationBell />}
         <Button
           variant="ghost"
           size="icon"
@@ -231,7 +231,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Brand name={controlCenter ? "Control Center" : "ProductionOS"} light={controlCenter} />
           )}
           <span className={`flex items-center gap-1 ${collapsed ? "flex-col" : ""}`}>
-            <NotificationBell />
+            {controlCenter ? <ControlCenterBell light /> : <NotificationBell />}
           </span>
         </div>
 

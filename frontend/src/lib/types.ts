@@ -3457,6 +3457,8 @@ export interface ApprovalRule {
   active: boolean;
   version: number;
   requests: number;
+  /** False for rules only a record asks for, such as a discount. */
+  askedDirectly: boolean;
 }
 
 export interface ApproverPermission {
@@ -3582,4 +3584,114 @@ export interface WorkingDay {
 export interface SupportHoliday {
   date: string;
   name: string;
+}
+
+export interface SalesLead {
+  id: string;
+  number: string;
+  company: string;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  source: string;
+  status: string;
+  notes: string | null;
+  tenantId: string | null;
+  organisation: string | null;
+  ownerId: string;
+  ownerName: string;
+  opportunityId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SalesOpportunity {
+  id: string;
+  number: string;
+  name: string;
+  company: string;
+  leadId: string | null;
+  leadNumber: string | null;
+  tenantId: string | null;
+  organisation: string | null;
+  stage: string;
+  value: number;
+  expectedCloseOn: string | null;
+  lostReason: string | null;
+  closedAt: string | null;
+  ownerId: string;
+  ownerName: string;
+  proposals: number;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SalesStage {
+  stage: string;
+  deals: number;
+  value: number;
+}
+
+export interface SalesActivity {
+  id: string;
+  kind: string;
+  body: string;
+  occurredAt: string;
+  author: string;
+}
+
+export interface SalesPerson {
+  id: string;
+  fullName: string;
+  me: boolean;
+}
+
+export interface SalesPlan {
+  code: string;
+  name: string;
+  monthlyPrice: number | null;
+  annualPrice: number | null;
+}
+
+export interface ProposalApproval {
+  requestId: string;
+  number: string;
+  ruleName: string;
+  status: string;
+  decidedAt: string | null;
+}
+
+export interface SalesProposal {
+  id: string;
+  number: string;
+  opportunityId: string;
+  opportunityNumber: string;
+  opportunityName: string;
+  company: string;
+  planCode: string;
+  planName: string;
+  billingPeriod: "MONTHLY" | "ANNUAL";
+  listPrice: number;
+  discountPercent: number;
+  netPrice: number;
+  validUntil: string | null;
+  notes: string | null;
+  status: string;
+  submittedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  approvals: ProposalApproval[];
+}
+
+export interface DiscountLimit {
+  ruleId: string;
+  ruleCode: string;
+  ruleName: string;
+  approverPermission: string;
+  abovePercent: number;
+  version: number;
 }

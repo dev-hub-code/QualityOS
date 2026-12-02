@@ -221,6 +221,15 @@ ticket waits for the customer. Senior engineers and the Support Manager give tic
 **Support settings**: targets for each priority, the working week and holidays. Customers see none of this. See
 [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3a).
 
+### Sales
+
+**Pipeline** shows open deals by stage and their value; **Leads** the companies that may buy. Executives see their own,
+senior executives and the Sales Manager everyone's. Record calls, emails and meetings on a lead, and convert it to a deal
+when it qualifies. On a deal, draft a proposal: choose the plan and the discount, and it tells you who must approve. Up to
+10% nobody does; above it a Sales Manager, and above 25% Finance too, never the person who asked. Once approved, mark it
+sent, then accepted or declined; accepting wins the deal. Changing the organisation's plan stays with Finance. The limits
+are under **Discount limits**. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3b).
+
 ### Your notifications
 
 The bell in the Control Center menu is yours as a member of staff: tasks given to you, comments and moves on your tasks,

@@ -54,7 +54,7 @@ export function AskDialog({ onClose }: { onClose: () => void }) {
   const { data: rules } = useApprovalRules();
   const { data: places } = usePlaces();
   if (!rules || !places) return null;
-  const offered = rules.filter(({ active }) => active);
+  const offered = rules.filter(({ active, askedDirectly }) => active && askedDirectly);
   return (
     <RecordDialog
       title="Ask for approval"

@@ -129,7 +129,14 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "CC_TASK_CREATE", "CC_TICKET_ASSIGN", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
                 "PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "PLATFORM_USAGE_VIEW");
         assertThat(allows.get("SALES_MANAGER"))
-                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW", "PLATFORM_USAGE_VIEW");
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_DISCOUNT_APPROVE", "CC_SALES_MANAGE",
+                        "CC_SALES_VIEW_ALL", "CC_SALES_WORK", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW",
+                        "PLATFORM_USAGE_VIEW");
+        // Since V26 the sales desk: executives their own, seniors read everyone's.
+        assertThat(allows.get("SALES_EXECUTIVE")).contains("CC_SALES_WORK")
+                .doesNotContain("CC_SALES_VIEW_ALL", "CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE");
+        assertThat(allows.get("SENIOR_SALES_EXECUTIVE")).contains("CC_SALES_WORK", "CC_SALES_VIEW_ALL")
+                .doesNotContain("CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE");
         assertThat(allows.get("SECURITY_MANAGER"))
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_ROLE_VIEW", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW", "PLATFORM_SECOND_FACTOR_RESET");
         assertThat(allows.get("SENIOR_DATA_SCIENTIST"))

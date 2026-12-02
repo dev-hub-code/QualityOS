@@ -65,6 +65,7 @@ import {
   SlidersHorizontal,
   Megaphone,
   LifeBuoy,
+  Clock,
   HeartPulse,
   KeyRound,
 } from "lucide-react";
@@ -546,6 +547,7 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Operations",
     items: [
       { label: "Support", href: "/platform/support", icon: LifeBuoy, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },
+      { label: "Support settings", href: "/platform/support-settings", icon: Clock, anyPermission: ["CC_SLA_MANAGE"] },
       { label: "Notifications", href: "/platform/notifications", icon: Bell, anyPermission: ["PLATFORM_BILLING_VIEW"] },
       { label: "Email log", href: "/platform/email-logs", icon: Mail, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },
       { label: "Jobs", href: "/platform/jobs", icon: Timer, anyPermission: ["PLATFORM_SYSTEM_VIEW"] },

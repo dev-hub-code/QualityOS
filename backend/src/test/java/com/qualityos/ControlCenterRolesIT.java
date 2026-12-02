@@ -123,8 +123,10 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 .contains("BILLING_ADMIN", "READ_ONLY_AUDITOR", "SUPER_ADMIN");
         assertThat(allows.keySet()).doesNotContain("SUPPORT_ADMIN", "SALES", "SECURITY_ADMIN", "DATA_ANALYST");
 
-        // The four that were renamed allow what they did before, and since V22 and V23 starting tasks and asking for approvals.
-        assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
+        // The four that were renamed allow what they did before, since V22 and V23 starting tasks and asking for approvals,
+        // and since V25 running the support desk.
+        assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_SLA_MANAGE",
+                "CC_TASK_CREATE", "CC_TICKET_ASSIGN", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
                 "PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "PLATFORM_USAGE_VIEW");
         assertThat(allows.get("SALES_MANAGER"))
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW", "PLATFORM_USAGE_VIEW");

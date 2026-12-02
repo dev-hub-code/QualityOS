@@ -278,6 +278,14 @@ through `notify()`. The application role reaches them through `notification_page
 `notification_preferences`, `notification_preference_set`, and, for the email job, `notification_emails_due` and
 `notification_email_result`. Nothing existing changes shape.
 
+**V25** adds the support desk beside `support_tickets`: `ticket_details` (number `TK-000001`, category, priority, severity),
+`ticket_assignments`, `ticket_sla` (the targets each ticket was given, due times, when they were met or missed, and time
+stood still), `ticket_activity`, `ticket_categories`, `sla_policies`, `support_hours` and `support_holidays`. Triggers on
+`support_tickets` (opened, status) and `support_notes` (shared replies) keep the clocks, whoever writes them.
+`business_add()` and `business_minutes()` count working time in India. `sla_breaches_due()` is called by the service level
+job with no user. Adds `CC_TICKET_ASSIGN` and `CC_SLA_MANAGE`, and three notification types. Existing tickets are given
+details and clocks timed from the upgrade. Nothing existing changes shape.
+
 ## Second factor
 
 `user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with

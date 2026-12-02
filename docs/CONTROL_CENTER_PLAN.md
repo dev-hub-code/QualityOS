@@ -132,7 +132,7 @@ Each slice is usable, tested and its own PR into `dev`. A page joins the menu on
 | **2a** Work | My Workspace, tasks, comments, files, history, workflows | Two people changing one task: one is told, nothing is lost |
 | **2b** Decisions | Approvals with maker-checker, escalation | Self-approval is refused by the database |
 | **2c** Notifications | In-app, email, preferences | Every type in section 8 that has a source |
-| **3a** Support | Extends the existing tickets | |
+| **3a** Support | Extends the existing tickets: triage, assignment, service levels | A ticket's clocks count only support's working time, and customers' screens do not change |
 | **3b** Sales | Leads to proposal, promotions, discount approval | |
 | **3c** HR | Employees, leave and attendance first, then recruitment | |
 | **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | |
@@ -280,6 +280,29 @@ is separate and protected.
   each batch for ten minutes so two instances never send one twice, tries again after 5, 30 and 120 minutes, and skips anyone who
   has since lost access. Emails go from the staff organisation and are logged with the other emails.
 - Not built: a live stream for the Control Center bell, daily digests, and due-date reminders.
+
+## As built in 3a
+
+- **Scope** (owner's decision of 3 December 2026): triage, assignment and service levels now; the knowledge base is its own
+  slice next. Customers' tickets stay the source and customers' screens are unchanged; what support keeps sits beside each
+  ticket in `control_center`, reached only through functions.
+- **Every ticket** gets a number (`TK-000001`), a category, a priority and a severity, from the moment it is opened, by a
+  trigger on the ticket itself, whoever opens it. Tickets that existed before are numbered in the order they were opened.
+- **Who has it.** Anyone with `PLATFORM_SUPPORT_WORK` takes a ticket nobody has, or gives up their own. Giving one to someone
+  else, or taking it from them, needs `CC_TICKET_ASSIGN` (Senior Support Engineer, Support Manager). It can only go to
+  someone who works on tickets. Every change is kept in the ticket's history.
+- **Business-hours clocks** (owner's decision of 3 December 2026): working hours in India time (seeded Monday to Friday,
+  9:00 to 18:00) less the desk's holidays (seeded with the fixed national ones for 2026 and 2027). Each priority has a first
+  response and a resolution target in working minutes (seeded: urgent 1 hour and 1 day, high 4 hours and 2 days, medium 1
+  day and 5 days, low 2 days and 10 days). The first response clock runs until support's first reply the customer sees; a
+  ticket support opens has none. The resolution clock stops while the ticket waits for the customer, is resolved or closed,
+  and the time it stood still moves its due time on. A ticket keeps the targets it was given; a new priority takes today's
+  policy, timed from when it was opened. Existing tickets were timed from the upgrade, so none was late at once.
+- **Missed targets.** A job every five minutes records each miss once and tells whoever has the ticket and everyone with
+  `CC_TICKET_ASSIGN`. Three notification types join: a ticket given to me, a customer's reply on my ticket, a missed target.
+- `CC_SLA_MANAGE` (Support Manager) changes service levels, hours and holidays, with the password again and a reason; each
+  change is audited. Changes apply to clocks from then on: due times already set do not move.
+- Not built: the knowledge base (next), categories edited in the app, and escalating a missed target into Escalations.
 
 ## Decisions taken
 

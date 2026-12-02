@@ -212,6 +212,15 @@ asks never decides their own request unless its rule says so, and the database e
 it and mark it seen. **Decision rules**, for whoever may manage them, says who decides each kind of request and how long things
 may wait. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2b).
 
+### The support desk
+
+**Support** opens on **My tickets**; **Nobody has** shows what is waiting to be taken, and **All tickets** everything, with
+the most urgent first. Open a ticket to take it, triage it (category, priority, severity), reply and change its status. Its
+first response and resolution clocks count only support's working hours in India, and the resolution clock stops while the
+ticket waits for the customer. Senior engineers and the Support Manager give tickets to others. The Support Manager keeps
+**Support settings**: targets for each priority, the working week and holidays. Customers see none of this. See
+[what was built](CONTROL_CENTER_PLAN.md#as-built-in-3a).
+
 ### Your notifications
 
 The bell in the Control Center menu is yours as a member of staff: tasks given to you, comments and moves on your tasks,

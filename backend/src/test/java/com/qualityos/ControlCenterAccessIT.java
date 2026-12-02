@@ -284,16 +284,21 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'control_center'::regnamespace
                   AND has_function_privilege('qualityos_app', p.oid, 'EXECUTE') ORDER BY 1
                 """, String.class);
-        assertThat(callable).containsExactly("approval_create", "approval_decide", "approval_get", "approval_page",
-                "approval_rule_list", "approval_rule_save", "approval_withdraw", "approver_permissions", "audit_page", "department_list", "department_save",
-                "employee_change", "employee_create", "employee_get", "employee_history_of", "employee_page", "escalate_due",
-                "escalation_acknowledge", "escalation_page", "escalation_rule_list", "escalation_rule_save", "hierarchy",
-                "my_permissions", "notification_email_result", "notification_emails_due", "notification_page",
-                "notification_preference_set", "notification_preferences", "notification_read", "notification_unread", "overview", "permission_list", "role_change", "role_create", "role_list", "roles_of",
-                "task_activity_of", "task_assign", "task_change", "task_comment", "task_comments_of", "task_create",
-                "task_escalations_of",
-                "task_file_add", "task_file_get", "task_file_remove", "task_files_of", "task_get", "task_move", "task_page",
-                "task_people", "task_places", "team_list", "team_save", "workflow_list", "workflow_save");
+        assertThat(callable).containsExactly(
+                "approval_create", "approval_decide", "approval_get", "approval_page", "approval_rule_list",
+                "approval_rule_save", "approval_withdraw", "approver_permissions", "audit_page", "department_list",
+                "department_save", "employee_change", "employee_create", "employee_get", "employee_history_of",
+                "employee_page", "escalate_due", "escalation_acknowledge", "escalation_page", "escalation_rule_list",
+                "escalation_rule_save", "hierarchy", "my_permissions", "notification_email_result",
+                "notification_emails_due", "notification_page", "notification_preference_set", "notification_preferences",
+                "notification_read", "notification_unread", "overview", "permission_list", "role_change", "role_create",
+                "role_list", "roles_of", "sla_breaches_due", "sla_policy_list", "sla_policy_save", "support_assignees",
+                "support_categories", "support_holiday_add", "support_holiday_list", "support_holiday_remove",
+                "support_hours_list", "support_hours_save", "support_ticket_activity", "support_ticket_assign",
+                "support_ticket_get", "support_ticket_page", "support_ticket_triage", "task_activity_of", "task_assign",
+                "task_change", "task_comment", "task_comments_of", "task_create", "task_escalations_of", "task_file_add",
+                "task_file_get", "task_file_remove", "task_files_of", "task_get", "task_move", "task_page", "task_people",
+                "task_places", "team_list", "team_save", "workflow_list", "workflow_save");
         assertThat(asDatabaseSuperuser().queryForList("""
                 SELECT tablename FROM pg_tables WHERE schemaname = 'control_center' AND NOT rowsecurity
                 """, String.class)).isEmpty();

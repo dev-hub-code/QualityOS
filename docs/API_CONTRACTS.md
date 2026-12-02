@@ -495,6 +495,26 @@ Requests are reached by whoever asked, by whoever holds the rule's approver perm
 | `POST /api/v1/control-center/escalations/{id}/acknowledge` | Whoever it was escalated to | Marks it seen |
 | `GET /api/v1/control-center/tasks/{id}/escalations` | Reaching the task | When it was escalated, to whom, and whether seen |
 
+## Control Center support desk
+
+Beside the console's ticket API (`/api/v1/platform/support/tickets`, which keeps notes, replies and status). Times are
+ISO instants; targets are working minutes.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/support/tickets?view=MINE\|UNASSIGNED\|ALL&search=&status=&priority=&category=&breached=&tenantId=&page=&size=` | `PLATFORM_SUPPORT_VIEW` | The queue: running tickets first, soonest due first |
+| `GET /api/v1/control-center/support/tickets/{id}` | `PLATFORM_SUPPORT_VIEW` | One ticket with its triage, assignee and `sla` |
+| `GET /api/v1/control-center/support/tickets/{id}/activity` | `PLATFORM_SUPPORT_VIEW` | Triage, assignment and missed targets |
+| `PUT /api/v1/control-center/support/tickets/{id}/triage` | `PLATFORM_SUPPORT_WORK` | `{ version, category, priority, severity }`; 409 when stale |
+| `PUT /api/v1/control-center/support/tickets/{id}/assignee` | `PLATFORM_SUPPORT_WORK` | `{ employeeId }` or `{}` for nobody; others' tickets need `CC_TICKET_ASSIGN` (403) |
+| `GET /api/v1/control-center/support/categories` | `PLATFORM_SUPPORT_VIEW` | Categories |
+| `GET /api/v1/control-center/support/assignees` | `PLATFORM_SUPPORT_WORK` | Who can have tickets, their open count, and `me` |
+| `GET /api/v1/control-center/support/sla-policies` | `PLATFORM_SUPPORT_VIEW` | Targets for each priority |
+| `PUT /api/v1/control-center/support/sla-policies/{priority}` | `CC_SLA_MANAGE`, step-up | `{ version, firstResponseMinutes, resolutionMinutes, reason }` |
+| `GET` / `PUT /api/v1/control-center/support/hours` | `PLATFORM_SUPPORT_VIEW` / `CC_SLA_MANAGE`, step-up | The working week: `{ days: [{ weekday, opens, closes }], reason }` |
+| `GET` / `POST /api/v1/control-center/support/holidays` | `PLATFORM_SUPPORT_VIEW` / `CC_SLA_MANAGE`, step-up | `{ date, name, reason }`; 409 when already a holiday |
+| `DELETE /api/v1/control-center/support/holidays/{date}?reason=` | `CC_SLA_MANAGE`, step-up | Remove a holiday (204) |
+
 ## Control Center notifications
 
 Every operator reads only their own; being an operator is all these need. A notification of someone else answers 404.

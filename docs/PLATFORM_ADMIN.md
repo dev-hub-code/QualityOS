@@ -143,20 +143,38 @@ with their password alone.
 
 Roles are data, in the `control_center` schema (V19). A role is a list of permissions, an operator can hold several, and what
 they may do is the sum. No code and no database function names a role: endpoints and functions each ask for a permission.
-Adding or changing a role needs no release, and takes effect on the next request. Until the role editor of slice 1c, roles
-are made and changed through the [API](API_CONTRACTS.md).
+Adding or changing a role needs no release, and takes effect on the next request. Roles are made, copied and changed under
+**Security > Roles**, by whoever holds `CC_ROLE_MANAGE` (by default, only Super Admin).
 
-These come with it. Everyone kept exactly what they had before V19.
+These come with it (V21). They are starting points: copy one and change the copy, or change it in place. Departments' own
+permissions arrive with their slices, so some senior and junior roles allow the same for now.
 
 | Role | Code | Can read | Can change |
 |---|---|---|---|
 | Super Admin | `SUPER_ADMIN` | Everything | Everything, including permissions added later. It cannot be edited |
-| Support | `SUPPORT_ADMIN` | Customers, usage, tickets, announcements, email log | Suspend, reactivate, extend, end a trial, tickets, announcements, retry an email, support sessions |
-| Sales | `SALES` | Customers, plans, features, usage | Nothing |
+| Support Engineer, Senior Support Engineer | `SUPPORT_ENGINEER`, `SENIOR_SUPPORT_ENGINEER` | Customers, usage, tickets, announcements, email log | Tickets, retry an email |
+| Support Manager | `SUPPORT_MANAGER` | As a Support Engineer | Also suspend, reactivate, extend, end a trial, announcements, support sessions |
+| Sales Executive | `SALES_EXECUTIVE` | Customers, plans, features | Nothing |
+| Senior Sales Executive, Sales Manager | `SENIOR_SALES_EXECUTIVE`, `SALES_MANAGER` | Customers, plans, features, usage | Nothing |
+| HR Manager | `HR_MANAGER` | Departments, teams, employees | Departments, teams, employees |
+| Senior HR | `SENIOR_HR` | Departments, teams, employees | Employees |
+| Recruiting Manager | `RECRUITING_MANAGER` | Departments, teams, employees | Nothing |
+| Recruiter | `RECRUITER` | Departments, teams | Nothing |
+| Security Engineer | `SECURITY_ENGINEER` | Operators, audit log | Nothing |
+| Senior Security Engineer | `SENIOR_SECURITY_ENGINEER` | Operators, roles, audit log | Nothing |
+| Security Manager | `SECURITY_MANAGER` | Operators, roles, audit log | Reset an authenticator, except their own or a Super Admin's |
+| Data Scientist | `DATA_SCIENTIST` | Dashboard, analytics, usage totals: no organisation's own figures | Nothing |
+| Senior Data Scientist | `SENIOR_DATA_SCIENTIST` | As a Data Scientist | Export analytics |
+| Business Administrator | `BUSINESS_ADMINISTRATOR` | Customers, plans, billing, usage, dashboard, settings, jobs, departments and teams | Nothing |
 | Finance | `BILLING_ADMIN` | Customers, plans, features, invoices, payments, billing notices | Plans, features, invoices, payments, subscriptions |
 | Audit | `READ_ONLY_AUDITOR` | Everything | Nothing |
-| Security | `SECURITY_ADMIN` | Operators, roles, audit log | Reset an authenticator, except their own or a Super Admin's |
-| Data analytics | `DATA_ANALYST` | Dashboard, analytics, usage totals: no organisation's own figures | Nothing |
+
+V21 renamed four of the V19 roles in place, so their holders, invitations and history carry over with exactly the access they
+had: Support became Support Manager, Sales became Sales Manager, Security became Security Manager and Data analytics became
+Senior Data Scientist. Finance and Audit are unchanged.
+
+Every operator starts on **Overview** (`/platform/overview`), which shows only the parts their roles let them read across the
+whole organisation, and links only to pages they can open. The menu shows a page only to someone whose roles open it.
 
 The database holds these rules, whatever the application does:
 

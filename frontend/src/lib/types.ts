@@ -1800,6 +1800,8 @@ export interface ControlCenterRole {
   permissions: string[];
   /** Whether the reader may give it to someone. */
   assignable: boolean;
+  /** Whether the reader holds it, and so may not change it. */
+  held: boolean;
 }
 
 export interface ControlCenterPermission {
@@ -3264,4 +3266,24 @@ export interface ItemUnits {
   stockUnitId: string;
   conversions: UnitConversion[];
   enterableUnitIds: string[];
+}
+
+/** The Control Center's first page. A part is null when the reader may not read what it counts everywhere. */
+export interface ControlCenterOverview {
+  customers: { organisations: number; active: number; trials: number; grace: number; readOnly: number } | null;
+  billing: { unpaidInvoices: number; unpaid: number; overdueInvoices: number } | null;
+  support: { open: number; inProgress: number; waitingForCustomer: number } | null;
+  people: {
+    employees: number;
+    onProbation: number;
+    onLeave: number;
+    onNotice: number;
+    unplaced: number;
+    joinedThisMonth: number;
+    leftThisMonth: number;
+    departments: { id: string; name: string; count: number }[];
+  } | null;
+  organisation: { departments: number; departmentsWithoutHead: number; teams: number; teamsWithoutLead: number } | null;
+  access: { roles: number; inactiveRoles: number; unusedRoles: number; permissions: number } | null;
+  security: { operators: number; withoutAuthenticator: number; openInvitations: number; changesThisWeek: number } | null;
 }

@@ -122,8 +122,8 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
 
     @Test
     void severalRolesAddUpAndTakingOneAwayLeavesTheOthers() throws Exception {
-        Session person = operator("SALES");
-        give(root, person.userId(), true, "SALES", "DATA_ANALYST").andExpect(status().isNoContent());
+        Session person = operator("SALES_MANAGER");
+        give(root, person.userId(), true, "SALES_MANAGER", "SENIOR_DATA_SCIENTIST").andExpect(status().isNoContent());
         assertThat(answer(person, "/plans")).isEqualTo(200);
         assertThat(answer(person, "/dashboard")).isEqualTo(200);
         // Deactivating and back, which says nothing about roles, keeps both.
@@ -131,7 +131,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
         assertThat(answer(person, "/plans")).isEqualTo(403);
         give(root, person.userId(), true).andExpect(status().isNoContent());
         assertThat(answer(person, "/dashboard")).isEqualTo(200);
-        give(root, person.userId(), true, "DATA_ANALYST").andExpect(status().isNoContent());
+        give(root, person.userId(), true, "SENIOR_DATA_SCIENTIST").andExpect(status().isNoContent());
         assertThat(answer(person, "/plans")).isEqualTo(403);
         assertThat(answer(person, "/dashboard")).isEqualTo(200);
         // What they had is kept.
@@ -145,10 +145,10 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
     void nobodyChangesTheirOwnAccess() throws Exception {
         String managers = makeRole("PLATFORM_OPERATOR_MANAGE", "CC_ROLE_VIEW", "CC_ROLE_MANAGE", "PLATFORM_AUDIT_VIEW");
         Session manager = operator(managers);
-        give(manager, manager.userId(), true, managers, "SALES").andExpect(status().isUnprocessableContent());
+        give(manager, manager.userId(), true, managers, "SALES_MANAGER").andExpect(status().isUnprocessableContent());
         change(manager, managers, true, "PLATFORM_OPERATOR_MANAGE").andExpect(status().isUnprocessableContent());
         // A Super Admin neither.
-        give(root, root.userId(), true, "SALES").andExpect(status().isUnprocessableContent());
+        give(root, root.userId(), true, "SALES_MANAGER").andExpect(status().isUnprocessableContent());
         assertThat(answer(root, "/operators")).isEqualTo(200);
     }
 
@@ -160,7 +160,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
         String small = makeRole("PLATFORM_PLAN_VIEW");
         Session junior = operator(small);
 
-        for (String beyond : List.of("SUPER_ADMIN", "BILLING_ADMIN", "SALES")) {
+        for (String beyond : List.of("SUPER_ADMIN", "BILLING_ADMIN", "SALES_MANAGER")) {
             give(manager, junior.userId(), true, beyond).andExpect(status().isUnprocessableContent());
             as(manager, postJson(PLATFORM + "/operators", Map.of("email", register().email(), "role", beyond, "reason", "x")))
                     .andExpect(status().isUnprocessableContent());
@@ -196,7 +196,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
         give(root, gone.userId(), false).andExpect(status().isNoContent());
         Session manager = operator(makeRole("PLATFORM_OPERATOR_MANAGE"));
         give(manager, gone.userId(), true).andExpect(status().isUnprocessableContent());
-        Session security = operator("SECURITY_ADMIN");
+        Session security = operator("SECURITY_MANAGER");
         as(security, postJson(PLATFORM + "/operators/" + gone.userId() + "/second-factor/reset", Map.of("reason", "x")))
                 .andExpect(status().isUnprocessableContent());
         give(root, gone.userId(), true).andExpect(status().isNoContent());
@@ -205,7 +205,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
     @Test
     void theSuperAdminRoleCannotBeChangedAndHoldsEverything() throws Exception {
         change(root, "SUPER_ADMIN", true, "PLATFORM_PLAN_VIEW").andExpect(status().isUnprocessableContent());
-        Session other = operator("SALES");
+        Session other = operator("SALES_MANAGER");
         // Nor by someone who does not hold it, whose own permissions cover the empty list it has.
         Session manager = operator(makeRole("CC_ROLE_MANAGE", "CC_ROLE_VIEW"));
         change(manager, "SUPER_ADMIN", true).andExpect(status().isUnprocessableContent())
@@ -241,7 +241,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
         as(root, postJson(CC + "/roles", newRole(code(), "PLATFORM_EVERYTHING"))).andExpect(status().isUnprocessableContent());
         as(root, postJson(CC + "/roles", newRole(code(), "PLATFORM_ADMIN"))).andExpect(status().isUnprocessableContent());
         as(root, postJson(CC + "/roles", newRole("lower case"))).andExpect(status().isBadRequest());
-        Session person = operator("SALES");
+        Session person = operator("SALES_MANAGER");
         for (String role : List.of("JANITOR", "", "SALES' OR '1'='1")) {
             assertThat(give(root, person.userId(), true, role).andReturn().getResponse().getStatus()).isIn(400, 422);
         }
@@ -286,7 +286,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 """, String.class);
         assertThat(callable).containsExactly("audit_page", "department_list", "department_save",
                 "employee_change", "employee_create", "employee_get", "employee_history_of", "employee_page", "hierarchy",
-                "my_permissions", "permission_list", "role_change", "role_create", "role_list", "roles_of", "team_list",
+                "my_permissions", "overview", "permission_list", "role_change", "role_create", "role_list", "roles_of", "team_list",
                 "team_save");
         assertThat(asDatabaseSuperuser().queryForList("""
                 SELECT tablename FROM pg_tables WHERE schemaname = 'control_center' AND NOT rowsecurity
@@ -299,7 +299,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
 
     @Test
     void theDatabaseRefusesWithoutTheApplication() throws Exception {
-        Session sales = operator("SALES");
+        Session sales = operator("SALES_MANAGER");
         Session customer = register();
         for (Session session : List.of(sales, customer)) {
             for (String call : List.of(

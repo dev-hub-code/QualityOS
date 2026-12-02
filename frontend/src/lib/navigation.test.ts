@@ -23,27 +23,40 @@ describe("landingPage", () => {
         "PLATFORM_ANALYTICS_VIEW",
         "TENANT_MANAGE",
       ]),
-    ).toBe("/platform/dashboard");
+    ).toBe("/platform/overview");
   });
 
   it.each([
-    ["Support", ["CUSTOMER_VIEW", "USAGE_VIEW", "SUPPORT_VIEW"], "organisations"],
-    ["Finance", ["CUSTOMER_VIEW", "PLAN_VIEW", "BILLING_VIEW"], "organisations"],
-    ["Security", ["AUDIT_VIEW", "SECOND_FACTOR_RESET"], "operators"],
-    ["Data analytics", ["ANALYTICS_VIEW"], "dashboard"],
-  ])("starts %s on a page it can open", (_team, held, page) => {
+    ["Support", ["CUSTOMER_VIEW", "USAGE_VIEW", "SUPPORT_VIEW"]],
+    ["Finance", ["CUSTOMER_VIEW", "PLAN_VIEW", "BILLING_VIEW"]],
+    ["Security", ["AUDIT_VIEW", "SECOND_FACTOR_RESET"]],
+    ["Data analytics", ["ANALYTICS_VIEW"]],
+  ])("starts %s on the overview, which shows only what it may read", (_team, held) => {
     const permissions = held.map((code) => `PLATFORM_${code}`);
-    expect(landingPage(["PLATFORM_ADMIN", ...permissions])).toBe(
-      `/platform/${page}`,
-    );
+    expect(landingPage(["PLATFORM_ADMIN", ...permissions])).toBe("/platform/overview");
   });
 
-  it("never shows a Control Center page to an operator with no team", () => {
+  it("shows an operator with no role only the overview and system health", () => {
     const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
     expect(
       visibleNavItems(["PLATFORM_ADMIN"], items).map(({ href }) => href),
-    ).toEqual(["/status"]);
-    expect(landingPage(["PLATFORM_ADMIN"])).toBe("/settings");
+    ).toEqual(["/platform/overview", "/status"]);
+    expect(landingPage(["PLATFORM_ADMIN"])).toBe("/platform/overview");
+  });
+
+  it("names a permission for every Control Center page but the two every operator has", () => {
+    const open = CONTROL_CENTER_NAV.flatMap((section) => section.items)
+      .filter((item) => !item.anyPermission?.length && !item.allPermissions?.length)
+      .map(({ href }) => href);
+    expect(open).toEqual(["/platform/overview", "/status"]);
+  });
+
+  it("shows Roles to whoever may read roles, and to nobody else", () => {
+    const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+    const roles = (held: string[]) =>
+      visibleNavItems(["PLATFORM_ADMIN", ...held], items).some(({ href }) => href === "/platform/roles");
+    expect(roles(["CC_ROLE_VIEW"])).toBe(true);
+    expect(roles(["PLATFORM_AUDIT_VIEW", "PLATFORM_OPERATOR_MANAGE"])).toBe(false);
   });
 
   it("sends everyone else to their organisation", () => {

@@ -28,12 +28,12 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
 
     private static final String PLATFORM = "/api/v1/platform";
     private static final String ROOT = "SUPER_ADMIN";
-    private static final String SUPPORT = "SUPPORT_ADMIN";
-    private static final String SALES = "SALES";
+    private static final String SUPPORT = "SUPPORT_MANAGER";
+    private static final String SALES = "SALES_MANAGER";
     private static final String FINANCE = "BILLING_ADMIN";
     private static final String AUDIT = "READ_ONLY_AUDITOR";
-    private static final String SECURITY = "SECURITY_ADMIN";
-    private static final String ANALYTICS = "DATA_ANALYST";
+    private static final String SECURITY = "SECURITY_MANAGER";
+    private static final String ANALYTICS = "SENIOR_DATA_SCIENTIST";
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

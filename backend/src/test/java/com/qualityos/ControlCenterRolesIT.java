@@ -1,0 +1,329 @@
+package com.qualityos;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+/**
+ * Slice 1c: the default roles, the role editor's rules and the first page, tested against the API itself, so that a
+ * screen hiding a button is never what keeps someone out.
+ */
+class ControlCenterRolesIT extends AbstractIntegrationTest {
+
+    private static final String PLATFORM = "/api/v1/platform";
+    private static final String CC = "/api/v1/control-center";
+    private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+    private static final List<String> DEFAULTS = List.of("SUPPORT_ENGINEER", "SENIOR_SUPPORT_ENGINEER",
+            "SUPPORT_MANAGER", "SALES_EXECUTIVE", "SENIOR_SALES_EXECUTIVE", "SALES_MANAGER", "HR_MANAGER", "SENIOR_HR",
+            "RECRUITING_MANAGER", "RECRUITER", "SECURITY_ENGINEER", "SENIOR_SECURITY_ENGINEER", "SECURITY_MANAGER",
+            "DATA_SCIENTIST", "SENIOR_DATA_SCIENTIST", "BUSINESS_ADMINISTRATOR");
+    private static final List<String> SECTIONS =
+            List.of("customers", "billing", "support", "people", "organisation", "access", "security");
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
+
+    private Session root;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        root = register();
+        makeOperator(root, "SUPER_ADMIN");
+    }
+
+    private static String text(Object value) {
+        return new tools.jackson.databind.json.JsonMapper().writeValueAsString(value);
+    }
+
+    private static String body(ResultActions result) throws Exception {
+        return result.andReturn().getResponse().getContentAsString();
+    }
+
+    private static String unique(String prefix) {
+        return prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+    }
+
+    private ResultActions createRole(Session by, String code, List<String> permissions) throws Exception {
+        return as(by, postJson(CC + "/roles",
+                Map.of("code", code, "name", "Role " + code, "permissions", permissions, "reason", "Needed")));
+    }
+
+    private String role(String... permissions) throws Exception {
+        String code = unique("R");
+        createRole(root, code, List.of(permissions)).andExpect(status().isCreated());
+        return code;
+    }
+
+    private Session operator(String role) throws Exception {
+        Session session = register();
+        makeOperator(session, role);
+        return session;
+    }
+
+    private Map<String, Object> roleAsSeenBy(Session by, String code) throws Exception {
+        return JsonPath.<List<Map<String, Object>>>read(body(as(by, get(CC + "/roles"))),
+                "$.data[?(@.code=='" + code + "')]").getFirst();
+    }
+
+    private ResultActions changeRole(Session by, String code, List<String> permissions, boolean active) throws Exception {
+        Map<String, Object> role = roleAsSeenBy(root, code);
+        Map<String, Object> request = new HashMap<>(Map.of("version", role.get("version"), "name", role.get("name"),
+                "active", active, "permissions", permissions, "reason", "Changed"));
+        return as(by, put(CC + "/roles/" + role.get("id")).contentType("application/json").content(text(request)));
+    }
+
+    private int answer(Session by, String path) throws Exception {
+        return as(by, get(path)).andReturn().getResponse().getStatus();
+    }
+
+    private Map<String, Object> dashboard(Session by) throws Exception {
+        return JsonPath.read(body(as(by, get(CC + "/dashboard")).andExpect(status().isOk())), "$.data");
+    }
+
+    private Set<String> sectionsFor(Session by) throws Exception {
+        Map<String, Object> figures = dashboard(by);
+        Set<String> shown = new TreeSet<>();
+        SECTIONS.forEach(section -> {
+            if (figures.get(section) != null) {
+                shown.add(section);
+            }
+        });
+        return shown;
+    }
+
+    @Test
+    void theSixteenDefaultRolesAreThereWithWhatTheyAllow() throws Exception {
+        List<Map<String, Object>> roles = JsonPath.read(body(as(root, get(CC + "/roles"))), "$.data");
+        Map<String, Set<String>> allows = new HashMap<>();
+        roles.forEach(role -> allows.put((String) role.get("code"),
+                new TreeSet<>(JsonPath.<List<String>>read(role, "$.permissions"))));
+        assertThat(allows.keySet()).containsAll(DEFAULTS)
+                // Kept beside them, and Super Admin apart.
+                .contains("BILLING_ADMIN", "READ_ONLY_AUDITOR", "SUPER_ADMIN");
+        assertThat(allows.keySet()).doesNotContain("SUPPORT_ADMIN", "SALES", "SECURITY_ADMIN", "DATA_ANALYST");
+
+        // The four that were renamed allow exactly what they did before.
+        assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
+                "PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "PLATFORM_USAGE_VIEW");
+        assertThat(allows.get("SALES_MANAGER"))
+                .containsExactly("PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW", "PLATFORM_USAGE_VIEW");
+        assertThat(allows.get("SECURITY_MANAGER"))
+                .containsExactly("CC_ROLE_VIEW", "PLATFORM_AUDIT_VIEW", "PLATFORM_SECOND_FACTOR_RESET");
+        assertThat(allows.get("SENIOR_DATA_SCIENTIST"))
+                .containsExactly("PLATFORM_ANALYTICS_EXPORT", "PLATFORM_ANALYTICS_VIEW");
+
+        assertThat(allows.get("HR_MANAGER"))
+                .containsExactly("CC_EMPLOYEE_MANAGE", "CC_EMPLOYEE_VIEW", "CC_ORG_MANAGE", "CC_ORG_VIEW");
+        assertThat(allows.get("RECRUITER")).containsExactly("CC_ORG_VIEW");
+        assertThat(allows.get("DATA_SCIENTIST")).containsExactly("PLATFORM_ANALYTICS_VIEW");
+        // No default role but Super Admin may change roles or who holds them.
+        for (String code : DEFAULTS) {
+            assertThat(allows.get(code)).as(code).doesNotContain("CC_ROLE_MANAGE", "PLATFORM_OPERATOR_MANAGE");
+        }
+    }
+
+    @Test
+    void aDefaultRoleWorksForWhoeverIsGivenIt() throws Exception {
+        Session hr = operator("HR_MANAGER");
+        assertThat(answer(hr, CC + "/employees")).isEqualTo(200);
+        assertThat(answer(hr, CC + "/departments")).isEqualTo(200);
+        assertThat(answer(hr, CC + "/roles")).isEqualTo(403);
+        assertThat(answer(hr, PLATFORM + "/organisations")).isEqualTo(403);
+    }
+
+    @Test
+    void aCopiedRoleCanBeChangedAndUsedWithNoRelease() throws Exception {
+        String copy = role("PLATFORM_CUSTOMER_VIEW", "PLATFORM_USAGE_VIEW", "PLATFORM_SUPPORT_VIEW",
+                "PLATFORM_SUPPORT_WORK");
+        Session person = operator(copy);
+        assertThat(answer(person, PLATFORM + "/support/tickets")).isEqualTo(200);
+        assertThat(answer(person, PLATFORM + "/invoices")).isEqualTo(403);
+
+        changeRole(root, copy, List.of("PLATFORM_SUPPORT_VIEW", "PLATFORM_BILLING_VIEW"), true)
+                .andExpect(status().isOk());
+        assertThat(answer(person, PLATFORM + "/invoices")).isEqualTo(200);
+        assertThat(answer(person, PLATFORM + "/usage")).isEqualTo(403);
+
+        changeRole(root, copy, List.of("PLATFORM_SUPPORT_VIEW", "PLATFORM_BILLING_VIEW"), false)
+                .andExpect(status().isOk());
+        assertThat(answer(person, PLATFORM + "/support/tickets")).isEqualTo(403);
+        assertThat(answer(person, PLATFORM + "/invoices")).isEqualTo(403);
+    }
+
+    @Test
+    void theRoleEditorsRulesHoldAgainstTheApi() throws Exception {
+        String managers = role("CC_ROLE_VIEW", "CC_ROLE_MANAGE", "PLATFORM_SUPPORT_VIEW");
+        Session manager = operator(managers);
+
+        // Nobody gives what they do not hold, in a new role or a changed one.
+        createRole(manager, unique("R"), List.of("PLATFORM_BILLING_VIEW")).andExpect(status().isUnprocessableContent());
+        String theirs = unique("R");
+        createRole(manager, theirs, List.of("PLATFORM_SUPPORT_VIEW")).andExpect(status().isCreated());
+        changeRole(manager, theirs, List.of("PLATFORM_SUPPORT_VIEW", "PLATFORM_BILLING_VIEW"), true)
+                .andExpect(status().isUnprocessableContent());
+        changeRole(manager, theirs, List.of(), true).andExpect(status().isOk());
+        // Nor takes away what they do not hold.
+        changeRole(manager, "BILLING_ADMIN", List.of(), true).andExpect(status().isUnprocessableContent());
+
+        // Nobody changes a role they hold, not even to narrow it.
+        changeRole(manager, managers, List.of("CC_ROLE_VIEW", "CC_ROLE_MANAGE"), true)
+                .andExpect(status().isUnprocessableContent());
+        assertThat(roleAsSeenBy(manager, managers).get("held")).isEqualTo(true);
+        assertThat(roleAsSeenBy(manager, theirs).get("held")).isEqualTo(false);
+
+        // Super Admin is protected, from a Super Admin too.
+        changeRole(root, "SUPER_ADMIN", List.of(), true).andExpect(status().isUnprocessableContent());
+
+        // Two editors at once: the second is told, and nothing is lost.
+        Map<String, Object> seen = roleAsSeenBy(root, theirs);
+        changeRole(root, theirs, List.of("PLATFORM_SUPPORT_VIEW"), true).andExpect(status().isOk());
+        as(root, put(CC + "/roles/" + seen.get("id")).contentType("application/json").content(text(Map.of(
+                "version", seen.get("version"), "name", seen.get("name"), "active", true, "permissions", List.of(),
+                "reason", "Late"))))
+                .andExpect(status().isConflict());
+        assertThat(roleAsSeenBy(root, theirs).get("permissions")).isEqualTo(List.of("PLATFORM_SUPPORT_VIEW"));
+
+        // Reading roles is not changing them.
+        Session reader = operator("SECURITY_MANAGER");
+        createRole(reader, unique("R"), List.of()).andExpect(status().isForbidden());
+        changeRole(reader, theirs, List.of(), true).andExpect(status().isForbidden());
+
+        // Every change is in the audit log with its reason.
+        as(root, get(CC + "/audit-logs")).andExpect(jsonPath("$.data.items[0].action").value("ROLE_CHANGED"))
+                .andExpect(jsonPath("$.data.items[0].reason").value("Changed"));
+    }
+
+    @Test
+    void aRoleHeldOverOnlyADepartmentOpensNothingHere() throws Exception {
+        String code = unique("D");
+        String department = JsonPath.read(body(as(root, postJson(CC + "/departments",
+                Map.of("code", code, "name", "Dept " + code, "reason", "New"))).andExpect(status().isCreated())),
+                "$.data.id");
+        String role = role("CC_ROLE_VIEW", "CC_ROLE_MANAGE", "CC_EMPLOYEE_VIEW", "PLATFORM_AUDIT_VIEW");
+        Session person = register();
+        makeOperator(person, "READ_ONLY_AUDITOR");
+        String employee = asDatabaseSuperuser().queryForObject(
+                "SELECT id::text FROM control_center.employees WHERE user_id = ?", String.class, person.userId());
+        Map<String, Object> place = new HashMap<>(JsonPath.<Map<String, Object>>read(
+                body(as(root, get(CC + "/employees/" + employee))), "$.data"));
+        place.keySet().retainAll(List.of("version", "fullName", "email", "designation", "managerId", "status"));
+        place.putAll(Map.of("departmentId", department, "effectiveOn", TODAY.toString(), "reason", "Placed"));
+        as(root, put(CC + "/employees/" + employee).contentType("application/json").content(text(place)))
+                .andExpect(status().isOk());
+        as(root, put(PLATFORM + "/operators/" + person.userId()).contentType("application/json").content(text(Map.of(
+                "roles", List.of(role), "scopes", Map.of(role, "DEPARTMENT"), "active", true, "reason", "Scoped"))))
+                .andExpect(status().isNoContent());
+
+        assertThat(answer(person, CC + "/roles")).isEqualTo(403);
+        createRole(person, unique("R"), List.of()).andExpect(status().isForbidden());
+        assertThat(answer(person, PLATFORM + "/operators")).isEqualTo(403);
+        assertThat(sectionsFor(person)).isEmpty();
+    }
+
+    /** Being an operator opens nothing by itself: every endpoint names a permission, but the first page. */
+    @Test
+    void everyControlCenterEndpointNamesAPermission() {
+        Set<String> open = new TreeSet<>();
+        mappings.getHandlerMethods().forEach((info, handler) -> {
+            String path = info.getPatternValues().iterator().next();
+            if (!path.startsWith(CC + "/")) {
+                return;
+            }
+            String method = info.getMethodsCondition().getMethods().iterator().next().name();
+            PreAuthorize rule = AnnotatedElementUtils.findMergedAnnotation(handler.getMethod(), PreAuthorize.class);
+            if (rule == null || rule.value().contains("'PLATFORM_ADMIN'")) {
+                open.add(method + " " + path.substring(CC.length()));
+            }
+        });
+        assertThat(open).containsExactly("GET /dashboard");
+    }
+
+    @Test
+    void everyReadIsRefusedToAnOperatorWithNoPermissionAndToACustomer() throws Exception {
+        Session nobody = operator(role());
+        Session customer = register();
+        Set<String> reads = new TreeSet<>();
+        mappings.getHandlerMethods().forEach((info, handler) -> {
+            String path = info.getPatternValues().iterator().next();
+            if (path.startsWith(CC + "/") && info.getMethodsCondition().getMethods().iterator().next().name().equals("GET")) {
+                reads.add(path.replaceAll("\\{[^}]+}", UUID.randomUUID().toString()));
+            }
+        });
+        assertThat(reads).hasSizeGreaterThan(5);
+        for (String path : reads) {
+            if (path.equals(CC + "/dashboard")) {
+                continue;
+            }
+            assertThat(answer(nobody, path)).as("an operator with no permission reading %s", path).isEqualTo(403);
+            assertThat(answer(customer, path)).as("a customer reading %s", path).isEqualTo(403);
+        }
+        assertThat(sectionsFor(nobody)).isEmpty();
+        assertThat(answer(customer, CC + "/dashboard")).isEqualTo(403);
+    }
+
+    @Test
+    void theFirstPageShowsEachReaderOnlyWhatTheyMayRead() throws Exception {
+        assertThat(sectionsFor(root)).containsExactlyInAnyOrderElementsOf(SECTIONS);
+        assertThat(sectionsFor(operator("HR_MANAGER"))).containsExactly("organisation", "people");
+        assertThat(sectionsFor(operator("RECRUITER"))).containsExactly("organisation");
+        assertThat(sectionsFor(operator("SECURITY_MANAGER"))).containsExactly("access", "security");
+        assertThat(sectionsFor(operator("SUPPORT_ENGINEER"))).containsExactly("customers", "support");
+        assertThat(sectionsFor(operator("BILLING_ADMIN"))).containsExactly("billing", "customers");
+        assertThat(sectionsFor(operator("DATA_SCIENTIST"))).isEmpty();
+    }
+
+    @Test
+    void theFirstPagesFiguresAreCountedFromRecords() throws Exception {
+        Map<String, Object> before = dashboard(root);
+        String code = unique("D");
+        String department = JsonPath.read(body(as(root, postJson(CC + "/departments",
+                Map.of("code", code, "name", "Dept " + code, "reason", "New"))).andExpect(status().isCreated())),
+                "$.data.id");
+        as(root, postJson(CC + "/employees", Map.of("fullName", "Asha Rao", "email", uniqueEmail(),
+                "status", "PROBATION", "joinedOn", TODAY.toString(), "departmentId", department, "reason", "Hired")))
+                .andExpect(status().isCreated());
+        as(root, postJson(CC + "/employees", Map.of("fullName", "Ravi Iyer", "email", uniqueEmail(),
+                "status", "ACTIVE", "joinedOn", TODAY.minusYears(1).toString(), "reason", "Hired")))
+                .andExpect(status().isCreated());
+        String extra = role();
+
+        Map<String, Object> after = dashboard(root);
+        assertThat(grew(before, after, "people.employees")).isEqualTo(2);
+        assertThat(grew(before, after, "people.onProbation")).isEqualTo(1);
+        assertThat(grew(before, after, "people.joinedThisMonth")).isEqualTo(1);
+        assertThat(grew(before, after, "people.unplaced")).isEqualTo(1);
+        assertThat(grew(before, after, "organisation.departments")).isEqualTo(1);
+        assertThat(grew(before, after, "organisation.departmentsWithoutHead")).isEqualTo(1);
+        assertThat(grew(before, after, "access.roles")).isEqualTo(1);
+        assertThat(grew(before, after, "access.unusedRoles")).isEqualTo(1);
+        assertThat(JsonPath.<List<Integer>>read(after, "$.people.departments[?(@.id=='" + department + "')].count"))
+                .containsExactly(1);
+        assertThat(extra).isNotBlank();
+    }
+
+    private static long grew(Map<String, Object> before, Map<String, Object> after, String path) {
+        return ((Number) JsonPath.read(after, "$." + path)).longValue()
+                - ((Number) JsonPath.read(before, "$." + path)).longValue();
+    }
+}

@@ -98,12 +98,12 @@ test("signing in opens the Control Center for an operator and the organisation f
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "code is not right" })).toBeVisible();
   await enterSecondFactor(page);
-  await expect(page).toHaveURL(/\/platform\/dashboard/);
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page).toHaveURL(/\/platform\/overview/);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   // Already signed in: the sign-in page moves them on rather than showing the form. The app redirects mid-load.
   await page.goto("/login", { waitUntil: "commit" });
-  await expect(page).toHaveURL(/\/platform\/dashboard/);
+  await expect(page).toHaveURL(/\/platform\/overview/);
 
   const context = await browser.newContext();
   const owner = await context.newPage();
@@ -227,7 +227,7 @@ test("an operator of a platform organisation has no workspace to land in", async
   ]);
 
   await page.goto("/dashboard");
-  await expect(page).toHaveURL(/\/platform\/dashboard/);
+  await expect(page).toHaveURL(/\/platform\/overview/);
 
   await page.getByRole("link", { name: "Account settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);

@@ -18,9 +18,12 @@ public final class AccessDtos {
     public record PermissionEntry(String code, String area, String description, boolean scopable) {
     }
 
-    /** @param assignable whether the person asking may give this role to someone */
+    /**
+     * @param assignable whether the person asking may give this role to someone
+     * @param held whether the person asking holds it, and so may not change it
+     */
     public record RoleEntry(UUID id, String code, String name, String description, boolean superAdmin, boolean active,
-            long version, long holders, List<String> permissions, boolean assignable) {
+            long version, long holders, List<String> permissions, boolean assignable, boolean held) {
     }
 
     public record CreateRoleRequest(

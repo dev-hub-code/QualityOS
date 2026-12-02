@@ -25,6 +25,7 @@ in December 2026, before the first deployment. The schema and starting data did 
 | `V18__platform_team_roles` | Invitations, and the reserved organisation invited users belong to. Its levels and HR role are replaced by V19 |
 | `V19__control_center_access` | The `control_center` schema: permissions, roles, employees, who holds which role, and their audit events |
 | `V20__control_center_organisation` | Departments, teams, positions and their history, and roles limited to a department or team |
+| `V21__control_center_roles_dashboard` | The sixteen default roles, and the figures of the Control Center's first page |
 
 A foreign key or trigger that needs a later module's table or function is in that later file.
 
@@ -246,6 +247,11 @@ backend cannot run on this schema, so deploy it with a stop.
 `platform_invitations`, `scopable` to `permissions` and `department_id` to `audit_events`. A foreign key on team and department together
 keeps a team inside its department. `control_center.reach(permissions)` says how far the caller holds any of them, and
 `require` counts only what is held over the whole organisation. Four `platform_*` functions change shape, so deploy it with a stop.
+
+**V21** adds the default roles. Support, Sales, Security and Data analytics are renamed in place to Support Manager, Sales Manager,
+Security Manager and Senior Data Scientist, keeping their permissions, holders and invitations; it stops if a role already
+uses one of those codes or names. `control_center.overview()` counts the first page, leaving out each part the caller does not
+hold over the whole organisation. `role_list()` also returns `held`, so it is dropped and made again: deploy with a stop.
 
 ## Second factor
 

@@ -1,6 +1,6 @@
 # Control Center: assessment and plan
 
-Status: **slices 1a (V19) and 1b (V20) are built, the rest is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a (V19), 1b (V20) and 1c (V21) are built, the rest is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -199,6 +199,25 @@ is separate and protected.
 - Personal data (address, salary, documents) is not here. It comes with HR in 3c, under its own permission.
 - The five departments are seeded and nobody is placed in one. Existing operators become employees with no position.
 - The Read-only Auditor role gets the two reading permissions. No other existing role changed.
+
+## As built in 1c
+
+- The 16 default roles are rows like any other: they can be copied, changed or switched off, and none can change roles or who
+  holds them. Each holds only permissions that exist today; departments' own permissions join them with their slices.
+- Four old roles were renamed in place rather than replaced (owner's decision of 2 December 2026): Support to Support Manager,
+  Sales to Sales Manager, Security to Security Manager, Data analytics to Senior Data Scientist. Their holders keep exactly
+  the access they had. Finance and Audit stay, as decided below.
+- The role editor is the Roles page. It offers only what the reader holds, and never Super Admin or a role the reader holds;
+  the database refuses those anyway. A copy is made in the browser and saved as a new role.
+- The menu already showed a page only to someone whose roles open it. Overview is the one page every operator has, and the first.
+- The first page counts records at the moment of reading, and shows a part only to someone holding what it counts over the
+  whole organisation. Nothing on it is estimated or sample data.
+- Section 14 of the brief is not in the repository. Its tests were taken from section 6's rules that apply here, against the
+  API itself: no change to one's own roles, nothing given beyond what one holds, Super Admin protected, a scoped role opens
+  nothing organisation-wide, every endpoint names a permission, and every read refuses an operator with none and a customer.
+  `ControlCenterRolesIT`.
+- Not built: the assignment ceiling of rule 3 beyond "only what you hold", and HR configuring HR roles (assumption 9).
+  Both are worth a decision before Phase 3.
 
 ## Decisions taken
 

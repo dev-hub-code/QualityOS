@@ -135,7 +135,7 @@ Each slice is usable, tested and its own PR into `dev`. A page joins the menu on
 | **3a** Support | Extends the existing tickets: triage, assignment, service levels | A ticket's clocks count only support's working time, and customers' screens do not change |
 | **3b** Sales | Leads to proposal, promotions, discount approval | A discount above its limit cannot reach a customer without its approvals, whoever writes to the database |
 | **3c** HR | Employees, leave and attendance first, then recruitment | Nobody decides their own leave, whoever writes to the database, and a manager never reads a report's personal file |
-| **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | |
+| **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | Nobody accepts their own risk or reviews their own access, whoever writes to the database |
 | **3e** Analytics | Datasets, reports, exports | |
 | **4** Enterprise | SLA automation, configurable workflows, forecasting, report builder, department performance | |
 
@@ -347,6 +347,32 @@ is separate and protected.
   Recruiting Manager, never to themselves, only roles whose permissions they hold, never someone's last role, and each
   change audited with a reason. The HR Manager role stays with Super Admins.
 - Not built: recruitment (next), shifts, payroll, leave carried over between years, and employees editing their own details.
+
+## As built in 3d
+
+- **Scope** (owner's decision of 3 December 2026): incidents, vulnerabilities with deadlines and risk exceptions, and
+  access reviews. Sign-in monitoring needs every sign-in recorded with its address and device first, and is its own
+  slice (3d-2).
+- **Incidents.** Anyone in the Control Center reports one (kind, severity Sev 1 to 4, details, the customer affected)
+  and follows only their own, adding notes. `CC_SECURITY_WORK` (Security Engineer and above) reads all, moves them through
+  investigating, contained and resolved, and takes one nobody has; `CC_SECURITY_MANAGE` (Senior Security Engineer,
+  Security Manager) gives them to anyone in security and closes them, which a database check refuses without a root cause.
+  `CC_SECURITY_VIEW` reads them, and Audit has it. Everyone who works on security is told of each new one.
+- **Vulnerabilities** (owner's decision): each is due by its severity, counted from when it was found: critical 7 days,
+  high 30, medium 90, low 180. `CC_SECURITY_POLICY_MANAGE` (Security Manager) changes those with the password again, never
+  giving a graver severity longer; a change applies to vulnerabilities found or re-graded from then. Re-grading one moves
+  its deadline. Fixing one, or calling it no vulnerability, needs a note. An hourly job tells the owner and the Security
+  Manager of each missed deadline once.
+- **Risk exceptions** (owner's decision): accepting a risk instead of fixing it is an approval of slice 2b, rule
+  `RISK_EXCEPTION`, decided by `CC_RISK_ACCEPT` (Security Manager) and never by whoever asks, until a date at most a year
+  away. Approved, the vulnerability reads "risk accepted"; on its date the job reopens it and the deadline counts again.
+  It cannot be asked for directly from the approvals page, only from the vulnerability.
+- **Access reviews** (owner's decision): `CC_ACCESS_REVIEW_MANAGE` (Security Manager) starts one at a time, listing every
+  role every operator holds. `CC_ACCESS_REVIEW` (Senior Security Engineer, Security Manager) keeps or revokes each line,
+  never their own (a database check), revoking only a role whose permissions they hold, with a reason and the password
+  again. Revoking ends the role at once, audited. The review closes when every line is decided.
+- Not built: sign-in monitoring (3d-2), security policies as documents, scanning, and work on a customer's data, which
+  still goes through the customer's own grant (assumption 5).
 
 ## Decisions taken
 

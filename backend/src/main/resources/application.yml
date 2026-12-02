@@ -156,6 +156,9 @@ qualityos:
     support-sla:
       initial-delay: PT4M
       interval: PT5M
+    vulnerability-deadlines:
+      initial-delay: PT6M
+      interval: PT1H
     monitor:
       interval: PT15M
   storage:

@@ -129,7 +129,7 @@ class ScheduledJobsIT extends AbstractIntegrationTest {
                 Duration.ofHours(1), Duration.ofHours(1), Duration.ofHours(1), Duration.ofHours(24),
                 Duration.ofMinutes(15), Duration.ofMinutes(15), Duration.ofMinutes(15), Duration.ofMinutes(15),
                 Duration.ofMinutes(15), Duration.ofMinutes(15), Duration.ofMinutes(1),
-                Duration.ofMinutes(5));
+                Duration.ofMinutes(5), Duration.ofHours(1));
     }
 
     @Test

@@ -79,6 +79,13 @@ public final class Permissions {
     public static final String CC_LEAVE_MANAGE = "CC_LEAVE_MANAGE";
     public static final String CC_ATTENDANCE_MANAGE = "CC_ATTENDANCE_MANAGE";
     public static final String CC_HR_ROLE_ASSIGN = "CC_HR_ROLE_ASSIGN";
+    public static final String CC_SECURITY_VIEW = "CC_SECURITY_VIEW";
+    public static final String CC_SECURITY_WORK = "CC_SECURITY_WORK";
+    public static final String CC_SECURITY_MANAGE = "CC_SECURITY_MANAGE";
+    public static final String CC_SECURITY_POLICY_MANAGE = "CC_SECURITY_POLICY_MANAGE";
+    public static final String CC_RISK_ACCEPT = "CC_RISK_ACCEPT";
+    public static final String CC_ACCESS_REVIEW = "CC_ACCESS_REVIEW";
+    public static final String CC_ACCESS_REVIEW_MANAGE = "CC_ACCESS_REVIEW_MANAGE";
     public static final String CC_SALES_WORK = "CC_SALES_WORK";
     public static final String CC_SALES_VIEW_ALL = "CC_SALES_VIEW_ALL";
     public static final String CC_SALES_MANAGE = "CC_SALES_MANAGE";
@@ -198,6 +205,16 @@ public final class Permissions {
         public static final String CC_LEAVE_MANAGE = "hasAuthority('CC_LEAVE_MANAGE')";
         public static final String CC_ATTENDANCE_MANAGE = "hasAuthority('CC_ATTENDANCE_MANAGE')";
         public static final String CC_HR_ROLE_ASSIGN = "hasAuthority('CC_HR_ROLE_ASSIGN')";
+        public static final String CC_SECURITY_READ =
+                "hasAnyAuthority('CC_SECURITY_VIEW', 'CC_SECURITY_WORK', 'CC_SECURITY_MANAGE')";
+        public static final String CC_SECURITY_WORK = "hasAuthority('CC_SECURITY_WORK')";
+        public static final String CC_SECURITY_MANAGE = "hasAuthority('CC_SECURITY_MANAGE')";
+        public static final String CC_SECURITY_POLICY_MANAGE = "hasAuthority('CC_SECURITY_POLICY_MANAGE')";
+        /** Decided through the approvals of slice 2b, which ask the database who may decide. */
+        public static final String CC_RISK_ACCEPT = "hasAuthority('CC_RISK_ACCEPT')";
+        public static final String CC_ACCESS_REVIEW_READ = "hasAnyAuthority('CC_ACCESS_REVIEW', 'CC_ACCESS_REVIEW_MANAGE')";
+        public static final String CC_ACCESS_REVIEW = "hasAuthority('CC_ACCESS_REVIEW')";
+        public static final String CC_ACCESS_REVIEW_MANAGE = "hasAuthority('CC_ACCESS_REVIEW_MANAGE')";
         public static final String CC_DISCOUNT_LIMITS_READ =
                 "hasAnyAuthority('CC_SALES_WORK', 'CC_SALES_VIEW_ALL', 'CC_DECISION_RULE_MANAGE')";
         public static final String PLATFORM_EXTEND =

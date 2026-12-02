@@ -2,8 +2,11 @@ import { usesKind } from "@/lib/manufacturing";
 import type { ManufacturingModel } from "@/lib/types";
 import {
   Banknote,
+  Bug,
   CalendarCheck,
   CalendarOff,
+  ShieldAlert,
+  UserCheck,
   Handshake,
   Percent,
   UserPlus,
@@ -586,6 +589,19 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Security",
     items: [
+      { label: "Incidents", href: "/platform/security/incidents", icon: ShieldAlert },
+      {
+        label: "Vulnerabilities",
+        href: "/platform/security/vulnerabilities",
+        icon: Bug,
+        anyPermission: ["CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_SECURITY_MANAGE"],
+      },
+      {
+        label: "Access reviews",
+        href: "/platform/access-reviews",
+        icon: UserCheck,
+        anyPermission: ["CC_ACCESS_REVIEW", "CC_ACCESS_REVIEW_MANAGE"],
+      },
       {
         label: "Operators",
         href: "/platform/operators",

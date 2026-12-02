@@ -3794,3 +3794,102 @@ export interface HrRole {
   held: boolean;
   changeable: boolean;
 }
+
+export interface SecurityIncident {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  category: string;
+  severity: string;
+  status: string;
+  organisationId: string | null;
+  organisation: string | null;
+  detectedAt: string;
+  containedAt: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  rootCause: string | null;
+  lessons: string | null;
+  reportedBy: string;
+  reportedByName: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SecurityActivity {
+  kind: string;
+  body: string;
+  actor: string | null;
+  createdAt: string;
+}
+
+export interface Vulnerability {
+  id: string;
+  number: string;
+  title: string;
+  description: string | null;
+  severity: string;
+  cvss: number | null;
+  asset: string;
+  source: string;
+  status: string;
+  foundOn: string;
+  dueOn: string;
+  overdue: boolean;
+  fixedAt: string | null;
+  fixNote: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  reportedByName: string;
+  exceptionStatus: string | null;
+  exceptionExpiresOn: string | null;
+  createdAt: string;
+  version: number;
+}
+
+export interface VulnerabilityPolicy {
+  severity: string;
+  fixDays: number;
+  version: number;
+}
+
+export interface SecurityPerson {
+  id: string;
+  fullName: string;
+  me: boolean;
+}
+
+export interface AccessReview {
+  id: string;
+  number: string;
+  name: string;
+  status: string;
+  dueOn: string | null;
+  startedBy: string;
+  startedAt: string;
+  closedAt: string | null;
+  items: number;
+  decided: number;
+  revoked: number;
+}
+
+export interface AccessReviewItem {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  department: string | null;
+  roleCode: string;
+  roleName: string;
+  scope: string;
+  grantedAt: string | null;
+  decision: string | null;
+  note: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decidable: boolean;
+  revocable: boolean;
+}

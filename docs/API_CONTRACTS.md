@@ -572,6 +572,31 @@ their direct reports', or, for HR, everyone's. Another person's file answers 404
 | `PUT /api/v1/control-center/hr/attendance/{employeeId}/{day}` | `CC_ATTENDANCE_MANAGE` | `{ checkedInAt, checkedOutAt, reason }`; one's own is 403 |
 | `GET` / `PUT /api/v1/control-center/hr/roles/{employeeId}[/{role}]` | `CC_HR_ROLE_ASSIGN` | HR roles and whether they hold them; `{ hold, reason }` |
 
+## Control Center security
+
+Incidents need only Control Center access: the database answers with every incident to security and with their own to
+anyone else, and another's incident is 404. Vulnerabilities and access reviews are security's.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/security/incidents?view=MINE\|OPEN\|ALL&status=&severity=&search=` | operator | Incidents, most severe first |
+| `POST /api/v1/control-center/security/incidents` | operator | `{ title, description, category, severity: SEV1..SEV4, organisationId, detectedAt }` |
+| `GET /api/v1/control-center/security/incidents/{id}` | the reporter, `CC_SECURITY_VIEW` or `CC_SECURITY_WORK` | `{ incident, activity, mine }` |
+| `PUT /api/v1/control-center/security/incidents/{id}` | `CC_SECURITY_WORK`; closing `CC_SECURITY_MANAGE` | `{ version, severity, status, rootCause, lessons }`; closing needs the root cause |
+| `POST /api/v1/control-center/security/incidents/{id}/notes` | the reporter, `CC_SECURITY_WORK` | `{ body }` |
+| `PUT /api/v1/control-center/security/{incidents\|vulnerabilities}/{id}/owner` | `CC_SECURITY_WORK` to take one nobody has; else `CC_SECURITY_MANAGE` | `{ ownerId }`, null for nobody |
+| `GET /api/v1/control-center/security/people` | `CC_SECURITY_WORK` | Who may own security work |
+| `GET /api/v1/control-center/security/vulnerabilities?view=MINE\|OPEN\|OVERDUE\|ALL&severity=&search=` | `CC_SECURITY_VIEW`, `CC_SECURITY_WORK` or `CC_SECURITY_MANAGE` | Soonest deadline first |
+| `POST /api/v1/control-center/security/vulnerabilities` | `CC_SECURITY_WORK` | `{ title, description, severity: CRITICAL..LOW, cvss, asset, source, foundOn }`; due by the severity's deadline |
+| `GET` / `PUT /api/v1/control-center/security/vulnerabilities/{id}` | read / `CC_SECURITY_WORK` | `{ version, severity, cvss, status, note }`; fixed or false positive needs a note |
+| `POST /api/v1/control-center/security/vulnerabilities/{id}/risk-exception` | `CC_SECURITY_WORK` | `{ expiresOn, reason }`; answers `{ approvalRequestId }`, decided by `CC_RISK_ACCEPT` |
+| `GET /api/v1/control-center/security/policies` | read | Days to fix each severity |
+| `PUT /api/v1/control-center/security/policies/{severity}` | `CC_SECURITY_POLICY_MANAGE`, step-up | `{ version, fixDays, reason }` |
+| `GET` / `POST /api/v1/control-center/security/access-reviews` | `CC_ACCESS_REVIEW` or `_MANAGE` / `CC_ACCESS_REVIEW_MANAGE` | `{ name, dueOn }`; one open at a time (409) |
+| `GET /api/v1/control-center/security/access-reviews/{id}` | `CC_ACCESS_REVIEW` or `_MANAGE` | `{ review, items }`, each line saying whether the caller may decide and revoke it |
+| `POST /api/v1/control-center/security/access-reviews/items/{itemId}/decision` | `CC_ACCESS_REVIEW`; revoking step-up | `{ decision: KEEP\|REVOKE, note }`; one's own is 403 |
+| `POST /api/v1/control-center/security/access-reviews/{id}/close` | `CC_ACCESS_REVIEW_MANAGE` | Once every line is decided |
+
 ## Control Center notifications
 
 Every operator reads only their own; being an operator is all these need. A notification of someone else answers 404.

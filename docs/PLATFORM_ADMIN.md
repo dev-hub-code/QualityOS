@@ -239,6 +239,16 @@ decide** and read their attendance, never their personal file. Senior HR and the
 documents on each employee's page, correct attendance, adjust leave, and keep **HR settings** (leave types and holidays).
 Only the HR Manager sees and changes pay, and gives the HR roles. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c).
 
+### Security incidents, vulnerabilities and access reviews
+
+Everyone in the Control Center has **Incidents** under Security: report anything that may put us or a customer at risk,
+and follow what you reported. Security engineers take incidents on and work them; a senior engineer or the Security
+Manager gives them out and closes them, saying what caused them. **Vulnerabilities** are due by severity (the Security
+Manager sets how many days each); a missed deadline tells the owner and the manager. To leave one unfixed for a while, ask
+to **accept the risk** until a date: the Security Manager decides it among the approvals, and it reopens on that date.
+**Access reviews** list every role every operator holds; reviewers keep or revoke each, never their own, and revoking
+ends the role at once. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3d).
+
 ### Your notifications
 
 The bell in the Control Center menu is yours as a member of staff: tasks given to you, comments and moves on your tasks,

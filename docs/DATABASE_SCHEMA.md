@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V28** adds security: `incidents` (number `SI-000001`; a check constraint refuses closing without a root cause) with
+`incident_activity`, `vulnerabilities` (`VN-000001`) with `vulnerability_activity`, `vulnerability_policies` (days to fix
+each severity), `risk_exceptions` (each tied to an approval request; at most one asked or holding per vulnerability),
+`access_reviews` (`AR-000001`; one open at a time) and `access_review_items` (a check constraint refuses anyone deciding
+their own line). Adds seven permissions, the approval rule `RISK_EXCEPTION`, four notification types, and a trigger that
+applies a decided risk exception. Nothing existing changes shape.
+
 ## Second factor
 
 `user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with

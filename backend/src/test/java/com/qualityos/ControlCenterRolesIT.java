@@ -138,7 +138,16 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         assertThat(allows.get("SENIOR_SALES_EXECUTIVE")).contains("CC_SALES_WORK", "CC_SALES_VIEW_ALL")
                 .doesNotContain("CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE");
         assertThat(allows.get("SECURITY_MANAGER"))
-                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_ROLE_VIEW", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW", "PLATFORM_SECOND_FACTOR_RESET");
+                .containsExactly("CC_ACCESS_REVIEW", "CC_ACCESS_REVIEW_MANAGE", "CC_APPROVAL_REQUEST", "CC_APPROVE",
+                        "CC_RISK_ACCEPT", "CC_ROLE_VIEW", "CC_SECURITY_MANAGE", "CC_SECURITY_POLICY_MANAGE",
+                        "CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW",
+                        "PLATFORM_SECOND_FACTOR_RESET");
+        // Since V28: engineers work incidents and vulnerabilities; accepting risk and the deadlines stay with the manager.
+        assertThat(allows.get("SECURITY_ENGINEER")).contains("CC_SECURITY_VIEW", "CC_SECURITY_WORK")
+                .doesNotContain("CC_SECURITY_MANAGE", "CC_RISK_ACCEPT", "CC_ACCESS_REVIEW");
+        assertThat(allows.get("SENIOR_SECURITY_ENGINEER")).contains("CC_SECURITY_MANAGE", "CC_ACCESS_REVIEW")
+                .doesNotContain("CC_RISK_ACCEPT", "CC_SECURITY_POLICY_MANAGE", "CC_ACCESS_REVIEW_MANAGE");
+        assertThat(allows.get("READ_ONLY_AUDITOR")).contains("CC_SECURITY_VIEW").doesNotContain("CC_SECURITY_WORK");
         assertThat(allows.get("SENIOR_DATA_SCIENTIST"))
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_EXPORT", "PLATFORM_ANALYTICS_VIEW");
 
@@ -278,14 +287,16 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "GET /dashboard", "GET /escalations", "GET /hr/attendance", "GET /hr/documents/{documentId}",
                 "GET /hr/holidays", "GET /hr/leave", "GET /hr/leave-types", "GET /hr/leave/balances", "GET /hr/me",
                 "GET /hr/records/{employeeId}", "GET /hr/records/{employeeId}/documents", "GET /notifications",
-                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /task-files/{fileId}",
-                "GET /tasks", "GET /tasks/{id}", "GET /tasks/{id}/activity", "GET /tasks/{id}/comments",
-                "GET /tasks/{id}/escalations", "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
+                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /security/incidents",
+                "GET /security/incidents/{id}", "GET /task-files/{fileId}", "GET /tasks", "GET /tasks/{id}",
+                "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
+                "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
                 "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /hr/attendance/check-in",
                 "POST /hr/attendance/check-out", "POST /hr/leave", "POST /hr/leave/{id}/cancel",
                 "POST /hr/leave/{id}/decision", "POST /notifications/read-all", "POST /notifications/{id}/read",
-                "POST /tasks/{id}/comments", "POST /tasks/{id}/files", "POST /tasks/{id}/move",
-                "PUT /notifications/preferences/{type}", "PUT /tasks/{id}", "PUT /tasks/{id}/assignees");
+                "POST /security/incidents", "POST /security/incidents/{id}/notes", "POST /tasks/{id}/comments",
+                "POST /tasks/{id}/files", "POST /tasks/{id}/move", "PUT /notifications/preferences/{type}",
+                "PUT /tasks/{id}", "PUT /tasks/{id}/assignees");
     }
 
     @Test
@@ -304,7 +315,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/workflows", CC + "/approvals",
                 CC + "/approval-rules", CC + "/escalations", CC + "/notifications", CC + "/notifications/preferences",
                 CC + "/notifications/unread-count", CC + "/hr/attendance", CC + "/hr/holidays", CC + "/hr/leave",
-                CC + "/hr/leave-types", CC + "/hr/leave/balances", CC + "/hr/me");
+                CC + "/hr/leave-types", CC + "/hr/leave/balances", CC + "/hr/me", CC + "/security/incidents");
         for (String path : reads) {
             assertThat(answer(customer, path)).as("a customer reading %s", path).isEqualTo(403);
             int answer = answer(nobody, path);
@@ -312,7 +323,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(200);
             } else if (path.startsWith(CC + "/tasks/") || path.startsWith(CC + "/task-files/")
                     || path.startsWith(CC + "/approvals/") || path.startsWith(CC + "/hr/records/")
-                    || path.startsWith(CC + "/hr/documents/")) {
+                    || path.startsWith(CC + "/hr/documents/") || path.startsWith(CC + "/security/incidents/")) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(404);
             } else {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(403);

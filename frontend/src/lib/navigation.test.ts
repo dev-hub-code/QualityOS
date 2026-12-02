@@ -36,7 +36,7 @@ describe("landingPage", () => {
     expect(landingPage(["PLATFORM_ADMIN", ...permissions])).toBe("/platform/overview");
   });
 
-  it("shows an operator with no role only the overview, their own work, leave and attendance, and system health", () => {
+  it("shows an operator with no role only the overview, their own work, leave and attendance, system health and incidents", () => {
     const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
     expect(
       visibleNavItems(["PLATFORM_ADMIN"], items).map(({ href }) => href),
@@ -49,6 +49,7 @@ describe("landingPage", () => {
       "/platform/leave",
       "/platform/attendance",
       "/status",
+      "/platform/security/incidents",
     ]);
     expect(landingPage(["PLATFORM_ADMIN"])).toBe("/platform/overview");
   });
@@ -66,6 +67,7 @@ describe("landingPage", () => {
       "/platform/leave",
       "/platform/attendance",
       "/status",
+      "/platform/security/incidents",
     ]);
   });
 

@@ -286,6 +286,15 @@ stood still), `ticket_activity`, `ticket_categories`, `sla_policies`, `support_h
 job with no user. Adds `CC_TICKET_ASSIGN` and `CC_SLA_MANAGE`, and three notification types. Existing tickets are given
 details and clocks timed from the upgrade. Nothing existing changes shape.
 
+**V26** adds sales: `leads`, `opportunities`, `sales_activities`, `proposals` (with `net_price` generated), and
+`proposal_approvals` linking each submission to the approval requests it made, plus `discount_limits` naming, for each
+discount approval rule, the percentage above which it applies. `approval_rules` gains `asked_directly`, false for the two
+discount rules, and `approval_create` refuses those. A trigger on `proposals` refuses a price change after submission, any
+approved, sent or accepted proposal without its approvals, and deletion, for every caller; a trigger on
+`approval_requests` moves the proposal when its requests are decided. Leads and deals name an organisation in
+`organisation_id`. Adds `CC_SALES_WORK`, `CC_SALES_VIEW_ALL`, `CC_SALES_MANAGE` and `CC_DISCOUNT_APPROVE`, and two
+notification types. Nothing existing changes shape.
+
 ## Second factor
 
 `user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with

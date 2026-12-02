@@ -515,6 +515,35 @@ ISO instants; targets are working minutes.
 | `GET` / `POST /api/v1/control-center/support/holidays` | `PLATFORM_SUPPORT_VIEW` / `CC_SLA_MANAGE`, step-up | `{ date, name, reason }`; 409 when already a holiday |
 | `DELETE /api/v1/control-center/support/holidays/{date}?reason=` | `CC_SLA_MANAGE`, step-up | Remove a holiday (204) |
 
+## Control Center sales
+
+Money is in rupees. Leads and deals answer 404 to an executive who does not own them; changing someone else's is 403.
+Stale versions are 409; rule breaks 422.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/sales/leads?view=MINE\|ALL&status=&search=&page=&size=` | `CC_SALES_WORK` or `CC_SALES_VIEW_ALL` | Leads, latest first |
+| `POST /api/v1/control-center/sales/leads` | `CC_SALES_WORK` | `{ company, contactName, email, phone, source, notes, tenantId, ownerId }`; another owner needs `CC_SALES_MANAGE` |
+| `GET` / `PUT /api/v1/control-center/sales/leads/{id}` | read / `CC_SALES_WORK` | One lead; change it with `{ version, ..., status }` |
+| `POST /api/v1/control-center/sales/leads/{id}/convert` | `CC_SALES_WORK` | `{ version, name, value, expectedCloseOn }`: the new deal (201) |
+| `GET /api/v1/control-center/sales/opportunities?view=&stage=OPEN\|PROSPECTING\|...&search=&page=&size=` | read | Deals |
+| `POST /api/v1/control-center/sales/opportunities` | `CC_SALES_WORK` | `{ name, company, tenantId, value, expectedCloseOn, ownerId }` |
+| `GET` / `PUT /api/v1/control-center/sales/opportunities/{id}` | read / `CC_SALES_WORK` | `{ version, name, value, expectedCloseOn, tenantId, stage, lostReason }`; `WON` comes only from a proposal |
+| `PUT /api/v1/control-center/sales/{leads\|opportunities}/{id}/owner` | `CC_SALES_MANAGE` | `{ ownerId }`, someone in sales |
+| `GET` / `POST /api/v1/control-center/sales/{leads\|opportunities}/{id}/activities` | read / `CC_SALES_WORK` | `{ kind: CALL\|EMAIL\|MEETING\|NOTE, body, occurredAt }` |
+| `GET /api/v1/control-center/sales/pipeline?view=` | read | Deals and value in each stage |
+| `GET /api/v1/control-center/sales/people` | read | Who works in sales, and `me` |
+| `GET /api/v1/control-center/sales/plans` | `CC_SALES_WORK` | Plans a proposal can offer, with list prices |
+| `GET` / `POST /api/v1/control-center/sales/opportunities/{id}/proposals` | read / `CC_SALES_WORK` | `{ planCode, billingPeriod, listPrice (only for a plan with none), discountPercent, validUntil, notes }` |
+| `GET` / `PUT /api/v1/control-center/sales/proposals/{id}` | read / `CC_SALES_WORK` | One proposal with the `approvals` of its latest submission; change a draft or refused one with `{ version, ... }` |
+| `POST /api/v1/control-center/sales/proposals/{id}/submit` | `CC_SALES_WORK` | `{ version }`: asks for every approval the discount needs, or approves it at once |
+| `POST /api/v1/control-center/sales/proposals/{id}/status` | `CC_SALES_WORK` | `{ version, status: SENT\|ACCEPTED\|DECLINED\|WITHDRAWN }`; accepting wins the deal |
+| `GET /api/v1/control-center/sales/discount-limits` | `CC_SALES_WORK`, `CC_SALES_VIEW_ALL` or `CC_DECISION_RULE_MANAGE` | The limits |
+| `PUT /api/v1/control-center/sales/discount-limits/{ruleId}` | `CC_DECISION_RULE_MANAGE`, step-up | `{ version, abovePercent, reason }` |
+
+`GET /api/v1/control-center/approval-rules` now gives each rule `askedDirectly`; a rule that is not cannot be asked for
+with `POST /api/v1/control-center/approvals` (422).
+
 ## Control Center notifications
 
 Every operator reads only their own; being an operator is all these need. A notification of someone else answers 404.

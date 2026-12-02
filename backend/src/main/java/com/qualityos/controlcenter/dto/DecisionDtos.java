@@ -55,7 +55,7 @@ public final class DecisionDtos {
 
     public record ApprovalRule(UUID id, String code, String name, String description, UUID departmentId,
             String departmentName, String approverPermission, int approvalsNeeded, boolean selfApproval,
-            boolean active, long version, long requests) {
+            boolean active, long version, long requests, boolean askedDirectly) {
     }
 
     public record CreateApprovalRuleRequest(

@@ -108,7 +108,7 @@ public class DecisionService {
                         rows.getString("description"), uuid(rows, "department_id"), rows.getString("department_name"),
                         rows.getString("approver_permission"), rows.getInt("approvals_needed"),
                         rows.getBoolean("self_approval"), rows.getBoolean("active"), rows.getLong("version"),
-                        rows.getLong("requests"))));
+                        rows.getLong("requests"), rows.getBoolean("asked_directly"))));
     }
 
     public List<ApproverPermission> approverPermissions() {

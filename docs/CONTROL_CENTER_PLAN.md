@@ -133,7 +133,7 @@ Each slice is usable, tested and its own PR into `dev`. A page joins the menu on
 | **2b** Decisions | Approvals with maker-checker, escalation | Self-approval is refused by the database |
 | **2c** Notifications | In-app, email, preferences | Every type in section 8 that has a source |
 | **3a** Support | Extends the existing tickets: triage, assignment, service levels | A ticket's clocks count only support's working time, and customers' screens do not change |
-| **3b** Sales | Leads to proposal, promotions, discount approval | |
+| **3b** Sales | Leads to proposal, promotions, discount approval | A discount above its limit cannot reach a customer without its approvals, whoever writes to the database |
 | **3c** HR | Employees, leave and attendance first, then recruitment | |
 | **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | |
 | **3e** Analytics | Datasets, reports, exports | |
@@ -303,6 +303,27 @@ is separate and protected.
 - `CC_SLA_MANAGE` (Support Manager) changes service levels, hours and holidays, with the password again and a reason; each
   change is audited. Changes apply to clocks from then on: due times already set do not move.
 - Not built: the knowledge base (next), categories edited in the app, and escalating a missed target into Escalations.
+
+## As built in 3b
+
+- **Scope** (owner's decision of 3 December 2026): the pipeline and discounts now; promotion codes are their own slice
+  later. Leads (`L-000001`), deals (`O-000001`), their activities, and proposals (`P-000001`) that price a plan with a
+  discount. A won proposal is recorded against the deal and the organisation it names; no plan or invoice changes by itself.
+- **Who sees what** (owner's decision): `CC_SALES_WORK` (every sales role) works on one's own leads and deals;
+  `CC_SALES_VIEW_ALL` (Senior Sales Executive, Sales Manager, Audit) reads everyone's; `CC_SALES_MANAGE` (Sales Manager)
+  works on anyone's and gives them to others, who must work in sales. Someone else's lead answers 404 to an executive.
+- **Tiered discounts** (owner's decision): up to 10% needs nobody; above 10% a Sales Manager (`CC_DISCOUNT_APPROVE`);
+  above 25% Finance (`PLATFORM_BILLING_MANAGE`) as well. Each limit is an approval rule of slice 2b with its own limit, so
+  nobody approves their own discount and the approver is told as for any request. These rules can only be asked for by a
+  proposal, never from **Ask for approval**. Whoever may manage decision rules moves the limits, with the password again
+  and a reason; a proposal already waiting keeps what it asked for.
+- **The lock**, in the database for every caller: once submitted a proposal's plan, price, discount and validity cannot
+  change; it cannot be approved, sent or accepted without every approval of its latest submission; it is never deleted.
+  One refusal sends it back to be changed and withdraws the other requests; withdrawing it withdraws them too.
+- **Closing.** A deal is won only by accepting a proposal (its value becomes that proposal's price for a year) and lost
+  only with a reason; neither reopens. Converting a lead carries its activity to the deal.
+- Two notification types join: a lead or deal given to me, and my proposal's discount decided.
+- Not built: promotion codes (their own slice), targets and territories, forecasting, sending proposals by email.
 
 ## Decisions taken
 

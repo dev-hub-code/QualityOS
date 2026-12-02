@@ -2,6 +2,9 @@ import { usesKind } from "@/lib/manufacturing";
 import type { ManufacturingModel } from "@/lib/types";
 import {
   Banknote,
+  Handshake,
+  Percent,
+  UserPlus,
   BookOpen,
   Boxes,
   Building,
@@ -512,6 +515,18 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: "Subscriptions", href: "/platform/subscriptions", icon: Repeat, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
       { label: "Trials", href: "/platform/trials", icon: Hourglass, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
       { label: "Usage", href: "/platform/usage", icon: Gauge, anyPermission: ["PLATFORM_USAGE_VIEW"] },
+    ],
+  },
+  {
+    heading: "Sales",
+    items: [
+      { label: "Pipeline", href: "/platform/sales", icon: Handshake, anyPermission: ["CC_SALES_WORK", "CC_SALES_VIEW_ALL"] },
+      { label: "Leads", href: "/platform/sales/leads", icon: UserPlus, anyPermission: ["CC_SALES_WORK", "CC_SALES_VIEW_ALL"] },
+      {
+        label: "Discount limits",
+        href: "/platform/sales-settings",
+        icon: Percent, anyPermission: ["CC_DECISION_RULE_MANAGE"]
+      },
     ],
   },
   {

@@ -2,8 +2,8 @@ package com.qualityos.subscription.controller;
 
 import com.qualityos.common.response.ApiResponse;
 import com.qualityos.common.response.PageResponse;
-import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.HelpArticle;
-import com.qualityos.controlcenter.service.KnowledgeBaseService;
+import com.qualityos.subscription.dto.CustomerSupportDtos.HelpArticle;
+import com.qualityos.subscription.service.CustomerHelp;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -23,10 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 class CustomerHelpController {
 
-    private final KnowledgeBaseService knowledgeBase;
+    private final CustomerHelp help;
 
-    CustomerHelpController(KnowledgeBaseService knowledgeBase) {
-        this.knowledgeBase = knowledgeBase;
+    CustomerHelpController(CustomerHelp help) {
+        this.help = help;
     }
 
     @GetMapping
@@ -35,11 +35,11 @@ class CustomerHelpController {
             @RequestParam(required = false) @Size(max = 200) String search,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        return ApiResponse.ok(knowledgeBase.help(category, search, page, size));
+        return ApiResponse.ok(help.articles(category, search, page, size));
     }
 
     @GetMapping("/{id}")
     public ApiResponse<HelpArticle> article(@PathVariable UUID id) {
-        return ApiResponse.ok(knowledgeBase.helpArticle(id));
+        return ApiResponse.ok(help.article(id));
     }
 }

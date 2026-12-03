@@ -599,6 +599,18 @@ openings' candidates, an interviewer the candidates they interview. Anyone else 
 | `GET` / `PUT /api/v1/control-center/recruitment/settings` | recruiting / `CC_RECRUIT_SETTINGS`, step-up | `{ version, retentionMonths, reason }` |
 | `GET /api/v1/control-center/recruitment/people` | recruiting | Employees to name as hiring manager, referrer or interviewer |
 
+## Control Center sign-in monitoring
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/security/sign-ins?userId=&address=&outcome=SUCCESS\|FAILED\|...&search=` | security reader | Every sign-in, latest first: email, outcome, address, device, whether an operator |
+| `GET /api/v1/control-center/security/sign-in-alerts?view=OPEN\|ALL` | security reader | Alerts raised from sign-ins |
+| `GET /api/v1/control-center/security/sign-in-alerts/{id}` | security reader | `{ alert, account, recent }`: the account (never its organisations' data) and its, or the address's, recent sign-ins |
+| `POST /api/v1/control-center/security/sign-in-alerts/{id}/decision` | `CC_SECURITY_WORK` | `{ version, decision: ACKNOWLEDGED\|DISMISSED, note }`; dismissing needs a note |
+| `POST /api/v1/control-center/security/sign-in-alerts/{id}/incident` | `CC_SECURITY_WORK` | `{ version, severity, note }`; answers `{ incidentId }` |
+| `POST /api/v1/control-center/security/accounts/{userId}/sign-out` | `CC_ACCOUNT_SIGN_OUT`, step-up | `{ reason }`; 204. Ends every session at once |
+| `GET` / `PUT /api/v1/control-center/security/sign-in-settings` | security reader / `CC_SECURITY_POLICY_MANAGE`, step-up | `{ version, retentionDays, stuffingAccounts, stuffingMinutes, reason }` |
+
 ## Control Center security
 
 Incidents need only Control Center access: the database answers with every incident to security and with their own to

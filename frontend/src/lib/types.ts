@@ -3863,6 +3863,64 @@ export interface SecurityPerson {
   me: boolean;
 }
 
+export interface SignIn {
+  id: string;
+  userId: string | null;
+  email: string;
+  outcome: string;
+  secondFactor: boolean;
+  lockedAccount: boolean;
+  address: string;
+  device: string;
+  operator: boolean;
+  occurredAt: string;
+}
+
+export interface SignInAlert {
+  id: string;
+  number: string;
+  rule: string;
+  userId: string | null;
+  email: string | null;
+  address: string;
+  device: string | null;
+  detail: string;
+  status: string;
+  note: string | null;
+  incidentId: string | null;
+  incidentNumber: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** Never anything of an organisation's data: only how many the account belongs to. */
+export interface SignInAccount {
+  id: string;
+  email: string;
+  status: string;
+  operator: boolean;
+  organisations: number;
+  secondFactor: boolean;
+  lastSignIn: string | null;
+  sessions: number;
+  sessionsEndedAt: string | null;
+}
+
+export interface SignInAlertDetail {
+  alert: SignInAlert;
+  account: SignInAccount | null;
+  recent: SignIn[];
+}
+
+export interface SignInSettings {
+  retentionDays: number;
+  stuffingAccounts: number;
+  stuffingMinutes: number;
+  version: number;
+}
+
 export interface AccessReview {
   id: string;
   number: string;

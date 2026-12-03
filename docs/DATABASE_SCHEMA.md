@@ -301,6 +301,12 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V30** adds sign-in monitoring: `sign_ins` (every attempt to sign in with its address and device; the application role
+may only insert), `control_center.sign_in_alerts` (`SA-000001`, raised by a trigger on `sign_ins`),
+`control_center.sign_in_settings` (alert counts and how many days sign-ins are kept) and `users.sessions_ended_at`
+(access tokens issued before it are refused). Adds `CC_ACCOUNT_SIGN_OUT` for the Security Manager and one notification
+type.
+
 **V29** adds recruitment: `openings` (`OP-000001`, each tied to its approval request), `candidates` (`CA-000001`; one per
 email and opening; erasing empties everything personal, which a check constraint holds), `interviews`, `interview_panel`
 (one scorecard each), `offers` (one live per candidate), `candidate_activity` and `recruitment_settings` (how many months

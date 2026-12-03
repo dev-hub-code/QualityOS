@@ -4,6 +4,8 @@ import com.qualityos.common.util.UuidV7;
 import com.qualityos.common.security.TenantAccessResolver;
 import com.qualityos.common.tenant.TenantContext;
 import com.qualityos.identity.dto.AuthDtos.OrganizationSummary;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -32,6 +34,7 @@ public class TenantAccessService implements TenantAccessResolver {
             LEFT JOIN role_permissions rp ON rp.role_id = ur.role_id
             LEFT JOIN permissions p ON p.id = rp.permission_id
             WHERE m.tenant_id = ? AND m.user_id = ? AND m.status = 'ACTIVE'
+              AND (u.sessions_ended_at IS NULL OR ?::timestamptz IS NULL OR u.sessions_ended_at < ?::timestamptz)
             """;
 
     private static final String ORGANIZATIONS = """
@@ -71,6 +74,12 @@ public class TenantAccessService implements TenantAccessResolver {
 
     private static final String OPEN_ACCOUNT = "SELECT 1 FROM users WHERE id = ? AND status <> 'DISABLED'";
 
+    /** An open account whose sessions security has not ended since the token was issued. */
+    private static final String OPEN_SESSION = """
+            SELECT 1 FROM users WHERE id = ? AND status <> 'DISABLED'
+              AND (sessions_ended_at IS NULL OR ?::timestamptz IS NULL OR sessions_ended_at < ?::timestamptz)
+            """;
+
 
     private final JdbcTemplate jdbc;
     private final PlanAccess plan;
@@ -106,13 +115,15 @@ public class TenantAccessService implements TenantAccessResolver {
             """;
 
     @Override
-    public Optional<Set<String>> resolveSupportPermissions(UUID tenantId, UUID operatorId, UUID grantId) {
+    public Optional<Set<String>> resolveSupportPermissions(UUID tenantId, UUID operatorId, UUID grantId,
+            Instant issuedAt) {
+        Timestamp issued = issuedAt == null ? null : Timestamp.from(issuedAt);
         return TenantContext.callAs(tenantId, operatorId, () -> readOnly.execute(status -> {
             List<Boolean> grant = jdbc.queryForList(OPEN_GRANT, Boolean.class, grantId, tenantId);
             boolean open = !grant.isEmpty();
             boolean changes = open && Boolean.TRUE.equals(grant.getFirst());
             boolean handlesCustomers = platformPermissions().contains(Permissions.PLATFORM_CUSTOMER_MANAGE);
-            if (!open || !handlesCustomers || jdbc.queryForList(OPEN_ACCOUNT, Integer.class, operatorId).isEmpty()) {
+            if (!open || !handlesCustomers || jdbc.queryForList(OPEN_SESSION, Integer.class, operatorId, issued, issued).isEmpty()) {
                 return Optional.<Set<String>>empty();
             }
             if (!changes) {
@@ -152,9 +163,10 @@ public class TenantAccessService implements TenantAccessResolver {
     }
 
     @Override
-    public Optional<Set<String>> resolvePermissions(UUID tenantId, UUID userId) {
+    public Optional<Set<String>> resolvePermissions(UUID tenantId, UUID userId, Instant issuedAt) {
+        Timestamp issued = issuedAt == null ? null : Timestamp.from(issuedAt);
         return TenantContext.callAs(tenantId, userId, () -> readOnly.execute(status -> {
-            List<String> rows = jdbc.queryForList(PERMISSIONS, String.class, tenantId, userId);
+            List<String> rows = jdbc.queryForList(PERMISSIONS, String.class, tenantId, userId, issued, issued);
             if (rows.isEmpty()) {
                 return Optional.empty();
             }
@@ -176,7 +188,7 @@ public class TenantAccessService implements TenantAccessResolver {
     /** What the current member's roles give them, whatever the plan allows. Runs in the caller's transaction. */
     public Set<String> rolePermissions() {
         return jdbc.queryForList(PERMISSIONS, String.class, TenantContext.getCurrentTenantId(),
-                        TenantContext.getCurrentUserId()).stream()
+                        TenantContext.getCurrentUserId(), null, null).stream()
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
     }

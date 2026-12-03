@@ -162,6 +162,9 @@ qualityos:
     candidate-retention:
       initial-delay: PT10M
       interval: PT24H
+    sign-in-retention:
+      initial-delay: PT12M
+      interval: PT24H
     monitor:
       interval: PT15M
   storage:

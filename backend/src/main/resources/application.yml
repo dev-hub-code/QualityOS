@@ -168,6 +168,9 @@ qualityos:
     knowledge-base-reviews:
       initial-delay: PT14M
       interval: PT24H
+    analytics-export-retention:
+      initial-delay: PT16M
+      interval: PT24H
     monitor:
       interval: PT15M
   storage:

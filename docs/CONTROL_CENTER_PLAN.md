@@ -136,7 +136,7 @@ Each slice is usable, tested and its own PR into `dev`. A page joins the menu on
 | **3b** Sales | Leads to proposal, promotions, discount approval | A discount above its limit cannot reach a customer without its approvals, whoever writes to the database |
 | **3c** HR | Employees, leave and attendance first, then recruitment | Nobody decides their own leave, whoever writes to the database, and a manager never reads a report's personal file |
 | **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | Nobody accepts their own risk or reviews their own access, whoever writes to the database |
-| **3e** Analytics | Datasets, reports, exports | |
+| **3e** Analytics | Datasets, reports, exports | A dataset is read only through a role its owners opened it to, never by the one who asked, whoever writes to the database |
 | **4** Enterprise | SLA automation, configurable workflows, forecasting, report builder, department performance | |
 
 After each slice: backend, frontend, migration, isolation and browser tests, deliberate breakage of its access rules, an upgrade
@@ -433,6 +433,32 @@ is separate and protected.
   HR keeps them (12 months, changed by `CC_RECRUIT_SETTINGS`, the HR Manager, with the password again): name, contact
   details, resume, notes, scorecard notes and history. Their number, stage and dates remain for counts.
 - Not built: a careers page for applicants, sending offer letters, and interview calendars.
+
+## As built in 3e
+
+- **Datasets** (owner's decision of 3 December 2026): four, each a fixed, documented set of columns over Control Center
+  data. Customers and revenue (one row per organisation and month: plan, invoices raised and their total, promotion
+  discount and codes, payments received and failed); Usage (per organisation and month: users, facilities, storage,
+  inspections and attachments at the month's last count, against the plan's limits); Support (per ticket: category,
+  priority, severity, status, minutes to first response and to resolution, targets missed, articles linked); Sales (per
+  opportunity: stage, source, value, months created, expected and closed, days to close, lost reason, proposals and the
+  highest discount). Organisations and prospects appear by company name; no dataset has a person's name, email or phone.
+  Plans, billing cycles and statuses are as they are now, not as they were in the month.
+- **Opening one** (owner's decision, access rule 7): each dataset is owned by a permission: billing
+  (`PLATFORM_BILLING_MANAGE`) for revenue, customer management (`PLATFORM_CUSTOMER_MANAGE`) for usage, SLA management
+  (`CC_SLA_MANAGE`) for support, sales management (`CC_SALES_MANAGE`) for sales. `CC_DATASET_REQUEST` (Senior Data
+  Scientist, Business Administrator) asks for one to be opened to a role, with a reason; a holder of the owning
+  permission opens or refuses it, never whoever asked. Either side closes it. Reading also needs
+  `PLATFORM_ANALYTICS_VIEW`; a Super Admin reads all. Every step is audited and notified.
+- **Reports** (owner's decision): saved views of one dataset: conditions on columns, then either chosen columns of each
+  row or one figure (count, total, average, lowest, highest) for each value of a column, drawn as bars, or as a line when
+  grouped by month. Private, or shared with everyone the dataset is open to; only the maker changes one. Run over whole
+  months, up to 24, with the first 1,000 rows shown.
+- **Exports** (owner's decision): CSV of every row of a report, for `PLATFORM_ANALYTICS_EXPORT` holders the dataset is
+  open to, with a reason. Each is kept on record with its row count and audited; its file is downloadable by its maker
+  for seven days, then a daily job erases it.
+- Not built: forecasts and segments, a second grouping column, scheduled reports, and figures as they stood in a past
+  month (history of plans and statuses).
 
 ## As built in 3d-2
 

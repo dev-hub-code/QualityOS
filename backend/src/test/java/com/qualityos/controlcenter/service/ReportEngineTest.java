@@ -1,0 +1,109 @@
+package com.qualityos.controlcenter.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.qualityos.common.exception.BusinessRuleException;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.DatasetColumn;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Definition;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Filter;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Measure;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class ReportEngineTest {
+
+    private static final List<DatasetColumn> COLUMNS = List.of(
+            new DatasetColumn("month", "Month", "MONTH", ""),
+            new DatasetColumn("organisation", "Organisation", "TEXT", ""),
+            new DatasetColumn("invoiced", "Invoiced", "NUMBER", ""),
+            new DatasetColumn("missed", "Missed", "BOOLEAN", ""));
+
+    private static Map<String, Object> row(String month, String organisation, Object invoiced, boolean missed) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("month", month);
+        row.put("organisation", organisation);
+        row.put("invoiced", invoiced);
+        row.put("missed", missed);
+        return row;
+    }
+
+    private static final List<Map<String, Object>> ROWS = List.of(
+            row("2026-02", "Acme", 100, false), row("2026-01", "Acme", 50.5, true), row("2026-01", "Beta", null, false),
+            row("2026-02", "=cmd()", 30, true));
+
+    private static ReportEngine.Table run(Definition definition) {
+        return ReportEngine.run(ReportEngine.check(definition, COLUMNS), COLUMNS, ROWS);
+    }
+
+    @Test
+    void groupsByMonthInOrderAndAddsUp() {
+        ReportEngine.Table table = run(new Definition(null, null, "month", new Measure("SUM", "invoiced"), "LINE"));
+        assertThat(table.grouped()).isTrue();
+        assertThat(table.columns().get(1).label()).isEqualTo("Total invoiced");
+        assertThat(table.rows()).containsExactly(List.of("2026-01", new BigDecimal("50.5")),
+                List.of("2026-02", new BigDecimal("130")));
+        assertThat(table.sourceRows()).isEqualTo(4);
+    }
+
+    @Test
+    void ranksTextGroupsByTheirMeasureAndLeavesEmptyValuesOutOfAverages() {
+        ReportEngine.Table table = run(new Definition(null, null, "organisation", new Measure("AVG", "invoiced"), "BAR"));
+        assertThat(table.rows()).containsExactly(List.of("Acme", new BigDecimal("75.25")),
+                List.of("=cmd()", new BigDecimal("30.00")), java.util.Arrays.asList("Beta", null));
+        ReportEngine.Table counted = run(new Definition(null, null, "organisation", null, "BAR"));
+        assertThat(counted.rows().getFirst()).isEqualTo(List.of("Acme", BigDecimal.valueOf(2)));
+    }
+
+    @Test
+    void filtersByTypeAndShowsChosenColumns() {
+        ReportEngine.Table table = run(new Definition(List.of("organisation", "invoiced"),
+                List.of(new Filter("invoiced", "GTE", "50"), new Filter("missed", "EQ", "false")), null, null, null));
+        assertThat(table.grouped()).isFalse();
+        assertThat(table.rows()).containsExactly(List.of("Acme", 100));
+        ReportEngine.Table words = run(new Definition(List.of("organisation"),
+                List.of(new Filter("organisation", "CONTAINS", "ACM"), new Filter("month", "LT", "2026-02")), null, null,
+                null));
+        assertThat(words.rows()).containsExactly(List.of("Acme"));
+        ReportEngine.Table empty = run(new Definition(List.of("organisation"),
+                List.of(new Filter("invoiced", "EMPTY", null)), null, null, null));
+        assertThat(empty.rows()).containsExactly(List.of("Beta"));
+    }
+
+    @Test
+    void refusesWhatTheDatasetCannotAnswer() {
+        assertThatThrownBy(() -> run(new Definition(List.of("email"), null, null, null, null)))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("no column email");
+        assertThatThrownBy(() -> run(new Definition(null, null, "organisation", new Measure("SUM", "organisation"), null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> run(new Definition(null, null, "organisation", null, "LINE")))
+                .hasMessageContaining("month or a date");
+        assertThatThrownBy(() -> run(new Definition(null, null, null, null, "BAR")))
+                .hasMessageContaining("grouped");
+        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("organisation", "GT", "A")), null, null, null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("invoiced", "EQ", "lots")), null, null, null)))
+                .hasMessageContaining("number");
+    }
+
+    @Test
+    void writesCsvThatASpreadsheetWillNotRun() {
+        String csv = ReportEngine.csv(run(new Definition(List.of("organisation", "invoiced", "missed"), null, null, null, null)));
+        assertThat(csv.lines().toList()).containsExactly("\"Organisation\",\"Invoiced\",\"Missed\"", "\"Acme\",100,false",
+                "\"Acme\",50.5,true", "\"Beta\",,false", "\"'=cmd()\",30,true");
+    }
+
+    @Test
+    void periodsAreWholeMonthsAndAtMostTwoYears() {
+        assertThat(DatasetService.period(LocalDate.of(2026, 1, 15), LocalDate.of(2026, 2, 3)))
+                .containsExactly(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 28));
+        assertThatThrownBy(() -> DatasetService.period(LocalDate.of(2024, 1, 1), LocalDate.of(2026, 1, 1)))
+                .hasMessageContaining("24 months");
+        assertThatThrownBy(() -> DatasetService.period(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 1, 1)))
+                .hasMessageContaining("ends before");
+    }
+}

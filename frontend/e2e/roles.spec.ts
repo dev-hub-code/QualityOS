@@ -25,7 +25,7 @@ test("a default role is copied, changed and used, with no release", async ({ pag
   await engineer.getByRole("button", { name: "Copy" }).click();
   let dialog = page.getByRole("dialog");
   const code = `TRIAGE_${id}`.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
-  await dialog.getByLabel("Code").fill(code);
+  await dialog.getByRole("textbox", { name: /^Code/ }).fill(code);
   await dialog.getByLabel("Name", { exact: true }).fill(`Triage ${id}`);
   await expect(dialog.getByRole("checkbox", { name: /Work on tickets/ })).toBeChecked();
   await dialog.getByRole("checkbox", { name: /Work on tickets/ }).uncheck();
@@ -60,4 +60,41 @@ test("a default role is copied, changed and used, with no release", async ({ pag
   await expect(colleague.getByRole("heading", { name: "Billing", exact: true })).toBeVisible();
   await expect(menu.getByRole("link", { name: "Invoices" })).toBeVisible();
   await context.close();
+});
+
+test("a Super Admin marks a role privileged, so that only Super Admins give it", async ({ page }) => {
+  const id = unique();
+  const email = `ceiling-${id}@example.com`;
+  await signUp(page, email);
+  makePlatformAdmin(email);
+  await page.goto("/platform/roles");
+
+  // Access-control permissions make a role privileged on their own.
+  const billing = page.getByRole("row").filter({ hasText: "BILLING_ADMIN" });
+  await expect(billing).toContainText("Privileged: only a Super Admin gives it");
+  await expect(billing.getByRole("button", { name: "Mark privileged" })).toBeVisible();
+
+  const engineer = page.getByRole("row").filter({ hasText: "SUPPORT_ENGINEER" }).filter({ hasNotText: "SENIOR" });
+  await engineer.getByRole("button", { name: "Copy" }).click();
+  let dialog = page.getByRole("dialog");
+  const code = `DESK_${id}`.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+  await dialog.getByRole("textbox", { name: /^Code/ }).fill(code);
+  await dialog.getByLabel("Name", { exact: true }).fill(`Desk ${id}`);
+  await dialog.getByLabel("Reason").fill("A desk role");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  const desk = page.getByRole("row").filter({ hasText: code });
+  await expect(desk).not.toContainText("Privileged");
+
+  await desk.getByRole("button", { name: "Mark privileged" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Reason").fill("Opens customer data");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(desk).toContainText("Privileged: only a Super Admin gives it");
+
+  await desk.getByRole("button", { name: "Unmark privileged" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Reason").fill("Ordinary after all");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(desk).not.toContainText("Privileged");
 });

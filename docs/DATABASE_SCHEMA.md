@@ -301,6 +301,11 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V33** adds the assignment ceiling: `permissions.privileged` (eight access-control permissions), `roles.privileged` (marked
+by a Super Admin) and `role_privileged()`. `may_grant` refuses a privileged role to anyone but a Super Admin; access reviews
+use `may_grant_within`, the check without the ceiling. `employee_roles` gains `ceiling_flagged_at`, `ceiling_kept_by` and
+`ceiling_kept_at`, listing privileged roles given by someone other than a Super Admin until one keeps or removes them.
+
 **V32** adds promotion codes: `promotions` (`PR-000001`; a check that nobody makes live a code they wrote or changed)
 and `promotion_redemptions` (each invoice a code was used on, with the organisation's name and the invoice's status, kept
 by a trigger on `subscription_invoices` so uses are counted without reading other organisations' invoices).

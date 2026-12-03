@@ -182,6 +182,12 @@ The database holds these rules, whatever the application does:
 - Nobody gives, takes away or edits a permission they do not hold. Someone who holds more than you is not yours to change,
   deactivate or bring back.
 - Only a Super Admin makes a Super Admin, and the last one cannot leave or be demoted.
+- Only a Super Admin gives, takes away or changes a **privileged** role, invites someone into one, or deactivates someone
+  who holds one. A role is privileged when it holds a permission that controls access (managing roles, operators, HR
+  roles, decision rules or access reviews, signing accounts out, security policy, or managing billing), or when a Super
+  Admin marks it so on the Roles page. By default Billing Admin, Security Manager and HR Manager are privileged. An access
+  review still takes one away, so reviews keep working. Super Admins see, on the Roles page, anyone holding a privileged
+  role that someone else gave them, and keep or remove each.
 - A role given to someone ends rather than disappears, so who could do what on a day can be answered.
 - A role change needs the password again and a reason. Its event is written in the same step, in `control_center.audit_events`,
   which no customer can read and the application cannot write to directly.

@@ -71,8 +71,4 @@ public final class KnowledgeBaseDtos {
     public record LinkRequest(@NotNull Boolean linked) {
     }
 
-    /** What a customer reads: published customer articles only. */
-    public record HelpArticle(UUID id, String number, String title, String summary, String body, String category,
-            String categoryName, Instant publishedAt) {
-    }
 }

@@ -12,7 +12,6 @@ import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.CareRequest;
 import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.DecideRequest;
 import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.Discarded;
 import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.DraftRequest;
-import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.HelpArticle;
 import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.TicketArticle;
 import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.Version;
 import com.qualityos.controlcenter.dto.KnowledgeBaseDtos.WriteRequest;
@@ -48,10 +47,6 @@ public class KnowledgeBaseService {
             instant(rows, "created_at"), instant(rows, "updated_at"), rows.getLong("version"),
             rows.getBoolean("owned"));
 
-    private static final RowMapper<HelpArticle> HELP = (rows, row) -> new HelpArticle(uuid(rows, "id"),
-            rows.getString("number"), rows.getString("title"), rows.getString("summary"),
-            column(rows, "body"), rows.getString("category"), rows.getString("category_name"),
-            instant(rows, "published_at"));
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -147,22 +142,6 @@ public class KnowledgeBaseService {
         return told == null ? 0 : told;
     }
 
-    // What customers read
-
-    public PageResponse<HelpArticle> help(String category, String search, int page, int size) {
-        List<Long> total = new ArrayList<>();
-        List<HelpArticle> items = tx.execute(state -> jdbc.query(
-                "SELECT * FROM control_center.kb_help_page(?, ?, ?, ?)", (rows, row) -> {
-                    total.add(rows.getLong("total"));
-                    return HELP.mapRow(rows, row);
-                }, category, search, size, offset(page, size)));
-        return page(items, total, page, size);
-    }
-
-    public HelpArticle helpArticle(UUID id) {
-        return tx.execute(state -> jdbc.query("SELECT * FROM control_center.kb_help_get(?)", HELP, id)).stream()
-                .findFirst().orElseThrow(() -> new ResourceNotFoundException("Article", id.toString()));
-    }
 
     private String call(String sql, Object... arguments) {
         String outcome = tx.execute(state -> jdbc.queryForObject(sql, String.class, arguments));
@@ -204,14 +183,6 @@ public class KnowledgeBaseService {
         return (int) Math.min((long) page * size, Integer.MAX_VALUE);
     }
 
-    private static String column(ResultSet rows, String column) throws SQLException {
-        for (int index = 1; index <= rows.getMetaData().getColumnCount(); index++) {
-            if (column.equals(rows.getMetaData().getColumnName(index))) {
-                return rows.getString(index);
-            }
-        }
-        return null;
-    }
 
     private static UUID uuid(ResultSet rows, String column) throws SQLException {
         return rows.getObject(column, UUID.class);

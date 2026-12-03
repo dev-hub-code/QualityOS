@@ -23,10 +23,10 @@ test("support writes an article, another publishes it, and it helps a customer's
   await write.getByLabel("Summary, in a line or two").fill("Use the CSV template from the import page.");
   await write.getByLabel("Article").fill("Download the template, fill one row per material, then upload it.");
   await write.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   const articleUrl = page.url();
   await page.getByRole("button", { name: "Ask to publish" }).click();
-  await expect(page.getByRole("heading", { name: "Waiting to be published" })).toBeVisible();
+  await expect(page.getByText("Waiting to be published", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
 
   const senior = await (await browser.newContext()).newPage();

@@ -165,6 +165,9 @@ qualityos:
     sign-in-retention:
       initial-delay: PT12M
       interval: PT24H
+    knowledge-base-reviews:
+      initial-delay: PT14M
+      interval: PT24H
     monitor:
       interval: PT15M
   storage:

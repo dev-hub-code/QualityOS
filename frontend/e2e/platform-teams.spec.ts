@@ -3,7 +3,7 @@ import { signUp, unique } from "./helpers";
 import { makePlatformAdmin } from "./operators";
 
 const TEAMS: [team: string, role: string, start: RegExp, menu: string[], closed: string][] = [
-  ["Support", "SUPPORT_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Organisations", "Subscriptions", "Trials", "Usage", "Announcements", "Support", "Support settings", "Email log", "Incidents"], "/platform/invoices"],
+  ["Support", "SUPPORT_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Organisations", "Subscriptions", "Trials", "Usage", "Announcements", "Support", "Knowledge base", "Support settings", "Email log", "Incidents"], "/platform/invoices"],
   ["Sales", "SALES_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Organisations", "Subscriptions", "Trials", "Usage", "Pipeline", "Leads", "Plans", "Features", "Incidents"], "/platform/payments"],
   ["Finance", "BILLING_ADMIN", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Organisations", "Subscriptions", "Trials", "Plans", "Invoices", "Payments", "Features", "Notifications", "Incidents"], "/platform/usage"],
   ["Security", "SECURITY_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Incidents", "Vulnerabilities", "Sign-ins", "Access reviews", "Operators", "Roles", "Audit log"], "/platform/organisations"],

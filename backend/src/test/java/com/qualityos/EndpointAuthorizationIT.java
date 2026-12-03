@@ -61,6 +61,9 @@ class EndpointAuthorizationIT extends AbstractIntegrationTest {
             "GET /api/v1/support/tickets/{id}/messages",
             "POST /api/v1/support/tickets",
             "POST /api/v1/support/tickets/{id}/replies",
+            // Any member reads the help articles support publishes for customers; nothing else of the knowledge base.
+            "GET /api/v1/support/articles",
+            "GET /api/v1/support/articles/{id}",
             // The parent record decides, in AttachmentService.
             "DELETE /api/v1/attachments/{id}",
             "GET /api/v1/attachments",

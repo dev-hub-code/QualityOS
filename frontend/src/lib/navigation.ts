@@ -577,6 +577,12 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Operations",
     items: [
       { label: "Support", href: "/platform/support", icon: LifeBuoy, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },
+      {
+        label: "Knowledge base",
+        href: "/platform/knowledge-base",
+        icon: BookOpen,
+        anyPermission: ["PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "CC_KB_PUBLISH"],
+      },
       { label: "Support settings", href: "/platform/support-settings", icon: Clock, anyPermission: ["CC_SLA_MANAGE"] },
       { label: "Notifications", href: "/platform/notifications", icon: Bell, anyPermission: ["PLATFORM_BILLING_VIEW"] },
       { label: "Email log", href: "/platform/email-logs", icon: Mail, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },

@@ -4063,3 +4063,79 @@ export interface RecruitmentPerson {
   fullName: string;
   department: string | null;
 }
+
+/** Title and text are the published version's, or the draft's before it was first published. */
+export interface KbArticle {
+  id: string;
+  number: string;
+  title: string;
+  summary: string | null;
+  body: string;
+  audience: string;
+  category: string;
+  categoryName: string;
+  status: string;
+  revision: number | null;
+  publishedAt: string | null;
+  workingStatus: string | null;
+  workingRevision: number | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  reviewMonths: number;
+  reviewDueOn: string | null;
+  retiredAt: string | null;
+  retiredNote: string | null;
+  tickets: number;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  /** The reader owns it, and so says when it has been reviewed. */
+  owned: boolean;
+}
+
+export interface KbVersion {
+  id: string;
+  revision: number;
+  title: string;
+  summary: string | null;
+  body: string;
+  audience: string;
+  category: string;
+  status: string;
+  startedBy: string;
+  editedBy: string;
+  submittedAt: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  mine: boolean;
+}
+
+export interface KbArticleDetail {
+  article: KbArticle;
+  versions: KbVersion[];
+}
+
+export interface KbTicketArticle {
+  id: string;
+  number: string;
+  title: string;
+  summary: string | null;
+  audience: string;
+  categoryName: string;
+  linked: boolean;
+  tickets: number;
+}
+
+export interface HelpArticle {
+  id: string;
+  number: string;
+  title: string;
+  summary: string | null;
+  body: string | null;
+  category: string;
+  categoryName: string;
+  publishedAt: string;
+}

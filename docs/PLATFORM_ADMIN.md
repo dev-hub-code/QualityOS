@@ -248,6 +248,14 @@ budget can be given at once; above it, HR approves it first. When a hire's joini
 from their candidate page; Control Center access is still given separately. Candidates not hired are erased after the
 months HR sets (12 to begin with). See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c-2).
 
+### Promotion codes
+
+The Sales Manager writes a code under Sales, **Promotion codes**: a percentage off (up to 50), the days it can be used,
+how many uses in all, and optionally which plans and billing periods. Someone in billing makes it live, never one they
+wrote. Customers enter it on their billing page before choosing a plan; it comes off that first invoice only, and each
+organisation uses a code once. Pause, resume or end a live code there, and see every invoice it was used on. See
+[what was built](CONTROL_CENTER_PLAN.md#as-built-in-3b-2).
+
 ### Knowledge base
 
 Support writes articles under Support, **Knowledge base**, for the team or for customers, and asks for each to be

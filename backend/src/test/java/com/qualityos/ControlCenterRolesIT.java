@@ -129,14 +129,14 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "CC_SLA_MANAGE", "CC_TASK_CREATE", "CC_TICKET_ASSIGN", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
                 "PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "PLATFORM_USAGE_VIEW");
         assertThat(allows.get("SALES_MANAGER"))
-                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_DISCOUNT_APPROVE", "CC_SALES_MANAGE",
-                        "CC_SALES_VIEW_ALL", "CC_SALES_WORK", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW",
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_DISCOUNT_APPROVE", "CC_PROMOTION_MANAGE",
+                        "CC_SALES_MANAGE", "CC_SALES_VIEW_ALL", "CC_SALES_WORK", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW",
                         "PLATFORM_USAGE_VIEW");
         // Since V26 the sales desk: executives their own, seniors read everyone's.
         assertThat(allows.get("SALES_EXECUTIVE")).contains("CC_SALES_WORK")
                 .doesNotContain("CC_SALES_VIEW_ALL", "CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE");
         assertThat(allows.get("SENIOR_SALES_EXECUTIVE")).contains("CC_SALES_WORK", "CC_SALES_VIEW_ALL")
-                .doesNotContain("CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE");
+                .doesNotContain("CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE", "CC_PROMOTION_MANAGE");
         assertThat(allows.get("SECURITY_MANAGER"))
                 .containsExactly("CC_ACCESS_REVIEW", "CC_ACCESS_REVIEW_MANAGE", "CC_ACCOUNT_SIGN_OUT", "CC_APPROVAL_REQUEST",
                         "CC_APPROVE",

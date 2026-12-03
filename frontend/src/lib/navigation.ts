@@ -11,6 +11,7 @@ import {
   UserCheck,
   Handshake,
   Percent,
+  TicketPercent,
   UserPlus,
   BookOpen,
   Boxes,
@@ -537,6 +538,12 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
     items: [
       { label: "Pipeline", href: "/platform/sales", icon: Handshake, anyPermission: ["CC_SALES_WORK", "CC_SALES_VIEW_ALL"] },
       { label: "Leads", href: "/platform/sales/leads", icon: UserPlus, anyPermission: ["CC_SALES_WORK", "CC_SALES_VIEW_ALL"] },
+      {
+        label: "Promotion codes",
+        href: "/platform/promotions",
+        icon: TicketPercent,
+        anyPermission: ["CC_PROMOTION_MANAGE", "PLATFORM_BILLING_VIEW", "PLATFORM_BILLING_MANAGE", "CC_SALES_VIEW_ALL"],
+      },
       {
         label: "Discount limits",
         href: "/platform/sales-settings",

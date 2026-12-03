@@ -74,6 +74,7 @@ public final class Permissions {
     public static final String CC_TICKET_ASSIGN = "CC_TICKET_ASSIGN";
     public static final String CC_SLA_MANAGE = "CC_SLA_MANAGE";
     public static final String CC_KB_PUBLISH = "CC_KB_PUBLISH";
+    public static final String CC_PROMOTION_MANAGE = "CC_PROMOTION_MANAGE";
     public static final String CC_HR_RECORD_VIEW = "CC_HR_RECORD_VIEW";
     public static final String CC_HR_RECORD_MANAGE = "CC_HR_RECORD_MANAGE";
     public static final String CC_HR_PAY_MANAGE = "CC_HR_PAY_MANAGE";
@@ -201,6 +202,11 @@ public final class Permissions {
         public static final String CC_SLA_MANAGE = "hasAuthority('CC_SLA_MANAGE')";
         public static final String CC_TICKET_ASSIGN = "hasAuthority('CC_TICKET_ASSIGN')";
         public static final String CC_KB_PUBLISH = "hasAuthority('CC_KB_PUBLISH')";
+        public static final String CC_PROMOTION_MANAGE = "hasAuthority('CC_PROMOTION_MANAGE')";
+        /** Whoever writes promotion codes, billing, and whoever reads all of sales. */
+        public static final String CC_PROMOTION_READ = "hasAnyAuthority('CC_PROMOTION_MANAGE', 'PLATFORM_BILLING_VIEW', "
+                + "'PLATFORM_BILLING_MANAGE', 'CC_SALES_VIEW_ALL')";
+        public static final String CC_PROMOTION_STATE = "hasAnyAuthority('CC_PROMOTION_MANAGE', 'PLATFORM_BILLING_MANAGE')";
         /** Everyone in support reads the knowledge base, customer articles and internal ones. */
         public static final String CC_KB_READ =
                 "hasAnyAuthority('PLATFORM_SUPPORT_VIEW', 'PLATFORM_SUPPORT_WORK', 'CC_KB_PUBLISH')";

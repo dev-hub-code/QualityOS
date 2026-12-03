@@ -248,6 +248,14 @@ budget can be given at once; above it, HR approves it first. When a hire's joini
 from their candidate page; Control Center access is still given separately. Candidates not hired are erased after the
 months HR sets (12 to begin with). See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c-2).
 
+### Knowledge base
+
+Support writes articles under Support, **Knowledge base**, for the team or for customers, and asks for each to be
+published; a Senior Support Engineer or the Support Manager publishes it, never one they wrote. A ticket offers the
+articles of its category: link those that helped, or send a customer article in a reply. Customers search published
+customer articles on their Support page. Each article's owner is told when it is due for review, every 6 months unless
+changed. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3a-2).
+
 ### Sign-ins
 
 Every attempt to sign in to any account is listed under Security, **Sign-ins**, with its address and device. Security is

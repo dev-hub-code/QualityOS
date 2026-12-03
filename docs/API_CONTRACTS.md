@@ -599,6 +599,24 @@ openings' candidates, an interviewer the candidates they interview. Anyone else 
 | `GET` / `PUT /api/v1/control-center/recruitment/settings` | recruiting / `CC_RECRUIT_SETTINGS`, step-up | `{ version, retentionMonths, reason }` |
 | `GET /api/v1/control-center/recruitment/people` | recruiting | Employees to name as hiring manager, referrer or interviewer |
 
+## Control Center knowledge base
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/knowledge-base?view=PUBLISHED\|WORKING\|REVIEW\|DUE\|ALL&audience=&category=&search=` | support reader | Articles |
+| `POST /api/v1/control-center/knowledge-base` | `PLATFORM_SUPPORT_WORK` | `{ title, summary, body, audience: INTERNAL\|CUSTOMER, category }`; a new draft |
+| `GET /api/v1/control-center/knowledge-base/{id}` | support reader | `{ article, versions }`; `owned` when the reader owns it, `mine` on versions they wrote |
+| `PUT /api/v1/control-center/knowledge-base/{id}/draft` | `PLATFORM_SUPPORT_WORK` | `{ version, title, summary, body, audience, category }`; starts a draft from the published version if needed |
+| `POST /api/v1/control-center/knowledge-base/{id}/submit` / `discard` | `PLATFORM_SUPPORT_WORK` | `{ version }`; discard answers `{ gone }` |
+| `POST /api/v1/control-center/knowledge-base/{id}/decision` | `CC_KB_PUBLISH`, not the writer | `{ version, decision: PUBLISH\|RETURN, note }`; returning needs a note |
+| `PUT /api/v1/control-center/knowledge-base/{id}/care` | `CC_KB_PUBLISH` | `{ version, ownerId, reviewMonths: 1..24 }` |
+| `POST /api/v1/control-center/knowledge-base/{id}/reviewed` | the owner or `CC_KB_PUBLISH` | `{ version }`; next review from today |
+| `POST /api/v1/control-center/knowledge-base/{id}/retire` | `CC_KB_PUBLISH` | `{ version, note }` |
+| `GET /api/v1/control-center/knowledge-base/tickets/{ticketId}` | support reader | Linked articles, then published ones of the ticket's category |
+| `PUT /api/v1/control-center/knowledge-base/tickets/{ticketId}/articles/{articleId}` | `PLATFORM_SUPPORT_WORK` | `{ linked }`; only a published article |
+| `GET /api/v1/support/articles?category=&search=` | any member | Published customer articles |
+| `GET /api/v1/support/articles/{id}` | any member | One, with its text; 404 for anything else |
+
 ## Control Center sign-in monitoring
 
 | Method and path | Needs | Purpose |

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { HelpArticles } from "@/components/help-articles";
 import { PageHeader, QueryState, RecordLink, StatusBadge } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export default function SupportPage() {
       >
         <Button onClick={() => setRaising(true)}>New request</Button>
       </PageHeader>
+      <HelpArticles />
       {!data ? (
         <QueryState error={error} />
       ) : data.length === 0 ? (

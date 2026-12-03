@@ -301,6 +301,11 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V31** adds the knowledge base: `kb_articles` (`KB-000001`, with owner, review interval and next review),
+`kb_versions` (every version; at most one published and one being worked on, and a check that nobody publishes what
+they wrote) and `kb_ticket_links`. Adds `CC_KB_PUBLISH` for the Senior Support Engineer and Support Manager, and three
+notification types. Customers read published customer articles through `kb_help_page` and `kb_help_get` only.
+
 **V30** adds sign-in monitoring: `sign_ins` (every attempt to sign in with its address and device; the application role
 may only insert), `control_center.sign_in_alerts` (`SA-000001`, raised by a trigger on `sign_ins`),
 `control_center.sign_in_settings` (alert counts and how many days sign-ins are kept) and `users.sessions_ended_at`

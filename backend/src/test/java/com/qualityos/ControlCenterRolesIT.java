@@ -125,8 +125,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
 
         // The four that were renamed allow what they did before, since V22 and V23 starting tasks and asking for approvals,
         // and since V25 running the support desk.
-        assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_SLA_MANAGE",
-                "CC_TASK_CREATE", "CC_TICKET_ASSIGN", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
+        assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_KB_PUBLISH",
+                "CC_SLA_MANAGE", "CC_TASK_CREATE", "CC_TICKET_ASSIGN", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
                 "PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "PLATFORM_USAGE_VIEW");
         assertThat(allows.get("SALES_MANAGER"))
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_DISCOUNT_APPROVE", "CC_SALES_MANAGE",
@@ -143,6 +143,9 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                         "CC_RISK_ACCEPT", "CC_ROLE_VIEW", "CC_SECURITY_MANAGE", "CC_SECURITY_POLICY_MANAGE",
                         "CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW",
                         "PLATFORM_SECOND_FACTOR_RESET");
+        // Since V31: seniors publish knowledge base articles; engineers write them.
+        assertThat(allows.get("SENIOR_SUPPORT_ENGINEER")).contains("CC_KB_PUBLISH", "PLATFORM_SUPPORT_WORK");
+        assertThat(allows.get("SUPPORT_ENGINEER")).contains("PLATFORM_SUPPORT_WORK").doesNotContain("CC_KB_PUBLISH");
         // Since V28: engineers work incidents and vulnerabilities; accepting risk and the deadlines stay with the manager.
         assertThat(allows.get("SECURITY_ENGINEER")).contains("CC_SECURITY_VIEW", "CC_SECURITY_WORK")
                 .doesNotContain("CC_SECURITY_MANAGE", "CC_RISK_ACCEPT", "CC_ACCESS_REVIEW");

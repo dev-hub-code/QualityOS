@@ -281,6 +281,26 @@ is separate and protected.
   has since lost access. Emails go from the staff organisation and are logged with the other emails.
 - Not built: a live stream for the Control Center bell, daily digests, and due-date reminders.
 
+## As built in 3a-2
+
+- **Who reads** (owner's decision of 3 December 2026): each article is for support only or for customers, in one of the
+  ticket categories. Everyone in support reads all of them in the Control Center. Any member of an organisation reads the
+  published customer articles in the app, searched from their Support page before they ask, and nothing else of the
+  knowledge base.
+- **Publishing** (owner's decision): whoever works on tickets (`PLATFORM_SUPPORT_WORK`) writes a draft and asks for it to
+  be published. `CC_KB_PUBLISH` (Senior Support Engineer, Support Manager) publishes it or returns it with a note, never
+  one they started or last changed, which a database check holds too. Changing a published article makes a new draft;
+  the published version stays until the change is published. Every version is kept. A draft never published goes
+  entirely when thrown away; a publisher retires an article with a reason, and customers no longer see it.
+- **Tickets** (owner's decision): a ticket shows the articles linked to it, then the published ones of its category.
+  Support links and unlinks them, and sends a customer article to the customer in a reply, which links it. Each article
+  counts the tickets it helped with.
+- **Keeping them right** (owner's decision): publishing names an owner (whoever started it, unless a publisher names
+  someone else) and sets the next review 6 months on, changed per article from 1 to 24 by a publisher. A daily job tells
+  the owner once when it falls due; the owner or a publisher marks it still right, which counts the next review from
+  that day. Articles due show under Due for review.
+- Not built: images and formatting in articles, which are plain text, and articles in more than one language.
+
 ## As built in 3a
 
 - **Scope** (owner's decision of 3 December 2026): triage, assignment and service levels now; the knowledge base is its own
@@ -302,7 +322,7 @@ is separate and protected.
   `CC_TICKET_ASSIGN`. Three notification types join: a ticket given to me, a customer's reply on my ticket, a missed target.
 - `CC_SLA_MANAGE` (Support Manager) changes service levels, hours and holidays, with the password again and a reason; each
   change is audited. Changes apply to clocks from then on: due times already set do not move.
-- Not built: the knowledge base (next), categories edited in the app, and escalating a missed target into Escalations.
+- Not built: categories edited in the app, and escalating a missed target into Escalations. The knowledge base came in 3a-2.
 
 ## As built in 3b
 

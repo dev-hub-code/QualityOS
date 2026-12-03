@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { TicketArticles } from "@/components/platform/knowledge-base-parts";
 import { Details, PageHeader, QueryState, RecordLink, Section, StatusBadge, useRefresh } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
@@ -253,6 +254,11 @@ export default function SupportTicketPage() {
         <Assignment ticket={ticket} />
       </div>
       <Conversation ticket={ticket} />
+      <TicketArticles
+        ticketId={ticket.id}
+        replyPath={`/platform/support/tickets/${ticket.id}`}
+        mayReply={ticket.raisedByCustomer && ticket.status !== "CLOSED"}
+      />
       <History id={ticket.id} />
     </div>
   );

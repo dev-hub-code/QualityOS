@@ -63,10 +63,10 @@ test("a dataset opened by its owners is reported on, charted and exported", asyn
   await analyst.getByRole("link", { name: "New report" }).click();
   await expect(analyst.getByLabel("Dataset", { exact: true })).toHaveValue("CUSTOMERS");
   await analyst.getByLabel("A figure for each value of a column").check();
-  await analyst.getByLabel("For each").selectOption("month");
+  await analyst.getByLabel("For each", { exact: true }).selectOption("month");
   await analyst.getByLabel("Figure", { exact: true }).selectOption("SUM");
   await analyst.getByLabel("Of", { exact: true }).selectOption("invoiced");
-  await analyst.getByLabel("Chart").selectOption("LINE");
+  await analyst.getByLabel("Chart", { exact: true }).selectOption("LINE");
   await analyst.getByRole("button", { name: "Preview" }).click();
   await expect(analyst.getByText(/rows of the dataset from/)).toBeVisible();
   await expect(analyst.getByRole("img", { name: /Total invoiced by month/ })).toBeVisible();

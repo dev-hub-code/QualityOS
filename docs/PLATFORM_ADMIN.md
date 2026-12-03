@@ -248,6 +248,14 @@ budget can be given at once; above it, HR approves it first. When a hire's joini
 from their candidate page; Control Center access is still given separately. Candidates not hired are erased after the
 months HR sets (12 to begin with). See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c-2).
 
+### Sign-ins
+
+Every attempt to sign in to any account is listed under Security, **Sign-ins**, with its address and device. Security is
+alerted when an operator signs in from somewhere new or without an authenticator, when an account is locked, and when one
+address fails against many accounts. Acknowledge an alert, dismiss it with a reason, or make an incident of it. The
+Security Manager can sign an account out everywhere from an alert, which ends its sessions at once. Sign-ins are kept
+90 days. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3d-2).
+
 ### Security incidents, vulnerabilities and access reviews
 
 Everyone in the Control Center has **Incidents** under Security: report anything that may put us or a customer at risk,

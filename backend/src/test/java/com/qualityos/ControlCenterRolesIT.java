@@ -138,7 +138,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         assertThat(allows.get("SENIOR_SALES_EXECUTIVE")).contains("CC_SALES_WORK", "CC_SALES_VIEW_ALL")
                 .doesNotContain("CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE");
         assertThat(allows.get("SECURITY_MANAGER"))
-                .containsExactly("CC_ACCESS_REVIEW", "CC_ACCESS_REVIEW_MANAGE", "CC_APPROVAL_REQUEST", "CC_APPROVE",
+                .containsExactly("CC_ACCESS_REVIEW", "CC_ACCESS_REVIEW_MANAGE", "CC_ACCOUNT_SIGN_OUT", "CC_APPROVAL_REQUEST",
+                        "CC_APPROVE",
                         "CC_RISK_ACCEPT", "CC_ROLE_VIEW", "CC_SECURITY_MANAGE", "CC_SECURITY_POLICY_MANAGE",
                         "CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW",
                         "PLATFORM_SECOND_FACTOR_RESET");

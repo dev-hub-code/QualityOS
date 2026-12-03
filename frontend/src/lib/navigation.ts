@@ -612,6 +612,12 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
         anyPermission: ["CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_SECURITY_MANAGE"],
       },
       {
+        label: "Sign-ins",
+        href: "/platform/security/sign-ins",
+        icon: KeyRound,
+        anyPermission: ["CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_SECURITY_MANAGE"],
+      },
+      {
         label: "Access reviews",
         href: "/platform/access-reviews",
         icon: UserCheck,

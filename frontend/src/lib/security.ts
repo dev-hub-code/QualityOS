@@ -80,3 +80,40 @@ export function dueLabel(day: string, today: string): string {
 export function progress(decided: number, items: number): number {
   return items === 0 ? 100 : Math.floor((decided / items) * 100);
 }
+
+export const SIGN_IN_OUTCOME_LABEL: Record<string, string> = {
+  SUCCESS: "Signed in",
+  WRONG_PASSWORD: "Wrong password",
+  WRONG_CODE: "Wrong code",
+  LOCKED: "Refused: locked",
+  DISABLED: "Refused: disabled",
+  UNKNOWN_ACCOUNT: "No such account",
+};
+
+export const SIGN_IN_FILTER_OPTIONS = [
+  { value: "", label: "Every sign-in" },
+  { value: "FAILED", label: "Failed" },
+  { value: "SUCCESS", label: "Signed in" },
+];
+
+export const ALERT_RULE_LABEL: Record<string, string> = {
+  NEW_DEVICE: "Operator somewhere new",
+  NO_SECOND_FACTOR: "Operator without an authenticator",
+  ACCOUNT_LOCKED: "Account locked",
+  STUFFING: "One address, many accounts",
+};
+
+export const ALERT_STATUS_LABEL: Record<string, string> = {
+  OPEN: "Open",
+  ACKNOWLEDGED: "Acknowledged",
+  DISMISSED: "Dismissed",
+  ESCALATED: "Made an incident",
+};
+
+/** How a sign-in reads in a list: its outcome, and whether it locked the account or used an authenticator. */
+export function signInSummary(outcome: string, secondFactor: boolean, lockedAccount: boolean): string {
+  const label = SIGN_IN_OUTCOME_LABEL[outcome] ?? outcome;
+  if (lockedAccount) return `${label}, account locked`;
+  if (outcome === "SUCCESS") return secondFactor ? `${label} with authenticator` : label;
+  return label;
+}

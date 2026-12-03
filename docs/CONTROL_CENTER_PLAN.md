@@ -58,7 +58,7 @@ present system were checked in the code and in a running database at V18. "Today
 | Organisation, plan and billing figures | `platform_dashboard`, `platform_analytics` | Failed payments and funnel figures |
 | Customer tickets | `support_tickets`, and the customer's own screens | Category, priority, severity, assignee, escalation, SLA, knowledge base |
 | Controlled access to customer data | Support grants: given by the customer, time-limited, every view recorded | The same process for security investigations |
-| Sign-in monitoring | `USER_LOGGED_IN` and `LOGIN_FAILED` audit rows with address, `login_failures` | Detection rules; sessions record no address or device today |
+| Sign-in monitoring | Built in 3d-2: every sign-in with its address and device, four alert rules, signing out everywhere | Location of an address, and rules beyond the four |
 | Departments, employees, tasks, approvals, sales, HR, vulnerabilities | None | All of it |
 | Promotions and discounts | None: no such concept exists | All of it |
 | Product usage by feature | Usage counts only | Event collection, if wanted |
@@ -372,6 +372,26 @@ is separate and protected.
   details, resume, notes, scorecard notes and history. Their number, stage and dates remain for counts.
 - Not built: a careers page for applicants, sending offer letters, and interview calendars.
 
+## As built in 3d-2
+
+- **What is recorded** (owner's decision of 3 December 2026): every attempt to sign in to any account, customers' as well
+  as operators': who (or the email tried, for no such account), the outcome (signed in, wrong password, wrong code,
+  refused as locked or disabled), whether an authenticator was used, whether it locked the account, the address, and the
+  device as a browser and system ("Chrome on Windows"). Confirming a password while signed in is not a sign-in. The
+  application can only add to `sign_ins`; security reads it. Of a customer account, security sees its email, status,
+  sessions and how many organisations it belongs to, and nothing of their data.
+- **Alerts** (owner's decision): the database raises them as sign-ins are added, and tells everyone who works on
+  security. An operator signing in from an address or device they have not signed in from before (their first sign-in on
+  record is where they start); an operator signing in without an authenticator; any account locked; and one address
+  failing against 10 or more accounts within 15 minutes. Each rule keeps one open alert per account or address.
+  `CC_SECURITY_POLICY_MANAGE` (Security Manager) changes the counts, with the password again.
+- **Dealing with them** (owner's decision): `CC_SECURITY_WORK` acknowledges an alert, dismisses it with a reason, or
+  makes an incident of it (unauthorised access, at the severity chosen). `CC_ACCOUNT_SIGN_OUT` (Security Manager) signs
+  any account out everywhere with a reason and the password again: its refresh tokens are revoked and access tokens issued
+  before then are refused at once, audited.
+- **Keeping them** (owner's decision): a daily job erases sign-ins older than 90 days, changed with the counts. Alerts stay.
+- Not built: where an address is in the world, blocking addresses, and alerts by email outside the Control Center's own.
+
 ## As built in 3d
 
 - **Scope** (owner's decision of 3 December 2026): incidents, vulnerabilities with deadlines and risk exceptions, and
@@ -395,7 +415,7 @@ is separate and protected.
   role every operator holds. `CC_ACCESS_REVIEW` (Senior Security Engineer, Security Manager) keeps or revokes each line,
   never their own (a database check), revoking only a role whose permissions they hold, with a reason and the password
   again. Revoking ends the role at once, audited. The review closes when every line is decided.
-- Not built: sign-in monitoring (3d-2), security policies as documents, scanning, and work on a customer's data, which
+- Not built: security policies as documents, scanning, and work on a customer's data, which
   still goes through the customer's own grant (assumption 5).
 
 ## Decisions taken

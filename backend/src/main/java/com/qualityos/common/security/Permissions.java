@@ -90,6 +90,7 @@ public final class Permissions {
     public static final String CC_RISK_ACCEPT = "CC_RISK_ACCEPT";
     public static final String CC_ACCESS_REVIEW = "CC_ACCESS_REVIEW";
     public static final String CC_ACCESS_REVIEW_MANAGE = "CC_ACCESS_REVIEW_MANAGE";
+    public static final String CC_ACCOUNT_SIGN_OUT = "CC_ACCOUNT_SIGN_OUT";
     public static final String CC_SALES_WORK = "CC_SALES_WORK";
     public static final String CC_SALES_VIEW_ALL = "CC_SALES_VIEW_ALL";
     public static final String CC_SALES_MANAGE = "CC_SALES_MANAGE";
@@ -226,6 +227,7 @@ public final class Permissions {
         public static final String CC_ACCESS_REVIEW_READ = "hasAnyAuthority('CC_ACCESS_REVIEW', 'CC_ACCESS_REVIEW_MANAGE')";
         public static final String CC_ACCESS_REVIEW = "hasAuthority('CC_ACCESS_REVIEW')";
         public static final String CC_ACCESS_REVIEW_MANAGE = "hasAuthority('CC_ACCESS_REVIEW_MANAGE')";
+        public static final String CC_ACCOUNT_SIGN_OUT = "hasAuthority('CC_ACCOUNT_SIGN_OUT')";
         public static final String CC_DISCOUNT_LIMITS_READ =
                 "hasAnyAuthority('CC_SALES_WORK', 'CC_SALES_VIEW_ALL', 'CC_DECISION_RULE_MANAGE')";
         public static final String PLATFORM_EXTEND =

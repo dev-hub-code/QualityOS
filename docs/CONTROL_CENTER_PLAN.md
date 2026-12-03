@@ -343,7 +343,30 @@ is separate and protected.
 - **Closing.** A deal is won only by accepting a proposal (its value becomes that proposal's price for a year) and lost
   only with a reason; neither reopens. Converting a lead carries its activity to the deal.
 - Two notification types join: a lead or deal given to me, and my proposal's discount decided.
-- Not built: promotion codes (their own slice), targets and territories, forecasting, sending proposals by email.
+- Not built: targets and territories, forecasting, sending proposals by email. Promotion codes came in 3b-2.
+
+## As built in 3b-2
+
+- **Who makes a code** (owner's decision of 3 December 2026): the Sales Manager (`CC_PROMOTION_MANAGE`) writes a code
+  and asks for it to go live; billing (`PLATFORM_BILLING_MANAGE`, the Billing Admin) makes it live or returns it with a
+  note, never one they wrote or changed, which a database check holds too. Billing, the Sales Manager and whoever reads
+  all of sales see every code and where it was used. A live code no longer changes; either side pauses, resumes or ends
+  it, ending with a reason. A code never made live is withdrawn the same way.
+- **What it gives** (owner's decision): a percentage off, more than 0 and at most 50, on the one invoice raised when the
+  customer chooses a plan with it. Renewals are at the list price. The code comes off the list price first; credit for
+  time already paid on another plan comes off what is left. The invoice keeps the code, its percentage and the amount,
+  shown on the invoice, its PDF and the billing page, and the database refuses an invoice whose discount is not exactly
+  that percentage of its list price.
+- **Limits** (owner's decision): the first and optionally last day it can be used (India days), a limit on uses in all,
+  and optionally which plans and billing periods. Each organisation uses a code once: once an invoice raised with it is
+  paid. Choosing a plan again replaces the open invoice and gives its use back, and an invoice replaced because its
+  credit changed carries the code on. Uses are counted and checked again under a lock as the invoice is raised, so two
+  organisations cannot take the last use together.
+- The customer enters the code on the billing page before choosing a plan, sees what it gives and on which plans, or why
+  it cannot be used: unknown, paused, not started, expired, used up, already used, or not for that plan or period.
+- Two notification types join: a code waiting to go live, and my code made live or returned.
+- Not built: fixed-amount codes, codes for more than the first invoice, codes limited to new customers, and Razorpay
+  offers.
 
 ## As built in 3c
 

@@ -267,7 +267,17 @@ public final class SubscriptionDtos {
             Integer maxAttachments) {
     }
 
-    public record ChangePlanRequest(@NotNull UUID planId, @NotNull Subscription.Cycle cycle) {
+    public record ChangePlanRequest(@NotNull UUID planId, @NotNull Subscription.Cycle cycle,
+            @jakarta.validation.constraints.Size(max = 40) String promotionCode) {
+
+        public ChangePlanRequest(UUID planId, Subscription.Cycle cycle) {
+            this(planId, cycle, null);
+        }
+    }
+
+    /** A promotion code the organisation can use: its percentage off, and on which plans and periods (null for any). */
+    public record PromotionOffer(String code, BigDecimal percent, List<UUID> planIds, List<String> cycles,
+            LocalDate endsOn) {
     }
 
     public record InvoiceResponse(
@@ -298,6 +308,9 @@ public final class SubscriptionDtos {
             BigDecimal prorationCredit,
             String prorationNote,
             int extraDays,
+            String promotionCode,
+            BigDecimal promotionPercent,
+            BigDecimal promotionDiscount,
             boolean renewal) {
     }
 

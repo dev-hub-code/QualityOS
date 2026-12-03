@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { CreditNotes, InvoiceNote } from "@/components/billing/credit-notes";
 import { OpenInvoice } from "@/components/billing/open-invoice";
+import { offerFits, PromotionCode } from "@/components/billing/promotion-code";
 import {
   formatDate,
   formatMoney,
@@ -27,6 +28,7 @@ import {
 import { api } from "@/lib/api";
 import { storageText, usageText } from "@/lib/usage";
 import type {
+  PromotionOffer,
   BillingCycle,
   Invoice,
   OrderConfirmation,
@@ -68,12 +70,14 @@ function PlanCard({
   current,
   onChoose,
   pending,
+  offer,
 }: {
   plan: Plan;
   cycle: BillingCycle;
   current: boolean;
   onChoose: () => void;
   pending: boolean;
+  offer: PromotionOffer | null;
 }) {
   const price = cycle === "ANNUAL" ? plan.annualPrice : plan.monthlyPrice;
   return (
@@ -89,9 +93,16 @@ function PlanCard({
           </span>
         )}
       </p>
+      {offer && price !== null && (
+        <p className="text-sm font-medium text-primary">
+          {formatMoney(price - Math.round(price * offer.percent) / 100)} on the
+          first invoice with {offer.code}
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         {plan.maxUsers ?? "Unlimited"} users,{" "}
-        {plan.maxFacilities ?? "unlimited"} {plan.maxFacilities === 1 ? "facility" : "facilities"}
+        {plan.maxFacilities ?? "unlimited"}{" "}
+        {plan.maxFacilities === 1 ? "facility" : "facilities"}
       </p>
       <div className="mt-auto pt-2">
         {price === null ? (
@@ -128,6 +139,7 @@ function Billing() {
   const confirm = useConfirm();
   const { run, pending, message } = useAction();
   const [cycle, setCycle] = useState<BillingCycle>("MONTHLY");
+  const [offer, setOffer] = useState<PromotionOffer | null>(null);
   const get = <T,>(path: string) => ({
     queryKey: [path],
     queryFn: () => api.get<T>(path),
@@ -143,7 +155,10 @@ function Billing() {
   const [returned, setReturned] = useState("");
   const [failed, setFailed] = useState("");
   // A payment reported made that has not reached us yet: not to be made again until we know.
-  const [awaited, setAwaited] = useState<{ orderId: string; invoiceId: string }>();
+  const [awaited, setAwaited] = useState<{
+    orderId: string;
+    invoiceId: string;
+  }>();
 
   // After Razorpay's checkout closes. Only the order is taken from it; the backend asks Razorpay what happened.
   const confirmOrder = useCallback(
@@ -154,7 +169,9 @@ function Billing() {
         )
         .then(({ status }) => {
           const unknown = status === "CREATING" || status === "ACTIVE";
-          setAwaited(outcome === "paid" && unknown ? { orderId, invoiceId } : undefined);
+          setAwaited(
+            outcome === "paid" && unknown ? { orderId, invoiceId } : undefined,
+          );
           // Closed without paying: nothing to say, unless money arrived all the same.
           setReturned(
             outcome === "closed" &&
@@ -281,7 +298,9 @@ function Billing() {
         cancelled={current.cancelledAt != null}
         // Only while that invoice is still the one to pay.
         awaiting={awaited !== undefined && awaited.invoiceId === open?.id}
-        onCheck={() => awaited && confirmOrder(awaited.invoiceId, awaited.orderId, "paid")}
+        onCheck={() =>
+          awaited && confirmOrder(awaited.invoiceId, awaited.orderId, "paid")
+        }
         onDone={confirmOrder}
         onFailed={(text) => {
           setFailed(text);
@@ -304,29 +323,46 @@ function Billing() {
             </label>
           ))}
         </fieldset>
+        <PromotionCode
+          plans={plans.data ?? []}
+          offer={offer}
+          onOffer={setOffer}
+        />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {plans.data?.map((plan) => (
-            <PlanCard
-              key={plan.id}
-              plan={plan}
-              cycle={cycle}
-              current={plan.code === current.planCode}
-              pending={pending}
-              onChoose={() =>
-                confirm({
-                  title: `Choose the ${plan.name} plan?`,
-                  description:
-                    "We issue an invoice for it. The plan starts once that invoice is paid, and choosing another plan replaces it.",
-                  confirmLabel: `Choose ${plan.name}`,
-                }).then((ok) => {
-                  if (ok)
-                    void run(() =>
-                      api.post("/subscription/plan", { planId: plan.id, cycle }),
-                    );
-                })
-              }
-            />
-          ))}
+          {plans.data?.map((plan) => {
+            const fits = offerFits(offer, plan.id, cycle);
+            return (
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                cycle={cycle}
+                current={plan.code === current.planCode}
+                pending={pending}
+                offer={fits ? offer : null}
+                onChoose={() =>
+                  confirm({
+                    title: `Choose the ${plan.name} plan?`,
+                    description:
+                      "We issue an invoice for it. The plan starts once that invoice is paid, and choosing another plan replaces it." +
+                      (fits && offer
+                        ? ` ${offer.code} takes ${offer.percent}% off that invoice.`
+                        : ""),
+                    confirmLabel: `Choose ${plan.name}`,
+                  }).then((ok) => {
+                    if (ok)
+                      void run(async () => {
+                        await api.post("/subscription/plan", {
+                          planId: plan.id,
+                          cycle,
+                          promotionCode: fits ? offer?.code : null,
+                        });
+                        if (fits) setOffer(null);
+                      });
+                  })
+                }
+              />
+            );
+          })}
         </div>
       </Section>
       <Section title="Invoices">

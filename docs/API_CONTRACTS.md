@@ -357,7 +357,8 @@ Reading `/api/v1/subscription` needs only membership. Everything else here needs
 |---|---|---|
 | GET | `/api/v1/subscription` | Plan, state (`TRIAL`, `ACTIVE`, `GRACE`, `READ_ONLY`), usage and limits |
 | GET | `/api/v1/subscription/plans` | Plans on offer |
-| POST | `/api/v1/subscription/plan` | Raises an invoice, voiding any open one. Takes effect when paid. Also how to renew. Another plan, chosen while a paid period runs, is charged less the unused value (`listPrice`, `prorationCredit`, `prorationNote`); a credit that covers it settles the invoice at once (`PAID`, total 0) and the rest is `extraDays`. Invoices raised on their own to renew have `renewal: true` |
+| POST | `/api/v1/subscription/plan` | Raises an invoice, voiding any open one. Takes effect when paid. Also how to renew. Another plan, chosen while a paid period runs, is charged less the unused value (`listPrice`, `prorationCredit`, `prorationNote`); a credit that covers it settles the invoice at once (`PAID`, total 0) and the rest is `extraDays`. Invoices raised on their own to renew have `renewal: true`. Takes `promotionCode`, which takes its percentage off the list price before any credit (`promotionCode`, `promotionPercent`, `promotionDiscount`); 422 when it cannot be used |
+| GET | `/api/v1/subscription/promotions/{code}?cycle=` | Whether the organisation can use a code: `{ code, percent, planIds, cycles, endsOn }` (null for any), or 422 saying why not |
 | POST | `/api/v1/subscription/cancel`, `/resume` | Cancelling runs to the end of the period |
 | GET | `/api/v1/subscription/invoices`, `/invoices/{id}/pdf`, `/payments` | Billing history |
 
@@ -598,6 +599,20 @@ openings' candidates, an interviewer the candidates they interview. Anyone else 
 | `POST /api/v1/control-center/recruitment/candidates/{id}/employee` | `CC_EMPLOYEE_MANAGE`, step-up | `{ workEmail, reason }`; from the joining day |
 | `GET` / `PUT /api/v1/control-center/recruitment/settings` | recruiting / `CC_RECRUIT_SETTINGS`, step-up | `{ version, retentionMonths, reason }` |
 | `GET /api/v1/control-center/recruitment/people` | recruiting | Employees to name as hiring manager, referrer or interviewer |
+
+## Control Center promotion codes
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/promotions?status=DRAFT\|IN_REVIEW\|LIVE\|PAUSED\|ENDED&search=` | promotion reader | Codes, with uses, paid uses and the discount given on paid invoices |
+| `POST /api/v1/control-center/promotions` | `CC_PROMOTION_MANAGE` | `{ code, description, percent (0.01–50), startsOn, endsOn, maxUses, planIds, cycles }`; a draft. 409 when the code is taken |
+| `GET /api/v1/control-center/promotions/{id}` | promotion reader | `{ promotion, redemptions }`; `mine` when the reader wrote or changed it |
+| `PUT /api/v1/control-center/promotions/{id}` | `CC_PROMOTION_MANAGE` | The same terms with `version`; drafts only |
+| `POST /api/v1/control-center/promotions/{id}/submit` | `CC_PROMOTION_MANAGE` | `{ version }` |
+| `POST /api/v1/control-center/promotions/{id}/decision` | `PLATFORM_BILLING_MANAGE`, not the writer | `{ version, decision: APPROVE\|RETURN, note }`; returning needs a note |
+| `POST /api/v1/control-center/promotions/{id}/state` | `CC_PROMOTION_MANAGE` or `PLATFORM_BILLING_MANAGE` | `{ version, action: PAUSE\|RESUME\|END, note }`; ending needs a note |
+
+Promotion readers: `CC_PROMOTION_MANAGE`, `PLATFORM_BILLING_VIEW`, `PLATFORM_BILLING_MANAGE` or `CC_SALES_VIEW_ALL`.
 
 ## Control Center knowledge base
 

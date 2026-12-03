@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V32** adds promotion codes: `promotions` (`PR-000001`; a check that nobody makes live a code they wrote or changed)
+and `promotion_redemptions` (each invoice a code was used on, with the organisation's name and the invoice's status, kept
+by a trigger on `subscription_invoices` so uses are counted without reading other organisations' invoices).
+`subscription_invoices` gains `promotion_code`, `promotion_percent` and `promotion_discount`, checked to be exactly that
+percentage of the list price. Adds `CC_PROMOTION_MANAGE` for the Sales Manager and two notification types. Customers
+reach codes through `promotion_check` and `promotion_redeem` only.
+
 **V31** adds the knowledge base: `kb_articles` (`KB-000001`, with owner, review interval and next review),
 `kb_versions` (every version; at most one published and one being worked on, and a check that nobody publishes what
 they wrote) and `kb_ticket_links`. Adds `CC_KB_PUBLISH` for the Senior Support Engineer and Support Manager, and three

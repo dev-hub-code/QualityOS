@@ -1619,6 +1619,10 @@ export interface Invoice {
   prorationCredit: number | null;
   prorationNote: string | null;
   extraDays: number;
+  /** The promotion code it was raised with, its percentage, and what it took off before GST. */
+  promotionCode: string | null;
+  promotionPercent: number | null;
+  promotionDiscount: number | null;
   /** Raised on its own to renew the paid period. */
   renewal: boolean;
 }
@@ -4138,4 +4142,61 @@ export interface HelpArticle {
   category: string;
   categoryName: string;
   publishedAt: string;
+}
+
+/** A promotion code. Plans and cycles are null for any. Mine: the reader wrote or changed it. */
+export interface Promotion {
+  id: string;
+  number: string;
+  code: string;
+  description: string;
+  percent: number;
+  startsOn: string;
+  endsOn: string | null;
+  maxUses: number | null;
+  uses: number;
+  paidUses: number;
+  discountGiven: number;
+  planIds: string[] | null;
+  planNames: string[] | null;
+  cycles: string[] | null;
+  status: string;
+  createdBy: string;
+  editedBy: string;
+  submittedAt: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  liveAt: string | null;
+  endedBy: string | null;
+  endedAt: string | null;
+  endedNote: string | null;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface PromotionRedemption {
+  id: string;
+  organisation: string;
+  invoiceNumber: string;
+  planName: string;
+  listPrice: number;
+  discount: number;
+  invoiceStatus: string;
+  createdAt: string;
+}
+
+export interface PromotionDetail {
+  promotion: Promotion;
+  redemptions: PromotionRedemption[];
+}
+
+export interface PromotionOffer {
+  code: string;
+  percent: number;
+  planIds: string[] | null;
+  cycles: string[] | null;
+  endsOn: string | null;
 }

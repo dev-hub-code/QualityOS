@@ -15,15 +15,33 @@ public final class AccessDtos {
     private AccessDtos() {
     }
 
-    public record PermissionEntry(String code, String area, String description, boolean scopable) {
+    /** @param privileged whether holding it makes a role privileged: only a Super Admin gives such a role */
+    public record PermissionEntry(String code, String area, String description, boolean scopable, boolean privileged) {
     }
 
     /**
      * @param assignable whether the person asking may give this role to someone
      * @param held whether the person asking holds it, and so may not change it
+     * @param privileged whether only a Super Admin gives, takes away or changes it: Super Admin, marked so, or holding
+     *     a privileged permission
+     * @param markedPrivileged whether a Super Admin marked it privileged, whatever it holds
      */
     public record RoleEntry(UUID id, String code, String name, String description, boolean superAdmin, boolean active,
-            long version, long holders, List<String> permissions, boolean assignable, boolean held) {
+            long version, long holders, List<String> permissions, boolean assignable, boolean held, boolean privileged,
+            boolean markedPrivileged) {
+    }
+
+    public record PrivilegeRequest(@NotNull Long version, @NotNull Boolean privileged,
+            @NotBlank @Size(max = 500) String reason) {
+    }
+
+    /** A privileged role given by someone other than a Super Admin, for a Super Admin to keep or remove. */
+    public record CeilingReviewItem(UUID id, UUID employeeId, String employeeName, String email, String roleCode,
+            String roleName, String scope, String grantedBy, Instant grantedAt, Instant flaggedAt) {
+    }
+
+    public record CeilingDecisionRequest(@NotNull @Pattern(regexp = "KEEP|REMOVE") String decision,
+            @NotBlank @Size(max = 500) String reason) {
     }
 
     public record CreateRoleRequest(

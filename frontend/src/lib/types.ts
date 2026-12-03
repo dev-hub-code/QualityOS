@@ -1806,6 +1806,24 @@ export interface ControlCenterRole {
   assignable: boolean;
   /** Whether the reader holds it, and so may not change it. */
   held: boolean;
+  /** Only a Super Admin gives, takes away or changes it: Super Admin, marked so, or holding a privileged permission. */
+  privileged: boolean;
+  /** Marked privileged by a Super Admin, whatever it holds. */
+  markedPrivileged: boolean;
+}
+
+/** A privileged role given by someone other than a Super Admin, for a Super Admin to keep or remove. */
+export interface CeilingReviewItem {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  email: string;
+  roleCode: string;
+  roleName: string;
+  scope: string;
+  grantedBy: string | null;
+  grantedAt: string;
+  flaggedAt: string;
 }
 
 export interface ControlCenterPermission {
@@ -1814,6 +1832,8 @@ export interface ControlCenterPermission {
   description: string;
   /** Whether a role holding it can be given over one department or team only. */
   scopable: boolean;
+  /** Whether holding it makes a role privileged. */
+  privileged: boolean;
 }
 
 export type RoleScope = "ORGANISATION" | "DEPARTMENT" | "TEAM";

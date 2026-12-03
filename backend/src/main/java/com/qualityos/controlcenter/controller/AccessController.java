@@ -4,6 +4,9 @@ import com.qualityos.common.response.ApiResponse;
 import com.qualityos.common.response.PageResponse;
 import com.qualityos.common.security.Permissions.Require;
 import com.qualityos.controlcenter.dto.AccessDtos.AuditEvent;
+import com.qualityos.controlcenter.dto.AccessDtos.CeilingDecisionRequest;
+import com.qualityos.controlcenter.dto.AccessDtos.CeilingReviewItem;
+import com.qualityos.controlcenter.dto.AccessDtos.PrivilegeRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.ChangeRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.CreateRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.PermissionEntry;
@@ -60,6 +63,28 @@ class AccessController {
     public ApiResponse<RoleEntry> change(
             @PathVariable UUID id, @Valid @RequestBody ChangeRoleRequest request, HttpServletRequest http) {
         return ApiResponse.ok(access.change(id, request, http.getRemoteAddr()));
+    }
+
+    /** Only a Super Admin marks a role privileged; the database refuses anyone else. */
+    @PutMapping("/roles/{id}/privileged")
+    @PreAuthorize(Require.CC_ROLE_MANAGE)
+    public ApiResponse<RoleEntry> markPrivileged(
+            @PathVariable UUID id, @Valid @RequestBody PrivilegeRequest request, HttpServletRequest http) {
+        return ApiResponse.ok(access.markPrivileged(id, request, http.getRemoteAddr()));
+    }
+
+    /** Privileged roles given by someone other than a Super Admin. Empty for anyone but a Super Admin. */
+    @GetMapping("/roles/ceiling-review")
+    @PreAuthorize(Require.CC_ROLE_LIST)
+    public ApiResponse<List<CeilingReviewItem>> ceilingReview() {
+        return ApiResponse.ok(access.ceilingReview());
+    }
+
+    @PostMapping("/roles/ceiling-review/{assignmentId}")
+    @PreAuthorize(Require.CC_ROLE_MANAGE)
+    public ApiResponse<List<CeilingReviewItem>> decideCeiling(@PathVariable UUID assignmentId,
+            @Valid @RequestBody CeilingDecisionRequest request, HttpServletRequest http) {
+        return ApiResponse.ok(access.decideCeiling(assignmentId, request, http.getRemoteAddr()));
     }
 
     @GetMapping("/permissions")

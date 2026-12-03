@@ -3,9 +3,14 @@ package com.qualityos.controlcenter.service;
 import com.qualityos.common.config.CorrelationIdFilter;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
+import com.qualityos.common.exception.ErrorCode;
+import com.qualityos.common.exception.QualityOsException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.response.PageResponse;
 import com.qualityos.controlcenter.dto.AccessDtos.AuditEvent;
+import com.qualityos.controlcenter.dto.AccessDtos.CeilingDecisionRequest;
+import com.qualityos.controlcenter.dto.AccessDtos.CeilingReviewItem;
+import com.qualityos.controlcenter.dto.AccessDtos.PrivilegeRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.ChangeRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.CreateRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.PermissionEntry;
@@ -44,13 +49,14 @@ public class AccessService {
                 rows.getObject("id", UUID.class), rows.getString("code"), rows.getString("name"),
                 rows.getString("description"), rows.getBoolean("is_super"), rows.getBoolean("active"),
                 rows.getLong("version"), rows.getLong("holders"),
-                List.of((String[]) rows.getArray("permissions").getArray()), rows.getBoolean("may_grant"), rows.getBoolean("held"))));
+                List.of((String[]) rows.getArray("permissions").getArray()), rows.getBoolean("may_grant"), rows.getBoolean("held"),
+                rows.getBoolean("privileged"), rows.getBoolean("marked_privileged"))));
     }
 
     public List<PermissionEntry> permissions() {
         return tx.execute(status -> jdbc.query("SELECT * FROM control_center.permission_list()", (rows, row) ->
                 new PermissionEntry(rows.getString("code"), rows.getString("area"), rows.getString("description"),
-                        rows.getBoolean("scopable"))));
+                        rows.getBoolean("scopable"), rows.getBoolean("privileged"))));
     }
 
     public RoleEntry create(CreateRoleRequest request, String address) {
@@ -70,6 +76,30 @@ public class AccessService {
                 request.name().trim(), request.description(), request.active(), array(request.permissions()),
                 request.reason(), address, MDC.get(CorrelationIdFilter.MDC_KEY))));
         return role(id);
+    }
+
+    public RoleEntry markPrivileged(UUID id, PrivilegeRequest request, String address) {
+        stepUp.require();
+        refuse(tx.execute(status -> jdbc.queryForObject(
+                "SELECT control_center.role_privilege_set(?, ?, ?, ?, ?, ?)", String.class, id, request.version(),
+                request.privileged(), request.reason(), address, MDC.get(CorrelationIdFilter.MDC_KEY))));
+        return role(id);
+    }
+
+    public List<CeilingReviewItem> ceilingReview() {
+        return tx.execute(status -> jdbc.query("SELECT * FROM control_center.ceiling_review_list()", (rows, row) ->
+                new CeilingReviewItem(rows.getObject("id", UUID.class), rows.getObject("employee_id", UUID.class),
+                        rows.getString("employee_name"), rows.getString("email"), rows.getString("role_code"),
+                        rows.getString("role_name"), rows.getString("scope"), rows.getString("granted_by"),
+                        rows.getTimestamp("granted_at").toInstant(), rows.getTimestamp("flagged_at").toInstant())));
+    }
+
+    public List<CeilingReviewItem> decideCeiling(UUID assignment, CeilingDecisionRequest request, String address) {
+        stepUp.require();
+        refuse(tx.execute(status -> jdbc.queryForObject(
+                "SELECT control_center.ceiling_review_decide(?, ?, ?, ?, ?)", String.class, assignment,
+                request.decision(), request.reason(), address, MDC.get(CorrelationIdFilter.MDC_KEY))));
+        return ceilingReview();
     }
 
     public PageResponse<AuditEvent> auditLog(int page, int size) {
@@ -103,6 +133,14 @@ public class AccessService {
             case "BEYOND_YOURS" -> throw new BusinessRuleException(
                     "You cannot give or take away access you do not have yourself.");
             case "UNKNOWN_PERMISSION" -> throw new BusinessRuleException("Unknown permission.");
+            case "PRIVILEGED" -> throw new QualityOsException(ErrorCode.FORBIDDEN,
+                    "Only a Super Admin changes a privileged role, or gives a role access-control permissions.");
+            case "NOT_SUPER" -> throw new QualityOsException(ErrorCode.FORBIDDEN, "Only a Super Admin does this.");
+            case "DECIDED" -> throw new ConflictException("Someone has already kept or removed this. Reload to see it.");
+            case "REASON" -> throw new BusinessRuleException("Give a reason.");
+            case "DECISION" -> throw new BusinessRuleException("Keep it or remove it.");
+            case "LAST_ROLE" -> throw new BusinessRuleException(
+                    "This is their only role. Give them another first, or deactivate them instead.");
             default -> { }
         }
     }

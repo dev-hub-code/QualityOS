@@ -40,7 +40,7 @@ it("puts someone whose manager is out of sight at the top", () => {
 });
 
 it("limits only a role that has something to limit", () => {
-  const permissions = [{ code: "CC_EMPLOYEE_VIEW", area: "", description: "", scopable: true }, { code: "X", area: "", description: "", scopable: false }];
+  const permissions = [{ code: "CC_EMPLOYEE_VIEW", area: "", description: "", scopable: true, privileged: false }, { code: "X", area: "", description: "", scopable: false, privileged: false }];
   const role = (held: string[], superAdmin = false) => ({ permissions: held, superAdmin }) as ControlCenterRole;
   expect(holdsLimitable(role(["X", "CC_EMPLOYEE_VIEW"]), permissions)).toBe(true);
   expect(holdsLimitable(role(["X"]), permissions)).toBe(false);

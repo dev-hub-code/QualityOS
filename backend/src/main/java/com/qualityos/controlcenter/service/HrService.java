@@ -288,7 +288,8 @@ public class HrService {
             case "OWN_ATTENDANCE" -> new QualityOsException(ErrorCode.FORBIDDEN, "Nobody corrects their own attendance.");
             case "OWN_ROLES" -> new QualityOsException(ErrorCode.FORBIDDEN, "Nobody changes their own roles.");
             case "BEYOND_YOURS" -> new QualityOsException(ErrorCode.FORBIDDEN,
-                    "You can only give a role whose permissions you hold yourself.");
+                    "You can only give a role whose permissions you hold yourself, and never a privileged role, which "
+                            + "only a Super Admin gives.");
             case "NOT_YOURS" -> new QualityOsException(ErrorCode.FORBIDDEN,
                     "This is not yours to decide. Their manager decides it, or HR when they have none.");
             case "BIRTH" -> new BusinessRuleException("Enter a real date of birth.");

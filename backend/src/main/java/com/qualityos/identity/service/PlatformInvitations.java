@@ -122,7 +122,8 @@ public class PlatformInvitations {
                     + "department or team yet.";
             case "EXITED" -> "This person has left. Change their employment status first.";
             case "OWN_ROLES" -> "You cannot change your own roles.";
-            case "BEYOND_YOURS" -> "You cannot give or take away access you do not have yourself.";
+            case "BEYOND_YOURS" -> "You cannot give or take away access you do not have yourself, nor a privileged "
+                    + "role, which only a Super Admin gives or takes away.";
             default -> throw new IllegalStateException(outcome);
         });
     }

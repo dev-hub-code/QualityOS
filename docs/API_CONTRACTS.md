@@ -422,7 +422,10 @@ Under `/api/v1/control-center`. A change needs the password again, like the crit
 | `GET /roles` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Every role with its permissions, how many hold it, whether the caller may give it (`assignable`) and whether the caller holds it (`held`) |
 | `POST /roles` | `CC_ROLE_MANAGE` | `code`, `name`, `description`, `permissions`, `reason` |
 | `PUT /roles/{id}` | `CC_ROLE_MANAGE` | `version`, `name`, `description`, `active`, `permissions`, `reason`. An inactive role gives nothing |
-| `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given |
+| `PUT /roles/{id}/privileged` | `CC_ROLE_MANAGE`, and a Super Admin | `version`, `privileged`, `reason`. Marks a role privileged or not; holding a privileged permission keeps it so. Each role in `GET /roles` has `privileged` and `markedPrivileged` |
+| `GET /roles/ceiling-review` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles given by someone other than a Super Admin. Empty for anyone but a Super Admin |
+| `POST /roles/ceiling-review/{assignmentId}` | `CC_ROLE_MANAGE`, and a Super Admin | `decision: KEEP\|REMOVE`, `reason`. Removing someone's only role is refused |
+| `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given, with `privileged` when holding it makes a role privileged |
 | `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | Changes to roles and to the organisation, with the department: `page`, `size` up to 100 |
 
 `PUT /api/v1/platform/operators/{id}` takes `roles`, the codes of every role to hold. Left out, they stay as they are.

@@ -216,8 +216,27 @@ is separate and protected.
   API itself: no change to one's own roles, nothing given beyond what one holds, Super Admin protected, a scoped role opens
   nothing organisation-wide, every endpoint names a permission, and every read refuses an operator with none and a customer.
   `ControlCenterRolesIT`.
-- Not built: the assignment ceiling of rule 3 beyond "only what you hold". HR configuring HR roles (assumption 9) came in 3c.
-  Both are worth a decision before Phase 3.
+- Not built: the assignment ceiling of rule 3 beyond "only what you hold", which came in 1c-2. HR configuring HR roles
+  (assumption 9) came in 3c.
+
+## As built in 1c-2
+
+- **Privileged roles** (owner's decision of 3 December 2026): a role is privileged when it is Super Admin, when a Super
+  Admin marks it so, or when it holds a permission that controls access itself: `CC_ROLE_MANAGE`,
+  `PLATFORM_OPERATOR_MANAGE`, `CC_HR_ROLE_ASSIGN`, `CC_DECISION_RULE_MANAGE`, `CC_ACCESS_REVIEW_MANAGE`,
+  `CC_ACCOUNT_SIGN_OUT`, `CC_SECURITY_POLICY_MANAGE` and `PLATFORM_BILLING_MANAGE`. Of the default roles, Billing Admin,
+  Security Manager and HR Manager are.
+- **The ceiling** (owner's decision): only a Super Admin gives a privileged role, takes one away, invites someone into one,
+  or deactivates or changes the roles of someone who holds one, directly, through HR or by invitation. It lives in
+  `may_grant`, which every one of those paths already asks. An access review still takes a privileged role away on what
+  the reviewer holds, so that a Security Manager reviews other Security Managers.
+- **Changing roles** (owner's decision): only a Super Admin changes a privileged role, or gives a role a permission that
+  would make it privileged. Others with `CC_ROLE_MANAGE` change ordinary roles as before.
+- **Those who held one already** (owner's decision): nobody lost access. Anyone holding a privileged role given by someone
+  other than a Super Admin is listed on the Roles page for a Super Admin to keep or remove, with a reason; a role made
+  privileged later lists its holders the same way. Roles given by the system, such as the first operators, count as a
+  Super Admin's.
+- Not built: privileged roles needing a second Super Admin's approval, and a time limit on holding one.
 
 ## As built in 2a
 

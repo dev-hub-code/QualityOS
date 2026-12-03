@@ -7,12 +7,27 @@ const PREFIX = "permission:";
 export function permissionFields(permissions: readonly ControlCenterPermission[]): FieldDef[] {
   return [...permissions]
     .sort((a, b) => a.area.localeCompare(b.area) || a.description.localeCompare(b.description))
-    .map(({ code, area, description }) => ({
+    .map(({ code, area, description, privileged }) => ({
       name: `${PREFIX}${code}`,
-      label: `${area}: ${description}`,
+      label: `${area}: ${description}${privileged ? " (makes the role privileged)" : ""}`,
       type: "checkbox",
     }));
 }
+
+/**
+ * What the reader can tick when making or changing a role: only what they hold, and nothing that would make the role
+ * privileged unless they are a Super Admin.
+ */
+export function offeredPermissions(
+  permissions: readonly ControlCenterPermission[],
+  held: readonly string[],
+  superAdmin: boolean,
+): ControlCenterPermission[] {
+  return permissions.filter(({ code, privileged }) => held.includes(code) && (superAdmin || !privileged));
+}
+
+/** Whether the reader is a Super Admin: they hold the Super Admin role. */
+export const readerIsSuper = (roles: readonly ControlCenterRole[]) => roles.some((role) => role.superAdmin && role.held);
 
 /** The form's starting values for a role's permissions. */
 export function permissionValues(held: readonly string[]): Record<string, boolean> {
@@ -48,8 +63,13 @@ export function copyOf(role: ControlCenterRole, roles: readonly ControlCenterRol
 /**
  * Whether the reader may open the editor for a role. The database decides, but offering a change it will refuse only
  * wastes the reader's time: Super Admin is protected, a role one holds is not one's own to change, and nobody gives or
- * takes away what they do not hold.
+ * takes away what they do not hold. A privileged role is a Super Admin's to change.
  */
-export function mayEdit(role: ControlCenterRole, held: readonly string[]): boolean {
-  return !role.superAdmin && !role.held && role.permissions.every((code) => held.includes(code));
+export function mayEdit(role: ControlCenterRole, held: readonly string[], superAdmin = false): boolean {
+  return (
+    !role.superAdmin &&
+    !role.held &&
+    (superAdmin || !role.privileged) &&
+    role.permissions.every((code) => held.includes(code))
+  );
 }

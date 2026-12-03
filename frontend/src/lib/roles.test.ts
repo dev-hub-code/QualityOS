@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { chosenPermissions, copyOf, mayEdit, permissionFields, permissionValues } from "./roles";
+import {
+  chosenPermissions,
+  copyOf,
+  mayEdit,
+  offeredPermissions,
+  permissionFields,
+  permissionValues,
+  readerIsSuper,
+} from "./roles";
 import type { ControlCenterRole } from "./types";
 
 const role = (overrides: Partial<ControlCenterRole> = {}): ControlCenterRole => ({
@@ -14,15 +22,17 @@ const role = (overrides: Partial<ControlCenterRole> = {}): ControlCenterRole => 
   permissions: ["PLATFORM_SUPPORT_VIEW"],
   assignable: true,
   held: false,
+  privileged: false,
+  markedPrivileged: false,
   ...overrides,
 });
 
 describe("permissionFields", () => {
   it("offers one checkbox per permission, by area", () => {
     const fields = permissionFields([
-      { code: "CC_ORG_VIEW", area: "Organisation", description: "Read departments", scopable: false },
-      { code: "PLATFORM_AUDIT_VIEW", area: "Security", description: "Read the audit log", scopable: false },
-      { code: "CC_ROLE_VIEW", area: "Access", description: "Read roles", scopable: false },
+      { code: "CC_ORG_VIEW", area: "Organisation", description: "Read departments", scopable: false, privileged: false },
+      { code: "PLATFORM_AUDIT_VIEW", area: "Security", description: "Read the audit log", scopable: false, privileged: false },
+      { code: "CC_ROLE_VIEW", area: "Access", description: "Read roles", scopable: false, privileged: false },
     ]);
     expect(fields.map(({ name }) => name)).toEqual([
       "permission:CC_ROLE_VIEW",
@@ -61,5 +71,33 @@ describe("mayEdit", () => {
     expect(mayEdit(role({ superAdmin: true }), held)).toBe(false);
     expect(mayEdit(role({ held: true }), held)).toBe(false);
     expect(mayEdit(role({ permissions: ["PLATFORM_BILLING_MANAGE"] }), held)).toBe(false);
+  });
+});
+
+describe("the assignment ceiling", () => {
+  const held = ["PLATFORM_SUPPORT_VIEW", "PLATFORM_BILLING_MANAGE", "CC_ROLE_MANAGE"];
+  it("leaves a privileged role to a Super Admin", () => {
+    const billing = role({ permissions: ["PLATFORM_BILLING_MANAGE"], privileged: true });
+    expect(mayEdit(billing, held)).toBe(false);
+    expect(mayEdit(billing, held, true)).toBe(true);
+  });
+  it("offers a permission that makes a role privileged only to a Super Admin, and says so", () => {
+    const all = [
+      { code: "PLATFORM_SUPPORT_VIEW", area: "Support", description: "Read tickets", scopable: false, privileged: false },
+      { code: "PLATFORM_BILLING_MANAGE", area: "Billing", description: "Manage billing", scopable: false, privileged: true },
+      { code: "CC_SECURITY_VIEW", area: "Security", description: "Read security", scopable: false, privileged: false },
+    ];
+    expect(offeredPermissions(all, held, false).map(({ code }) => code)).toEqual(["PLATFORM_SUPPORT_VIEW"]);
+    expect(offeredPermissions(all, held, true).map(({ code }) => code)).toEqual([
+      "PLATFORM_SUPPORT_VIEW",
+      "PLATFORM_BILLING_MANAGE",
+    ]);
+    expect(permissionFields(all).find(({ name }) => name.endsWith("BILLING_MANAGE"))?.label).toBe(
+      "Billing: Manage billing (makes the role privileged)",
+    );
+  });
+  it("knows a Super Admin by the role they hold", () => {
+    expect(readerIsSuper([role(), role({ superAdmin: true, held: true })])).toBe(true);
+    expect(readerIsSuper([role({ superAdmin: true })])).toBe(false);
   });
 });

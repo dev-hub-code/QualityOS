@@ -10,7 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { FieldDef } from "@/lib/record-form";
-import { chosenPermissions, copyOf, mayEdit, permissionFields, permissionValues } from "@/lib/roles";
+import { CeilingReview } from "@/components/platform/ceiling-review";
+import { chosenPermissions, copyOf, mayEdit, offeredPermissions, permissionFields, permissionValues, readerIsSuper } from "@/lib/roles";
 import type { ControlCenterPermission, ControlCenterRole } from "@/lib/types";
 
 type Editing = { kind: "new" } | { kind: "copy"; role: ControlCenterRole } | { kind: "change"; role: ControlCenterRole };
@@ -23,14 +24,16 @@ export default function RolesPage() {
   const held = me?.permissions ?? [];
   const manage = held.includes("CC_ROLE_MANAGE");
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [marking, setMarking] = useState<ControlCenterRole | null>(null);
   const { data: roles, error } = useQuery({ queryKey: [ROLES], queryFn: () => api.get<ControlCenterRole[]>(ROLES) });
   const { data: permissions } = useQuery({
     queryKey: ["/control-center/permissions"],
     queryFn: () => api.get<ControlCenterPermission[]>("/control-center/permissions"),
   });
   const described = new Map((permissions ?? []).map((permission) => [permission.code, permission]));
-  /** Only what the reader holds can be ticked: the database refuses anything more. */
-  const offered = (permissions ?? []).filter(({ code }) => held.includes(code));
+  const superAdmin = readerIsSuper(roles ?? []);
+  /** Only what the reader holds can be ticked, and only a Super Admin makes a role privileged: the database refuses more. */
+  const offered = offeredPermissions(permissions ?? [], held, superAdmin);
 
   const fields = (editing: Editing): FieldDef[] => [
     ...(editing.kind === "change"
@@ -81,6 +84,11 @@ export default function RolesPage() {
                   <TableCell className="align-top">
                     <div className="font-medium">{role.name}</div>
                     <div className="text-xs text-muted-foreground">{role.code}</div>
+                    {role.privileged && !role.superAdmin && (
+                      <div className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                        Privileged: only a Super Admin gives it
+                      </div>
+                    )}
                     {role.description && <div className="text-sm text-muted-foreground">{role.description}</div>}
                   </TableCell>
                   <TableCell className="align-top text-sm">
@@ -104,14 +112,19 @@ export default function RolesPage() {
                   </TableCell>
                   {manage && (
                     <TableCell className="min-w-36 text-right align-top whitespace-normal [&>*]:m-0.5">
-                      {mayEdit(role, held) && (
+                      {mayEdit(role, held, superAdmin) && (
                         <Button size="sm" variant="outline" disabled={!permissions} onClick={() => setEditing({ kind: "change", role })}>
                           Edit
                         </Button>
                       )}
-                      {!role.superAdmin && role.permissions.every((code) => held.includes(code)) && (
+                      {!role.superAdmin && (superAdmin || !role.privileged) && role.permissions.every((code) => held.includes(code)) && (
                         <Button size="sm" variant="outline" disabled={!permissions} onClick={() => setEditing({ kind: "copy", role })}>
                           Copy
+                        </Button>
+                      )}
+                      {superAdmin && !role.superAdmin && (
+                        <Button size="sm" variant="ghost" onClick={() => setMarking(role)}>
+                          {role.markedPrivileged ? "Unmark privileged" : "Mark privileged"}
                         </Button>
                       )}
                       {role.held && <div className="text-xs text-muted-foreground">You hold this role</div>}
@@ -122,6 +135,29 @@ export default function RolesPage() {
             </TableBody>
           </Table>
         </div>
+      )}
+      {superAdmin && <CeilingReview />}
+      {marking && (
+        <RecordDialog
+          title={marking.markedPrivileged ? `Unmark ${marking.name} privileged` : `Mark ${marking.name} privileged`}
+          fields={[REASON_FIELD]}
+          extra={
+            <p className="text-sm text-muted-foreground">
+              {marking.markedPrivileged
+                ? "It stays privileged if it holds a permission that makes it so."
+                : "Only a Super Admin will give it, take it away or change it. Anyone who holds it keeps it; those given it by someone else are listed below for you to keep or remove."}
+            </p>
+          }
+          onClose={() => setMarking(null)}
+          onSubmit={async (values) => {
+            await api.put(`${ROLES}/${marking.id}/privileged`, {
+              version: marking.version,
+              privileged: !marking.markedPrivileged,
+              reason: values.reason,
+            });
+            await refresh();
+          }}
+        />
       )}
       {editing && (
         <RecordDialog

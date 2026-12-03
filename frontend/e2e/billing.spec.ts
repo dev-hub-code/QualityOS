@@ -34,6 +34,7 @@ test("an owner chooses a plan, a platform admin records the payment, and the pla
   await expect(page.getByText("Professional plan")).toBeVisible();
   await expect(page.getByText("Custom", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Choose Growth" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Choose Growth" }).click();
   await expect(page.getByText(/The Growth plan starts\s+once it is paid/)).toBeVisible();
 
   const pdf = page.waitForEvent("download");
@@ -155,6 +156,7 @@ test("an open invoice offers online payment only when a gateway is set up", asyn
   );
   await page.goto("/settings/billing");
   await page.getByRole("button", { name: "Choose Growth" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Choose Growth" }).click();
   await expect(page.getByText(/The Growth plan starts\s+once it is paid/)).toBeVisible();
   await expect(page.getByRole("button", { name: /online/ })).toHaveCount(0);
 
@@ -208,6 +210,7 @@ test("paying online opens Razorpay's checkout with the server's order, and the s
 
   await page.goto("/settings/billing");
   await page.getByRole("button", { name: "Choose Growth" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Choose Growth" }).click();
   await page.getByRole("button", { name: /Pay .* online/ }).click();
 
   await expect(page.getByRole("status").filter({ hasText: "Payment received. Thank you." })).toBeVisible();
@@ -331,6 +334,7 @@ test("a platform admin suspends a customer, brings them back, and reconciles a p
   await admin.getByLabel("Billing period").selectOption("MONTHLY");
   await admin.getByLabel("Reason").fill("Moving from trial");
   await admin.getByRole("button", { name: "Save" }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "Raise invoice" }).click();
 
   await admin.goto("/platform/invoices");
   await admin.getByLabel("Invoice or organisation").fill(organization);

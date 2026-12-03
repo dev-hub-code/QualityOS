@@ -129,14 +129,17 @@ public class SupportDeskService {
     public List<SlaPolicy> policies() {
         return tx.execute(state -> jdbc.query("SELECT * FROM control_center.sla_policy_list()", (rows, row) ->
                 new SlaPolicy(rows.getString("priority"), rows.getInt("first_response_minutes"),
-                        rows.getInt("resolution_minutes"), rows.getLong("version"), instant(rows, "updated_at"))));
+                        rows.getInt("resolution_minutes"), rows.getInt("warn_percent"),
+                        rows.getObject("escalate_after_minutes", Integer.class),
+                        rows.getObject("escalate_again_hours", Integer.class), rows.getLong("version"),
+                        instant(rows, "updated_at"))));
     }
 
     public List<SlaPolicy> changePolicy(String priority, SlaPolicyRequest request, String address) {
         stepUp.require();
-        answer(tx.execute(state -> jdbc.queryForObject("SELECT control_center.sla_policy_save(?, ?, ?, ?, ?, ?, ?)",
+        answer(tx.execute(state -> jdbc.queryForObject("SELECT control_center.sla_policy_save(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 String.class, priority, request.version(), request.firstResponseMinutes(), request.resolutionMinutes(),
-                request.reason(), address, MDC.get(CorrelationIdFilter.MDC_KEY))));
+                request.warnPercent(), request.escalateAfterMinutes(), request.escalateAgainHours(), request.reason(), address, MDC.get(CorrelationIdFilter.MDC_KEY))));
         return policies();
     }
 
@@ -188,6 +191,8 @@ public class SupportDeskService {
             case "LEVEL" -> new BusinessRuleException("Choose a priority and a severity from those offered.");
             case "TARGET" -> new BusinessRuleException("Targets are 15 minutes to 50 working days.");
             case "ORDER" -> new BusinessRuleException("The first response cannot be due after the resolution.");
+            case "THRESHOLD" -> new BusinessRuleException(
+                    "Warn at 50 to 95%, escalate up to 50 working days after a miss, and again after 1 to 720 hours.");
             case "NO_DAYS" -> new BusinessRuleException("Support must work at least one day a week.");
             case "HOURS" -> new BusinessRuleException("Each day needs its own row, and must close after it opens.");
             case "DUPLICATE" -> new ConflictException("That day is already a holiday.");

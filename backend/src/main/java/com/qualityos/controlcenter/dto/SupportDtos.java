@@ -56,12 +56,19 @@ public final class SupportDtos {
     public record AssignRequest(UUID employeeId) {
     }
 
-    public record SlaPolicy(String priority, int firstResponseMinutes, int resolutionMinutes, long version,
-            Instant updatedAt) {
+    /**
+     * Targets and what happens near and after them: warn at {@code warnPercent} of a target's working time; escalate
+     * {@code escalateAfterMinutes} working minutes after a miss, and a level up when not seen in
+     * {@code escalateAgainHours}. Empty is never.
+     */
+    public record SlaPolicy(String priority, int firstResponseMinutes, int resolutionMinutes, int warnPercent,
+            Integer escalateAfterMinutes, Integer escalateAgainHours, long version, Instant updatedAt) {
     }
 
     public record SlaPolicyRequest(@NotNull Long version, @NotNull @Min(15) @Max(27000) Integer firstResponseMinutes,
-            @NotNull @Min(15) @Max(27000) Integer resolutionMinutes, @NotBlank @Size(max = 500) String reason) {
+            @NotNull @Min(15) @Max(27000) Integer resolutionMinutes, @NotNull @Min(50) @Max(95) Integer warnPercent,
+            @Min(0) @Max(27000) Integer escalateAfterMinutes, @Min(1) @Max(720) Integer escalateAgainHours,
+            @NotBlank @Size(max = 500) String reason) {
     }
 
     public record WorkingDay(@NotNull @Min(1) @Max(7) Integer weekday, @NotNull LocalTime opens, @NotNull LocalTime closes) {

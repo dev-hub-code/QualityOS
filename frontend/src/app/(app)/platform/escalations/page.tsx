@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
-import { escalationHref } from "@/lib/decisions";
+import { escalationHref, escalationKind } from "@/lib/decisions";
 import type { Escalation } from "@/lib/types";
 
 const SELECT_CLASS = "h-9 rounded-xl border border-input bg-white/70 px-2 text-sm";
@@ -23,7 +23,7 @@ function columns(acknowledge: (id: string) => void): ColumnDef<Escalation>[] {
         <>
           <RecordLink href={escalationHref(original)}>{original.title}</RecordLink>
           <div className="text-xs text-muted-foreground">
-            {original.subject === "APPROVAL" ? "Approval" : "Late task"} {original.number}
+            {escalationKind(original)}
           </div>
         </>
       ),

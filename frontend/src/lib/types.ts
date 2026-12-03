@@ -3498,6 +3498,8 @@ export interface EscalationRule {
   departmentId: string | null;
   departmentName: string | null;
   afterHours: number;
+  /** Hours an escalation may wait to be seen before it goes a level up; null never. */
+  againAfterHours: number | null;
   active: boolean;
   version: number;
   escalations: number;
@@ -3505,11 +3507,14 @@ export interface EscalationRule {
 
 export interface Escalation {
   id: string;
-  subject: "APPROVAL" | "TASK";
+  subject: "APPROVAL" | "TASK" | "TICKET";
   requestId: string | null;
   taskId: string | null;
+  ticketId: string | null;
   number: string;
   title: string;
+  /** 1 when first escalated; 2 and 3 when the one before was not seen in time. */
+  level: number;
   waitingOnName: string | null;
   escalatedToName: string | null;
   escalatedAt: string;
@@ -3595,6 +3600,12 @@ export interface SlaPolicy {
   priority: string;
   firstResponseMinutes: number;
   resolutionMinutes: number;
+  /** Warn whoever has the ticket once this share of a target's working time is used. */
+  warnPercent: number;
+  /** Working minutes after a miss before it is escalated; null never. */
+  escalateAfterMinutes: number | null;
+  /** Hours an escalation may wait to be seen before it goes a level up; null never. */
+  escalateAgainHours: number | null;
   version: number;
   updatedAt: string;
 }

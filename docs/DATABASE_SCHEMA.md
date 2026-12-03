@@ -301,6 +301,11 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V35** adds SLA automation: `sla_policies` gains `warn_percent`, `escalate_after_minutes` and `escalate_again_hours`;
+`ticket_sla` records when each target was warned about; `escalation_rules` gains `again_after_hours`; `escalations` gains
+`ticket_id`, `level` (1 to 3) and `previous_id`, and its rule is empty for a ticket; `task_reminders` records the reminders
+sent for each due day. The existing jobs' functions, `sla_breaches_due` and `escalate_due`, do the new work.
+
 **V34** adds analytics: `datasets` and `dataset_columns` (four fixed datasets, each with the permission that owns it),
 `dataset_access` (a dataset asked for, opened, refused or closed for a role), `report_definitions` and `analytics_exports`
 (every export, its file erased after seven days by a daily job). `dataset_rows` returns a dataset's rows as JSON only to

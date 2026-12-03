@@ -137,7 +137,7 @@ Each slice is usable, tested and its own PR into `dev`. A page joins the menu on
 | **3c** HR | Employees, leave and attendance first, then recruitment | Nobody decides their own leave, whoever writes to the database, and a manager never reads a report's personal file |
 | **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | Nobody accepts their own risk or reviews their own access, whoever writes to the database |
 | **3e** Analytics | Datasets, reports, exports | A dataset is read only through a role its owners opened it to, never by the one who asked, whoever writes to the database |
-| **4** Enterprise | SLA automation, configurable workflows, forecasting, report builder, department performance | |
+| **4** Enterprise | SLA automation (4a), configurable workflows, forecasting, report builder, department performance | A missed target always reaches someone who did not miss it |
 
 After each slice: backend, frontend, migration, isolation and browser tests, deliberate breakage of its access rules, an upgrade
 rehearsal on a copy of real data, and the API documentation.
@@ -433,6 +433,29 @@ is separate and protected.
   HR keeps them (12 months, changed by `CC_RECRUIT_SETTINGS`, the HR Manager, with the password again): name, contact
   details, resume, notes, scorecard notes and history. Their number, stage and dates remain for counts.
 - Not built: a careers page for applicants, sending offer letters, and interview calendars.
+
+## As built in 4a
+
+- **Scope** (owner's decision of 3 December 2026): warnings before a ticket misses a target, escalating missed tickets,
+  escalating again a level up, and task due-date reminders. The existing jobs do the work, so nothing new is scheduled.
+- **Warnings** (owner's decision): once a ticket has used a share of a target's working time (75% by default, per
+  priority), whoever has it is told once, or, when nobody has it, everyone with `CC_TICKET_ASSIGN`. Nobody is given a
+  ticket automatically. A new priority sets new targets, and their warnings are owed again. Tickets open at the upgrade
+  were marked warned, so none warned at once.
+- **Missed tickets** join Escalations, a set number of working minutes after the first miss (at once by default; empty
+  is never), while the ticket is open: to the manager of whoever has it, else their department's head; with nobody
+  holding it, it is recorded to nobody, as the assigners were told of the miss.
+- **A level up**: an escalation not marked seen within its hours goes to the manager of whoever it went to, or their
+  department's head, never back to whoever it waits on, at most to the third level, and only while the approval, task
+  or ticket still waits. For tickets the hours are the priority's (24 by default); for approvals and tasks, each
+  escalation rule's, empty (as before) by default.
+- **Settings** (owner's decision): `CC_SLA_MANAGE` sets each priority's warning share, escalation delay and level-up
+  hours beside its targets, with the password again and a reason, audited. `CC_DECISION_RULE_MANAGE` sets a rule's
+  level-up hours.
+- **Task reminders**: from 9:00 India time, the day before a task is due and on the day, whoever has it (or whoever
+  started it, when nobody does) is told once for each; a new due day is reminded again.
+- Not built: assigning tickets automatically, warning before an approval or task is late, and anyone without
+  `PLATFORM_SUPPORT_VIEW` opening a ticket escalated to them (they see its number and subject).
 
 ## As built in 3e
 

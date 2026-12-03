@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escalationHref, hoursLabel, progress, whyNotDecide } from "@/lib/decisions";
+import { escalationHref, escalationKind, hoursLabel, optionalHours, progress, whyNotDecide } from "@/lib/decisions";
 
 describe("progress", () => {
   it("counts approvals while waiting and names the outcome after", () => {
@@ -40,7 +40,14 @@ describe("hoursLabel", () => {
 
 describe("escalationHref", () => {
   it("links to the request or the task", () => {
-    expect(escalationHref({ requestId: "a", taskId: null })).toBe("/platform/approvals/a");
-    expect(escalationHref({ requestId: null, taskId: "t" })).toBe("/platform/tasks/t");
+    expect(escalationHref({ requestId: "a", taskId: null, ticketId: null })).toBe("/platform/approvals/a");
+    expect(escalationHref({ requestId: null, taskId: "t", ticketId: null })).toBe("/platform/tasks/t");
+    expect(escalationHref({ requestId: null, taskId: null, ticketId: "k" })).toBe("/platform/support/tickets/k");
+  });
+  it("names what was escalated and how far up", () => {
+    expect(escalationKind({ subject: "TICKET", number: "TK-000001", level: 1 })).toBe("Missed ticket target TK-000001");
+    expect(escalationKind({ subject: "TASK", number: "T-000004", level: 2 })).toBe("Late task T-000004, second level");
+    expect(optionalHours(" ")).toBeNull();
+    expect(optionalHours("24")).toBe(24);
   });
 });

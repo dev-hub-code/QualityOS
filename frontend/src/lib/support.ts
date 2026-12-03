@@ -76,6 +76,8 @@ const ACTIVITY: Record<string, string> = {
   UNASSIGNED: "Unassigned",
   FIRST_RESPONSE_BREACHED: "Missed its first response time",
   RESOLUTION_BREACHED: "Missed its resolution time",
+  FIRST_RESPONSE_AT_RISK: "Close to missing its first response time",
+  RESOLUTION_AT_RISK: "Close to missing its resolution time",
 };
 
 /** A line of a ticket's history. */

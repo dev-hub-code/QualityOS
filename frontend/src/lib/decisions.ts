@@ -38,6 +38,24 @@ export function hoursLabel(hours: number): string {
 }
 
 /** Where an escalation's subject is read. */
-export function escalationHref(escalation: Pick<Escalation, "requestId" | "taskId">): string {
-  return escalation.requestId ? `/platform/approvals/${escalation.requestId}` : `/platform/tasks/${escalation.taskId}`;
+export function escalationHref(escalation: Pick<Escalation, "requestId" | "taskId" | "ticketId">): string {
+  if (escalation.requestId) return `/platform/approvals/${escalation.requestId}`;
+  if (escalation.ticketId) return `/platform/support/tickets/${escalation.ticketId}`;
+  return `/platform/tasks/${escalation.taskId}`;
 }
+
+const ESCALATED: Record<Escalation["subject"], string> = {
+  APPROVAL: "Approval",
+  TASK: "Late task",
+  TICKET: "Missed ticket target",
+};
+
+/** What was escalated, and how far up: "Late task T-000004, second level". */
+export function escalationKind(escalation: Pick<Escalation, "subject" | "number" | "level">): string {
+  const level = escalation.level > 1 ? `, ${escalation.level === 2 ? "second" : "third"} level` : "";
+  return `${ESCALATED[escalation.subject]} ${escalation.number}${level}`;
+}
+
+/** A number of hours from a form, where blank means never. */
+export const optionalHours = (value: unknown): number | null =>
+  value === undefined || value === null || String(value).trim() === "" ? null : Number(value);

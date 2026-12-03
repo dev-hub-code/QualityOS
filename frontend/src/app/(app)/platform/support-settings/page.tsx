@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { REASON_FIELD } from "@/components/platform/billing-dialogs";
 import type { FieldDef } from "@/lib/record-form";
 import { PRIORITY_LABEL, WEEKDAYS, workingTime } from "@/lib/support";
+import { hoursLabel, optionalHours } from "@/lib/decisions";
 import type { SlaPolicy, SupportHoliday, WorkingDay } from "@/lib/types";
 
 const BASE = "/control-center/support";
@@ -32,6 +33,8 @@ function Policies({ manage }: { manage: boolean }) {
             <TableHead>Priority</TableHead>
             <TableHead>First response</TableHead>
             <TableHead>Resolution</TableHead>
+            <TableHead>Warn at</TableHead>
+            <TableHead>Escalate</TableHead>
             {manage && <TableHead className="text-right">Change</TableHead>}
           </TableRow>
         </TableHeader>
@@ -41,6 +44,17 @@ function Policies({ manage }: { manage: boolean }) {
               <TableCell className="font-medium">{PRIORITY_LABEL[policy.priority]}</TableCell>
               <TableCell>{workingTime(policy.firstResponseMinutes)}</TableCell>
               <TableCell>{workingTime(policy.resolutionMinutes)}</TableCell>
+              <TableCell>{policy.warnPercent}% used</TableCell>
+              <TableCell>
+                {policy.escalateAfterMinutes == null
+                  ? "Never"
+                  : policy.escalateAfterMinutes === 0
+                    ? "On a miss"
+                    : `${workingTime(policy.escalateAfterMinutes)} after a miss`}
+                {policy.escalateAfterMinutes != null && policy.escalateAgainHours != null && (
+                  <div className="text-xs text-muted-foreground">A level up after {hoursLabel(policy.escalateAgainHours)} unseen</div>
+                )}
+              </TableCell>
               {manage && (
                 <TableCell className="text-right">
                   <Button size="sm" variant="outline" aria-label={`Change ${PRIORITY_LABEL[policy.priority]}`} onClick={() => setEditing(policy)}>
@@ -58,15 +72,27 @@ function Policies({ manage }: { manage: boolean }) {
           fields={[
             { name: "firstResponseMinutes", label: "First response, in working minutes", type: "decimal", whole: true, required: true },
             { name: "resolutionMinutes", label: "Resolution, in working minutes", type: "decimal", whole: true, required: true },
+            { name: "warnPercent", label: "Warn when this % of a target is used (50 to 95)", type: "decimal", whole: true, required: true },
+            { name: "escalateAfterMinutes", label: "Escalate this many working minutes after a miss (0: at once, blank: never)", type: "decimal", whole: true },
+            { name: "escalateAgainHours", label: "Escalate a level up when not seen within how many hours (blank: never)", type: "decimal", whole: true },
             REASON_FIELD,
           ]}
-          record={{ firstResponseMinutes: String(editing.firstResponseMinutes), resolutionMinutes: String(editing.resolutionMinutes) }}
+          record={{
+            firstResponseMinutes: String(editing.firstResponseMinutes),
+            resolutionMinutes: String(editing.resolutionMinutes),
+            warnPercent: String(editing.warnPercent),
+            escalateAfterMinutes: editing.escalateAfterMinutes == null ? "" : String(editing.escalateAfterMinutes),
+            escalateAgainHours: editing.escalateAgainHours == null ? "" : String(editing.escalateAgainHours),
+          }}
           onClose={() => setEditing(null)}
           onSubmit={async (values) => {
             await api.put(`${BASE}/sla-policies/${editing.priority}`, {
               ...values,
               firstResponseMinutes: Number(values.firstResponseMinutes),
               resolutionMinutes: Number(values.resolutionMinutes),
+              warnPercent: Number(values.warnPercent),
+              escalateAfterMinutes: optionalHours(values.escalateAfterMinutes),
+              escalateAgainHours: optionalHours(values.escalateAgainHours),
               version: editing.version,
             });
             await refresh();

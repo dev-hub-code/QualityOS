@@ -251,16 +251,16 @@ class ControlCenterSupportIT extends AbstractIntegrationTest {
                 "$.data[?(@.priority=='LOW')]").getFirst();
         int version = (Integer) low.get("version");
         putJson(lead, DESK + "/sla-policies/LOW", Map.of("version", version, "firstResponseMinutes", 600,
-                "resolutionMinutes", 6000, "reason", "Slower")).andExpect(status().isForbidden());
+                "resolutionMinutes", 6000, "warnPercent", 75, "reason", "Slower")).andExpect(status().isForbidden());
         putJson(manager, DESK + "/sla-policies/LOW", Map.of("version", version, "firstResponseMinutes", 6000,
-                "resolutionMinutes", 600, "reason", "Backwards")).andExpect(status().isUnprocessableContent());
+                "resolutionMinutes", 600, "warnPercent", 75, "reason", "Backwards")).andExpect(status().isUnprocessableContent());
         putJson(manager, DESK + "/sla-policies/LOW", Map.of("version", version, "firstResponseMinutes", 1200,
-                "resolutionMinutes", 5400, "reason", "Slower start")).andExpect(status().isOk())
+                "resolutionMinutes", 5400, "warnPercent", 75, "reason", "Slower start")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.priority=='LOW')].firstResponseMinutes").value(org.hamcrest.Matchers.contains(1200)));
         putJson(manager, DESK + "/sla-policies/LOW", Map.of("version", version, "firstResponseMinutes", 1080,
-                "resolutionMinutes", 5400, "reason", "Again")).andExpect(status().isConflict());
+                "resolutionMinutes", 5400, "warnPercent", 75, "reason", "Again")).andExpect(status().isConflict());
         putJson(manager, DESK + "/sla-policies/LOW", Map.of("version", version + 1, "firstResponseMinutes", 1080,
-                "resolutionMinutes", 5400, "reason", "Back")).andExpect(status().isOk());
+                "resolutionMinutes", 5400, "warnPercent", 75, "reason", "Back")).andExpect(status().isOk());
         assertThat(asDatabaseSuperuser().queryForObject("SELECT count(*) FROM control_center.audit_events WHERE action = 'SLA_POLICY_CHANGED' "
                 + "AND actor_id = ?", Long.class, manager.userId())).isEqualTo(2);
 

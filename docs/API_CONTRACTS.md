@@ -493,9 +493,9 @@ Requests are reached by whoever asked, by whoever holds the rule's approver perm
 | `POST /api/v1/control-center/approval-rules` | `CC_DECISION_RULE_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `approverPermission`, `approvalsNeeded` (1–5), `selfApproval`, `reason` |
 | `PUT /api/v1/control-center/approval-rules/{id}` | `CC_DECISION_RULE_MANAGE`, password again | `version`, `active` and the fields above but `code`. For requests made afterwards |
 | `GET /api/v1/control-center/escalation-rules` | `CC_DECISION_RULE_MANAGE` | Every escalation rule, with how many it has escalated |
-| `POST /api/v1/control-center/escalation-rules` | `CC_DECISION_RULE_MANAGE`, password again | `subject` `APPROVAL` or `TASK`, `departmentId`, `afterHours` (1–2160), `reason`. One per subject and place (409) |
-| `PUT /api/v1/control-center/escalation-rules/{id}` | `CC_DECISION_RULE_MANAGE`, password again | `version`, `afterHours`, `active`, `reason` |
-| `GET /api/v1/control-center/escalations` | Being an operator; `CC_DECISION_RULE_MANAGE` for `view=ALL` | Paged. `view` `MINE` (escalated to me, default) or `ALL`; `open=true` for those not yet seen |
+| `POST /api/v1/control-center/escalation-rules` | `CC_DECISION_RULE_MANAGE`, password again | `subject` `APPROVAL` or `TASK`, `departmentId`, `afterHours` (1–2160), `againAfterHours` (1–720, or empty for never), `reason`. One per subject and place (409) |
+| `PUT /api/v1/control-center/escalation-rules/{id}` | `CC_DECISION_RULE_MANAGE`, password again | `version`, `afterHours`, `againAfterHours`, `active`, `reason`. An escalation not marked seen within `againAfterHours` goes a level up, at most to the third |
+| `GET /api/v1/control-center/escalations` | Being an operator; `CC_DECISION_RULE_MANAGE` for `view=ALL` | Paged. `view` `MINE` (escalated to me, default) or `ALL`; `open=true` for those not yet seen. Each has `subject` (`APPROVAL`, `TASK` or `TICKET`), `requestId`, `taskId` or `ticketId`, and `level` (1 to 3) |
 | `POST /api/v1/control-center/escalations/{id}/acknowledge` | Whoever it was escalated to | Marks it seen |
 | `GET /api/v1/control-center/tasks/{id}/escalations` | Reaching the task | When it was escalated, to whom, and whether seen |
 
@@ -513,8 +513,8 @@ ISO instants; targets are working minutes.
 | `PUT /api/v1/control-center/support/tickets/{id}/assignee` | `PLATFORM_SUPPORT_WORK` | `{ employeeId }` or `{}` for nobody; others' tickets need `CC_TICKET_ASSIGN` (403) |
 | `GET /api/v1/control-center/support/categories` | `PLATFORM_SUPPORT_VIEW` | Categories |
 | `GET /api/v1/control-center/support/assignees` | `PLATFORM_SUPPORT_WORK` | Who can have tickets, their open count, and `me` |
-| `GET /api/v1/control-center/support/sla-policies` | `PLATFORM_SUPPORT_VIEW` | Targets for each priority |
-| `PUT /api/v1/control-center/support/sla-policies/{priority}` | `CC_SLA_MANAGE`, step-up | `{ version, firstResponseMinutes, resolutionMinutes, reason }` |
+| `GET /api/v1/control-center/support/sla-policies` | `PLATFORM_SUPPORT_VIEW` | Targets for each priority, with `warnPercent`, `escalateAfterMinutes` and `escalateAgainHours` |
+| `PUT /api/v1/control-center/support/sla-policies/{priority}` | `CC_SLA_MANAGE`, step-up | `{ version, firstResponseMinutes, resolutionMinutes, warnPercent (50–95), escalateAfterMinutes (0–27000 working minutes after a miss, empty for never), escalateAgainHours (1–720, empty for never), reason }` |
 | `GET` / `PUT /api/v1/control-center/support/hours` | `PLATFORM_SUPPORT_VIEW` / `CC_SLA_MANAGE`, step-up | The working week: `{ days: [{ weekday, opens, closes }], reason }` |
 | `GET` / `POST /api/v1/control-center/support/holidays` | `PLATFORM_SUPPORT_VIEW` / `CC_SLA_MANAGE`, step-up | `{ date, name, reason }`; 409 when already a holiday |
 | `DELETE /api/v1/control-center/support/holidays/{date}?reason=` | `CC_SLA_MANAGE`, step-up | Remove a holiday (204) |

@@ -85,28 +85,33 @@ public final class DecisionDtos {
     public record ApproverPermission(String code, String area, String description, boolean scopable) {
     }
 
-    /** @param subject APPROVAL or TASK */
+    /** @param subject APPROVAL or TASK; {@code againAfterHours} empty never escalates a level up */
     public record EscalationRule(UUID id, String subject, UUID departmentId, String departmentName, int afterHours,
-            boolean active, long version, long escalations) {
+            Integer againAfterHours, boolean active, long version, long escalations) {
     }
 
     public record CreateEscalationRuleRequest(
             @NotNull @Pattern(regexp = "APPROVAL|TASK") String subject,
             UUID departmentId,
             @NotNull @Min(1) @Max(2160) Integer afterHours,
+            @Min(1) @Max(720) Integer againAfterHours,
             @NotBlank @Size(max = 500) String reason) {
     }
 
     public record ChangeEscalationRuleRequest(
             @NotNull Long version,
             @NotNull @Min(1) @Max(2160) Integer afterHours,
+            @Min(1) @Max(720) Integer againAfterHours,
             @NotNull Boolean active,
             @NotBlank @Size(max = 500) String reason) {
     }
 
-    /** @param subject APPROVAL or TASK; {@code requestId} or {@code taskId} says which */
-    public record Escalation(UUID id, String subject, UUID requestId, UUID taskId, String number, String title,
-            String waitingOnName, String escalatedToName, Instant escalatedAt, Instant acknowledgedAt,
+    /**
+     * @param subject APPROVAL, TASK or TICKET; {@code requestId}, {@code taskId} or {@code ticketId} says which
+     * @param level 1 when first escalated; 2 and 3 when an earlier one was not seen in time
+     */
+    public record Escalation(UUID id, String subject, UUID requestId, UUID taskId, UUID ticketId, String number,
+            String title, int level, String waitingOnName, String escalatedToName, Instant escalatedAt, Instant acknowledgedAt,
             String acknowledgedByName, boolean mayAcknowledge) {
     }
 }

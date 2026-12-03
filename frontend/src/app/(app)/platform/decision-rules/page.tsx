@@ -10,7 +10,7 @@ import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { hoursLabel } from "@/lib/decisions";
+import { hoursLabel, optionalHours } from "@/lib/decisions";
 import type { ApprovalRule, ApproverPermission, EscalationRule } from "@/lib/types";
 
 const departmentsOf = (places: { departmentId: string; departmentName: string; teamId: string | null }[]) =>
@@ -85,13 +85,18 @@ function EscalationRuleDialog({ rule, onClose }: { rule?: EscalationRule; onClos
               { name: "departmentId", label: "Only for the department", type: "select" as const, options: departmentsOf(places) },
             ]),
         { name: "afterHours", label: "After how many hours", type: "decimal", whole: true, required: true },
+        { name: "againAfterHours", label: "Escalate a level up when not seen within how many hours (blank: never)", type: "decimal", whole: true },
         ...(rule ? [{ name: "active", label: "On", type: "checkbox" as const }] : []),
         REASON_FIELD,
       ]}
-      record={rule ? { ...rule, afterHours: String(rule.afterHours) } : { subject: "APPROVAL", afterHours: "48" }}
+      record={
+        rule
+          ? { ...rule, afterHours: String(rule.afterHours), againAfterHours: rule.againAfterHours == null ? "" : String(rule.againAfterHours) }
+          : { subject: "APPROVAL", afterHours: "48", againAfterHours: "" }
+      }
       onClose={onClose}
       onSubmit={async (values) => {
-        const body = { ...values, afterHours: Number(values.afterHours) };
+        const body = { ...values, afterHours: Number(values.afterHours), againAfterHours: optionalHours(values.againAfterHours) };
         if (rule)
           await api.put(`/control-center/escalation-rules/${rule.id}`, {
             ...body,
@@ -177,6 +182,7 @@ export default function DecisionRulesPage() {
                 <TableHead>Escalates</TableHead>
                 <TableHead>Where</TableHead>
                 <TableHead>After</TableHead>
+                <TableHead>A level up</TableHead>
                 <TableHead>Escalated so far</TableHead>
                 <TableHead />
               </TableRow>
@@ -192,6 +198,7 @@ export default function DecisionRulesPage() {
                     </TableCell>
                     <TableCell>{rule.departmentName ?? "Every department, unless it has its own"}</TableCell>
                     <TableCell>{hoursLabel(rule.afterHours)}</TableCell>
+                    <TableCell>{rule.againAfterHours == null ? "Never" : `After ${hoursLabel(rule.againAfterHours)} unseen`}</TableCell>
                     <TableCell>{rule.escalations}</TableCell>
                     <TableCell>
                       <Button size="sm" variant="outline" aria-label={`Change ${name}`} onClick={() => setEditing({ kind: "escalation", rule })}>

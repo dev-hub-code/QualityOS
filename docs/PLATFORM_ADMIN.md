@@ -214,8 +214,9 @@ See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2a).
 
 **Approvals** lists what is waiting for your decision, what you asked for, and everything your roles let you read. Whoever
 asks never decides their own request unless its rule says so, and the database enforces that. A rejection says why.
-**Escalations** lists what has come to you because an approval waited, or a task was late, past its rule's time: you can open
-it and mark it seen. **Decision rules**, for whoever may manage them, says who decides each kind of request and how long things
+**Escalations** lists what has come to you because an approval waited, a task was late, or a ticket missed its target: you
+can open it and mark it seen. One not seen in time can go a level up, to your manager, at most to the third level. A task
+also reminds whoever has it the day before it is due and on the day. **Decision rules**, for whoever may manage them, says who decides each kind of request and how long things
 may wait. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2b).
 
 ### The support desk
@@ -224,8 +225,10 @@ may wait. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2b).
 the most urgent first. Open a ticket to take it, triage it (category, priority, severity), reply and change its status. Its
 first response and resolution clocks count only support's working hours in India, and the resolution clock stops while the
 ticket waits for the customer. Senior engineers and the Support Manager give tickets to others. The Support Manager keeps
-**Support settings**: targets for each priority, the working week and holidays. Customers see none of this. See
-[what was built](CONTROL_CENTER_PLAN.md#as-built-in-3a).
+**Support settings**: targets for each priority, the working week and holidays, and for each priority when to warn and
+escalate. Whoever has a ticket is warned once it has used 75% of a target (by default), or everyone who gives tickets out
+when nobody has it; a missed target is escalated to the holder's manager. Customers see none of this. See
+[what was built](CONTROL_CENTER_PLAN.md#as-built-in-3a) and [SLA automation](CONTROL_CENTER_PLAN.md#as-built-in-4a).
 
 ### Sales
 

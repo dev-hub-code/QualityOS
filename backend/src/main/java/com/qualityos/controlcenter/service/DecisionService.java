@@ -145,26 +145,27 @@ public class DecisionService {
     public List<EscalationRule> escalationRules() {
         return tx.execute(state -> jdbc.query("SELECT * FROM control_center.escalation_rule_list()", (rows, row) ->
                 new EscalationRule(uuid(rows, "id"), rows.getString("subject"), uuid(rows, "department_id"),
-                        rows.getString("department_name"), rows.getInt("after_hours"), rows.getBoolean("active"),
+                        rows.getString("department_name"), rows.getInt("after_hours"),
+                        rows.getObject("again_after_hours", Integer.class), rows.getBoolean("active"),
                         rows.getLong("version"), rows.getLong("escalations"))));
     }
 
     public EscalationRule create(CreateEscalationRuleRequest request, String address) {
         return escalationRule(saveEscalationRule(null, null, request.subject(), request.departmentId(),
-                request.afterHours(), true, request.reason(), address));
+                request.afterHours(), request.againAfterHours(), true, request.reason(), address));
     }
 
     public EscalationRule change(UUID id, ChangeEscalationRuleRequest request, String address) {
         return escalationRule(saveEscalationRule(id, request.version(), null, null, request.afterHours(),
-                request.active(), request.reason(), address));
+                request.againAfterHours(), request.active(), request.reason(), address));
     }
 
-    private UUID saveEscalationRule(UUID id, Long version, String subject, UUID department, int hours, boolean active,
-            String reason, String address) {
+    private UUID saveEscalationRule(UUID id, Long version, String subject, UUID department, int hours, Integer again,
+            boolean active, String reason, String address) {
         stepUp.require();
         return UUID.fromString(answer(tx.execute(state -> jdbc.queryForObject(
-                "SELECT control_center.escalation_rule_save(?, ?, ?, ?, ?, ?, ?, ?, ?)", String.class, id, version,
-                subject, department, hours, active, reason, address, MDC.get(CorrelationIdFilter.MDC_KEY)))));
+                "SELECT control_center.escalation_rule_save(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", String.class, id, version,
+                subject, department, hours, again, active, reason, address, MDC.get(CorrelationIdFilter.MDC_KEY)))));
     }
 
     private EscalationRule escalationRule(UUID id) {
@@ -182,7 +183,8 @@ public class DecisionService {
                 "SELECT * FROM control_center.escalation_page(?, ?, ?, ?)", (rows, row) -> {
                     total.add(rows.getLong("total"));
                     return new Escalation(uuid(rows, "id"), rows.getString("subject"), uuid(rows, "request_id"),
-                            uuid(rows, "task_id"), rows.getString("number"), rows.getString("title"),
+                            uuid(rows, "task_id"), uuid(rows, "ticket_id"), rows.getString("number"),
+                            rows.getString("title"), rows.getInt("level"),
                             rows.getString("waiting_on_name"), rows.getString("escalated_to_name"),
                             instant(rows, "escalated_at"), instant(rows, "acknowledged_at"),
                             rows.getString("acknowledged_by_name"), rows.getBoolean("may_acknowledge"));
@@ -234,6 +236,7 @@ public class DecisionService {
             case "UNKNOWN_PERMISSION" -> new BusinessRuleException("Choose a permission that exists.");
             case "NEEDED" -> new BusinessRuleException("A request needs 1 to 5 approvals.");
             case "HOURS" -> new BusinessRuleException("Escalate after 1 to 2160 hours.");
+            case "AGAIN" -> new BusinessRuleException("Escalate a level up after 1 to 720 hours, or never.");
             case "SUBJECT" -> new BusinessRuleException("Escalate approvals or tasks.");
             default -> null;
         };

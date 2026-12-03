@@ -195,3 +195,38 @@ export function RankBars({
     </div>
   );
 }
+
+/** One figure over time, as a line from its first point to its last. The table beside it carries every value. */
+export function TrendLine({ points, headings }: { points: Rank[]; headings: [string, string] }) {
+  if (points.length === 0) return <p className="text-sm text-muted-foreground">{EMPTY}</p>;
+  const values = points.map(({ value }) => value);
+  const top = Math.max(0, ...values);
+  const bottom = Math.min(0, ...values);
+  const span = top - bottom || 1;
+  const x = (index: number) => (points.length === 1 ? 50 : 4 + (index / (points.length - 1)) * 92);
+  const y = (value: number) => 36 - ((value - bottom) / span) * 32;
+  const line = points.map((point, index) => `${x(index)},${y(point.value)}`).join(" ");
+  return (
+    <div className="viz-root">
+      <svg
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className="h-40 w-full border-b"
+        role="img"
+        aria-label={`${headings[1]} by ${headings[0].toLowerCase()}, from ${points[0].display} to ${points[points.length - 1].display}`}
+      >
+        <polyline points={line} fill="none" stroke="var(--viz-1)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        {points.map((point, index) => (
+          <circle key={point.label} cx={x(index)} cy={y(point.value)} r={1.2} fill="var(--viz-1)">
+            <title>{`${point.label}: ${point.display}`}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+        <span>{points[0].label}</span>
+        {points.length > 1 && <span>{points[points.length - 1].label}</span>}
+      </div>
+      <ChartTable headings={headings} rows={points.map((point) => [point.label, point.display])} />
+    </div>
+  );
+}

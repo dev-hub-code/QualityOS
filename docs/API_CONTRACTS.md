@@ -615,6 +615,34 @@ openings' candidates, an interviewer the candidates they interview. Anyone else 
 | `POST /api/v1/control-center/promotions/{id}/decision` | `PLATFORM_BILLING_MANAGE`, not the writer | `{ version, decision: APPROVE\|RETURN, note }`; returning needs a note |
 | `POST /api/v1/control-center/promotions/{id}/state` | `CC_PROMOTION_MANAGE` or `PLATFORM_BILLING_MANAGE` | `{ version, action: PAUSE\|RESUME\|END, note }`; ending needs a note |
 
+## Control Center datasets, reports and exports
+
+A dataset is read only by a Super Admin, or by someone holding `PLATFORM_ANALYTICS_VIEW` and a role it is open to (403
+otherwise). The team that owns it opens it: Customers and revenue `PLATFORM_BILLING_MANAGE`, Usage
+`PLATFORM_CUSTOMER_MANAGE`, Support `CC_SLA_MANAGE`, Sales `CC_SALES_MANAGE`. Figures cover whole months, at most 24 at a
+time, a year to this month by default.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/analytics/datasets` | analytics, `CC_DATASET_REQUEST` or an owner | Each dataset with its columns (`name`, `label`, `type`: TEXT, NUMBER, MONTH, DATE, BOOLEAN), `readable` and `owns` |
+| `GET /api/v1/control-center/analytics/datasets/access` | as above | Requests and openings, for those who ask and the owners; `mayDecide`, `mayClose` |
+| `GET /api/v1/control-center/analytics/roles` | `CC_DATASET_REQUEST` | Active roles other than Super Admin, to ask for |
+| `POST /api/v1/control-center/analytics/datasets/{code}/access` | `CC_DATASET_REQUEST` | `{ roleId, reason }`; 409 when already asked for or open; 422 for Super Admin or an inactive role. Notifies the owners |
+| `POST /api/v1/control-center/analytics/datasets/access/{id}/decision` | the dataset's owner | `{ version, decision: OPEN\|REFUSE, note }`; refusing needs a note; 422 for whoever asked; notifies them |
+| `POST /api/v1/control-center/analytics/datasets/access/{id}/close` | `CC_DATASET_REQUEST` or the owner | `{ version, reason }` |
+| `POST /api/v1/control-center/analytics/preview` | `PLATFORM_ANALYTICS_VIEW` | `{ datasetCode, definition, from, to }`; runs a definition without saving it |
+| `GET` / `POST /api/v1/control-center/analytics/reports` | `PLATFORM_ANALYTICS_VIEW` | One's own reports and those shared over a dataset one reads; `{ name, description, datasetCode, definition, shared }` |
+| `GET` / `PUT` / `DELETE /api/v1/control-center/analytics/reports/{id}` | `PLATFORM_ANALYTICS_VIEW` | Only its maker changes or deletes it (`version`) |
+| `GET /api/v1/control-center/analytics/reports/{id}/result?from=&to=` | `PLATFORM_ANALYTICS_VIEW` | `{ grouped, chart, columns, rows, sourceRows, truncated }`; the first 1,000 rows |
+| `POST /api/v1/control-center/analytics/reports/{id}/exports` | `PLATFORM_ANALYTICS_EXPORT` | `{ from, to, reason }`; every row as CSV, audited as `ANALYTICS_EXPORTED` with its row count |
+| `GET /api/v1/control-center/analytics/exports` | `PLATFORM_ANALYTICS_EXPORT` | One's own exports (a Super Admin sees all), with `available` |
+| `GET /api/v1/control-center/analytics/exports/{id}/file` | `PLATFORM_ANALYTICS_EXPORT` | The CSV, for its maker, for seven days, while the dataset is still open to them |
+
+A `definition` is `{ columns, filters: [{ column, op, value }], groupBy, measure: { fn, column }, chart }`. Without
+`groupBy` it shows the chosen columns of each row; with it, one figure (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`; all but
+`COUNT` of a number) for each value, as `BAR`, or `LINE` when grouped by a month or date. `op` is one of `EQ`, `NE`, `GT`,
+`GTE`, `LT`, `LTE` (numbers, months and dates), `CONTAINS` (text), `EMPTY`, `NOT_EMPTY`. A column the dataset lacks is 422.
+
 Promotion readers: `CC_PROMOTION_MANAGE`, `PLATFORM_BILLING_VIEW`, `PLATFORM_BILLING_MANAGE` or `CC_SALES_VIEW_ALL`.
 
 ## Control Center knowledge base

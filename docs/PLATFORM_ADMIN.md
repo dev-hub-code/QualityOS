@@ -164,8 +164,8 @@ permissions arrive with their slices, so some senior and junior roles allow the 
 | Senior Security Engineer | `SENIOR_SECURITY_ENGINEER` | Operators, roles, audit log | Nothing |
 | Security Manager | `SECURITY_MANAGER` | Operators, roles, audit log | Reset an authenticator, except their own or a Super Admin's |
 | Data Scientist | `DATA_SCIENTIST` | Dashboard, analytics, usage totals: no organisation's own figures | Nothing |
-| Senior Data Scientist | `SENIOR_DATA_SCIENTIST` | As a Data Scientist | Export analytics |
-| Business Administrator | `BUSINESS_ADMINISTRATOR` | Customers, plans, billing, usage, dashboard, settings, jobs, departments and teams | Nothing |
+| Senior Data Scientist | `SENIOR_DATA_SCIENTIST` | As a Data Scientist | Export analytics; ask for datasets to be opened |
+| Business Administrator | `BUSINESS_ADMINISTRATOR` | Customers, plans, billing, usage, dashboard, settings, jobs, departments and teams | Ask for datasets to be opened |
 | Finance | `BILLING_ADMIN` | Customers, plans, features, invoices, payments, billing notices | Plans, features, invoices, payments, subscriptions |
 | Audit | `READ_ONLY_AUDITOR` | Everything | Nothing |
 
@@ -261,6 +261,18 @@ how many uses in all, and optionally which plans and billing periods. Someone in
 wrote. Customers enter it on their billing page before choosing a plan; it comes off that first invoice only, and each
 organisation uses a code once. Pause, resume or end a live code there, and see every invoice it was used on. See
 [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3b-2).
+
+### Datasets and reports
+
+Under **Data**. A dataset is a fixed set of figures: customers and revenue, usage, support tickets, or sales
+opportunities, by month or by record, with no person's name, email or phone. Nobody reads one until it is opened to a
+role they hold. A Senior Data Scientist or Business Administrator asks on **Datasets**, for a role and with a reason;
+someone in the team that owns the data opens or refuses it, never the one who asked; either side can close it again.
+On **Reports**, anyone reading analytics builds a report over a dataset open to them: the columns of each row, or a figure
+for each value of a column as bars or a line over months, with conditions, previewed over any months up to two years.
+A report is private until shared, and shared ones show only to those the dataset is open to. Exporting a report to CSV
+needs `PLATFORM_ANALYTICS_EXPORT` and a reason; each export is recorded, and its file is kept for seven days for whoever
+made it. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3e).
 
 ### Knowledge base
 

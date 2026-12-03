@@ -301,6 +301,12 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V34** adds analytics: `datasets` and `dataset_columns` (four fixed datasets, each with the permission that owns it),
+`dataset_access` (a dataset asked for, opened, refused or closed for a role), `report_definitions` and `analytics_exports`
+(every export, its file erased after seven days by a daily job). `dataset_rows` returns a dataset's rows as JSON only to
+a Super Admin or a holder of a role it is open to; the `ds_*` functions behind it are not callable by the application.
+New permission `CC_DATASET_REQUEST` (Senior Data Scientist, Business Administrator).
+
 **V33** adds the assignment ceiling: `permissions.privileged` (eight access-control permissions), `roles.privileged` (marked
 by a Super Admin) and `role_privileged()`. `may_grant` refuses a privileged role to anyone but a Super Admin; access reviews
 use `may_grant_within`, the check without the ceiling. `employee_roles` gains `ceiling_flagged_at`, `ceiling_kept_by` and

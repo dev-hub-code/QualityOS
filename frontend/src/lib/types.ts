@@ -4220,3 +4220,128 @@ export interface PromotionOffer {
   cycles: string[] | null;
   endsOn: string | null;
 }
+
+export type DatasetColumnType = "TEXT" | "NUMBER" | "MONTH" | "DATE" | "BOOLEAN";
+
+export interface DatasetColumn {
+  name: string;
+  label: string;
+  type: DatasetColumnType;
+  description: string;
+}
+
+/** A fixed set of columns over Control Center data, read only by roles it is opened to. */
+export interface Dataset {
+  code: string;
+  name: string;
+  description: string;
+  grain: string;
+  ownerPermission: string;
+  /** The area of the permission whose holders decide who reads it. */
+  ownerArea: string;
+  readable: boolean;
+  /** Whether the reader decides who reads it. */
+  owns: boolean;
+  columns: DatasetColumn[];
+}
+
+export type DatasetAccessStatus = "REQUESTED" | "OPEN" | "REFUSED" | "CLOSED";
+
+export interface DatasetAccess {
+  id: string;
+  datasetCode: string;
+  datasetName: string;
+  roleId: string;
+  roleCode: string;
+  roleName: string;
+  status: DatasetAccessStatus;
+  requestedBy: string;
+  requestReason: string;
+  requestedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  closedBy: string | null;
+  closedAt: string | null;
+  closedReason: string | null;
+  mayDecide: boolean;
+  mayClose: boolean;
+  version: number;
+}
+
+export interface DatasetRole {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export type FilterOp = "EQ" | "NE" | "GT" | "GTE" | "LT" | "LTE" | "CONTAINS" | "EMPTY" | "NOT_EMPTY";
+export type MeasureFn = "COUNT" | "SUM" | "AVG" | "MIN" | "MAX";
+export type ReportChart = "NONE" | "BAR" | "LINE";
+
+export interface ReportFilter {
+  column: string;
+  op: FilterOp;
+  value?: string | null;
+}
+
+export interface ReportDefinition {
+  columns?: string[] | null;
+  filters?: ReportFilter[] | null;
+  groupBy?: string | null;
+  measure?: { fn: MeasureFn; column?: string | null } | null;
+  chart?: ReportChart | null;
+}
+
+export interface SavedReport {
+  id: string;
+  number: string;
+  name: string;
+  description: string | null;
+  datasetCode: string;
+  datasetName: string;
+  definition: ReportDefinition;
+  shared: boolean;
+  owner: string;
+  mine: boolean;
+  /** Whether its dataset is open to the reader, so that it can be run. */
+  readable: boolean;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export type ReportCell = string | number | boolean | null;
+
+export interface DatasetReportResult {
+  datasetCode: string;
+  from: string;
+  to: string;
+  grouped: boolean;
+  chart: ReportChart;
+  columns: { name: string; label: string; type: DatasetColumnType }[];
+  rows: ReportCell[][];
+  /** The dataset's rows after the filters. */
+  sourceRows: number;
+  /** Only the first rows are shown; an export carries them all. */
+  truncated: boolean;
+}
+
+export interface AnalyticsExport {
+  id: string;
+  reportId: string | null;
+  reportName: string | null;
+  datasetCode: string;
+  datasetName: string;
+  from: string;
+  to: string;
+  exportedBy: string;
+  reason: string;
+  rows: number;
+  fileName: string;
+  createdAt: string;
+  expiresAt: string;
+  /** Whether its file can still be downloaded: for seven days. */
+  available: boolean;
+  mine: boolean;
+}

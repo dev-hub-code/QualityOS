@@ -97,6 +97,7 @@ public final class Permissions {
     public static final String CC_SALES_VIEW_ALL = "CC_SALES_VIEW_ALL";
     public static final String CC_SALES_MANAGE = "CC_SALES_MANAGE";
     public static final String CC_DISCOUNT_APPROVE = "CC_DISCOUNT_APPROVE";
+    public static final String CC_DATASET_REQUEST = "CC_DATASET_REQUEST";
 
     /**
      * Never held in a support session, even one the organisation lets make changes: who has access, billing, costs,
@@ -249,6 +250,15 @@ public final class Permissions {
         public static final String PLATFORM_BILLING_VIEW = "hasAuthority('PLATFORM_BILLING_VIEW')";
         public static final String PLATFORM_USAGE_VIEW = "hasAuthority('PLATFORM_USAGE_VIEW')";
         public static final String PLATFORM_ANALYTICS_VIEW = "hasAuthority('PLATFORM_ANALYTICS_VIEW')";
+        /** Reading the dataset catalogue and its openings: analysts, those who ask for openings, and the data's owners. */
+        public static final String CC_DATASET_LIST = "hasAnyAuthority('PLATFORM_ANALYTICS_VIEW', 'CC_DATASET_REQUEST', "
+                + "'PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'CC_SLA_MANAGE', 'CC_SALES_MANAGE')";
+        public static final String CC_DATASET_REQUEST = "hasAuthority('CC_DATASET_REQUEST')";
+        /** Deciding is checked against the dataset's owning permission in the database. */
+        public static final String CC_DATASET_DECIDE =
+                "hasAnyAuthority('PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'CC_SLA_MANAGE', 'CC_SALES_MANAGE')";
+        public static final String CC_DATASET_CLOSE = "hasAnyAuthority('CC_DATASET_REQUEST', 'PLATFORM_BILLING_MANAGE', "
+                + "'PLATFORM_CUSTOMER_MANAGE', 'CC_SLA_MANAGE', 'CC_SALES_MANAGE')";
         public static final String PLATFORM_SUPPORT_VIEW = "hasAuthority('PLATFORM_SUPPORT_VIEW')";
         public static final String PLATFORM_SYSTEM_VIEW = "hasAuthority('PLATFORM_SYSTEM_VIEW')";
         public static final String PLATFORM_SECOND_FACTOR_RESET =

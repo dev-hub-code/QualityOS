@@ -153,7 +153,10 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 .doesNotContain("CC_RISK_ACCEPT", "CC_SECURITY_POLICY_MANAGE", "CC_ACCESS_REVIEW_MANAGE");
         assertThat(allows.get("READ_ONLY_AUDITOR")).contains("CC_SECURITY_VIEW").doesNotContain("CC_SECURITY_WORK");
         assertThat(allows.get("SENIOR_DATA_SCIENTIST"))
-                .containsExactly("CC_APPROVAL_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_EXPORT", "PLATFORM_ANALYTICS_VIEW");
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_DATASET_REQUEST", "CC_TASK_CREATE", "PLATFORM_ANALYTICS_EXPORT",
+                        "PLATFORM_ANALYTICS_VIEW");
+        // Since V34 the data leads ask for datasets to be opened; analysts start with none (rule 7).
+        assertThat(allows.get("BUSINESS_ADMINISTRATOR")).contains("CC_DATASET_REQUEST");
 
         assertThat(allows.get("HR_MANAGER"))
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_ATTENDANCE_MANAGE", "CC_EMPLOYEE_MANAGE",

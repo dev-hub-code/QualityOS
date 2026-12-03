@@ -79,6 +79,7 @@ import {
   Clock,
   HeartPulse,
   KeyRound,
+  Database,
 } from "lucide-react";
 
 export const NAV_GROUPS = [
@@ -561,6 +562,25 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
         label: "Analytics",
         href: "/platform/analytics",
         icon: ChartNoAxesCombined, anyPermission: ["PLATFORM_ANALYTICS_VIEW"]
+      },
+    ],
+  },
+  {
+    heading: "Data",
+    items: [
+      { label: "Reports", href: "/platform/reports", icon: FileChartColumn, anyPermission: ["PLATFORM_ANALYTICS_VIEW"] },
+      {
+        label: "Datasets",
+        href: "/platform/datasets",
+        icon: Database,
+        anyPermission: [
+          "PLATFORM_ANALYTICS_VIEW",
+          "CC_DATASET_REQUEST",
+          "PLATFORM_BILLING_MANAGE",
+          "PLATFORM_CUSTOMER_MANAGE",
+          "CC_SLA_MANAGE",
+          "CC_SALES_MANAGE",
+        ],
       },
     ],
   },

@@ -109,6 +109,17 @@ public final class OrganisationDtos {
             String changedBy, Instant changedAt) {
     }
 
+    /** Something still with an employee: a task, ticket, lead, deal, vulnerability, incident, opening, interview or escalation. */
+    public record OpenWork(String kind, UUID id, String number, String title, String link, Instant since) {
+    }
+
+    public record HandOverRequest(
+            @NotBlank @Pattern(regexp = "TASK|TICKET|LEAD|DEAL|VULNERABILITY|INCIDENT|OPENING|INTERVIEW|ESCALATION")
+            String kind,
+            @NotNull UUID toEmployeeId,
+            @NotBlank @Size(max = 500) String reason) {
+    }
+
     /** @param managerId may be someone the person asking cannot see, who is then not in the list */
     public record HierarchyEntry(UUID id, String fullName, String designation, UUID managerId, String departmentName,
             String teamName, String status) {

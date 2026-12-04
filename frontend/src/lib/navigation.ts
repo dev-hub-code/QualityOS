@@ -683,6 +683,12 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
         icon: ScrollText,
         anyPermission: ["PLATFORM_AUDIT_VIEW"],
       },
+      {
+        label: "Control Center audit",
+        href: "/platform/control-center-audit",
+        icon: ScrollText,
+        anyPermission: ["PLATFORM_AUDIT_VIEW"],
+      },
     ],
   },
 ];

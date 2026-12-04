@@ -13,7 +13,9 @@ import com.qualityos.controlcenter.dto.OrganisationDtos.Department;
 import com.qualityos.controlcenter.dto.OrganisationDtos.Employee;
 import com.qualityos.controlcenter.dto.OrganisationDtos.EmployeeEntry;
 import com.qualityos.controlcenter.dto.OrganisationDtos.HierarchyEntry;
+import com.qualityos.controlcenter.dto.OrganisationDtos.HandOverRequest;
 import com.qualityos.controlcenter.dto.OrganisationDtos.HistoryEntry;
+import com.qualityos.controlcenter.dto.OrganisationDtos.OpenWork;
 import com.qualityos.controlcenter.dto.OrganisationDtos.Team;
 import com.qualityos.controlcenter.service.OrganisationService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -125,6 +127,20 @@ class OrganisationController {
     public ApiResponse<Employee> changeEmployee(
             @PathVariable UUID id, @Valid @RequestBody ChangeEmployeeRequest request, HttpServletRequest http) {
         return ApiResponse.ok(organisation.change(id, request, http.getRemoteAddr()));
+    }
+
+    /** Tasks, tickets, leads, deals and the rest still with them. */
+    @GetMapping("/employees/{id}/open-work")
+    @PreAuthorize(Require.CC_EMPLOYEE_MANAGE)
+    public ApiResponse<List<OpenWork>> openWork(@PathVariable UUID id) {
+        return ApiResponse.ok(organisation.openWork(id));
+    }
+
+    @PostMapping("/employees/{id}/hand-over")
+    @PreAuthorize(Require.CC_EMPLOYEE_MANAGE)
+    public ApiResponse<List<OpenWork>> handOver(@PathVariable UUID id, @Valid @RequestBody HandOverRequest request,
+            HttpServletRequest http) {
+        return ApiResponse.ok(organisation.handOver(id, request, http.getRemoteAddr()));
     }
 
     /** The latest first. */

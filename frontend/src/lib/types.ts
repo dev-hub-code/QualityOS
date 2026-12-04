@@ -4701,3 +4701,58 @@ export interface PerformanceScorecard {
   months: string[];
   lines: { measure: PerformanceMeasure; figures: PerformanceFigure[] }[];
 }
+
+/** Something still with an employee, to hand over before they leave. */
+export interface OpenWork {
+  kind: "TASK" | "TICKET" | "LEAD" | "DEAL" | "VULNERABILITY" | "INCIDENT" | "OPENING" | "INTERVIEW" | "ESCALATION";
+  id: string;
+  number: string | null;
+  title: string | null;
+  link: string;
+  since: string;
+}
+
+/** A privileged role held for 90 days at a time, or waiting for a second Super Admin to approve it. */
+export interface PrivilegedRoleItem {
+  id: string | null;
+  employeeId: string;
+  employeeName: string;
+  roleCode: string;
+  roleName: string;
+  scope: string;
+  grantedAt: string | null;
+  expiresAt: string | null;
+  waitingKind: "GRANT" | "RENEW" | null;
+  waitingApprovalId: string | null;
+  waitingApproval: string | null;
+}
+
+/** An entry of the Control Center's own audit log. {@code actor} is "System" for what a job did. */
+export interface ControlCenterAuditEntry {
+  id: string;
+  occurredAt: string;
+  actor: string | null;
+  action: string;
+  department: string | null;
+  entityType: string;
+  entityId: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string;
+  ipAddress: string | null;
+  correlationId: string | null;
+}
+
+/** An export of the Control Center audit log; its file is kept for seven days. */
+export interface AuditExport {
+  id: string;
+  filters: Record<string, string>;
+  exportedBy: string;
+  reason: string;
+  rowCount: number;
+  fileName: string;
+  createdAt: string;
+  expiresAt: string;
+  available: boolean;
+  mine: boolean;
+}

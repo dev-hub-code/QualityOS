@@ -1,5 +1,5 @@
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { apiCaller, PASSWORD, signUp, unique } from "./helpers";
+import { apiCaller, approveSupplierAlone, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 
 export async function step(who: Page, button: string, fill: (dialog: Locator) => Promise<unknown>) {
@@ -20,7 +20,7 @@ export async function prepare(page: Page) {
   const material = await call("POST", "/materials", { code: "EN8", name: "EN8 Bar", uomId, inspectionRequired: false });
   const supplier = await call("POST", "/suppliers", { code: "SUP", name: "Bharat Steels" });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
   const order = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,

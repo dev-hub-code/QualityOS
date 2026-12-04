@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { signUp, confirmAction } from "./helpers";
+import { confirmAction, setSinglePersonReview, signUp } from "./helpers";
+import { formatCalendarDay } from "../src/lib/dates";
 
 
 test("a category can be added from the form when the list is empty", async ({ page }) => {
@@ -88,9 +89,18 @@ test("a supplier is approved, ordered from, and delivers in two batches", async 
   await page.getByRole("link", { name: "SUP-1" }).click();
   await page.getByRole("button", { name: "Submit for approval" }).click();
   await confirmAction(page);
+  // Approval is a second person's check, so whoever submitted it cannot approve it.
+  await expect(page.getByText("You submitted this supplier, so someone else must approve it.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  // As the organisation's only member, they may once the organisation allows it, giving a reason.
+  await setSinglePersonReview(page, true);
+  await page.reload();
   await page.getByRole("button", { name: "Approve" }).click();
-  await confirmAction(page);
+  const approval = page.getByRole("dialog", { name: "Approve your own supplier" });
+  await approval.getByLabel("Why you are approving it yourself").fill("Only member of the organisation");
+  await approval.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: "Block" })).toBeVisible();
+  await setSinglePersonReview(page, false);
 
   await page.getByLabel("Upload a document").setInputFiles({
     name: "iso-cert.pdf",
@@ -118,7 +128,7 @@ test("a supplier is approved, ordered from, and delivers in two batches", async 
   await page.getByLabel("Supplier batch").nth(1).fill("HEAT-2");
   await page.getByLabel("Quantity received").nth(1).fill("20");
   await page.getByRole("button", { name: "Record receipt" }).click();
-  await expect(page.getByText("Line 1: only 100 remains to be received.")).toBeVisible();
+  await expect(page.getByText("Line 1, EN8: this receipt comes to 110 KG, but only 100 KG remains to be received.")).toBeVisible();
 
   await page.getByLabel("Quantity received").nth(1).fill("10");
   // The first lot takes its expiry from the material's shelf life; the second has one from the supplier.
@@ -129,8 +139,8 @@ test("a supplier is approved, ordered from, and delivers in two batches", async 
   await page.getByRole("button", { name: "Record receipt" }).click();
   await expect(page).toHaveURL(/material-receipts\//);
   await expect(page.getByText("HEAT-2")).toBeVisible();
-  await expect(page.getByRole("row", { name: /HEAT-1/ }).getByText(plusDays(receivedOn, 180))).toBeVisible();
-  await expect(page.getByRole("row", { name: /HEAT-2/ }).getByText(plusDays(receivedOn, 30))).toBeVisible();
+  await expect(page.getByRole("row", { name: /HEAT-1/ }).getByText(formatCalendarDay(plusDays(receivedOn, 180)))).toBeVisible();
+  await expect(page.getByRole("row", { name: /HEAT-2/ }).getByText(formatCalendarDay(plusDays(receivedOn, 30)))).toBeVisible();
   await expect(page.getByText("pending").first()).toBeVisible();
 
   await page.getByRole("link", { name: "View order" }).click();

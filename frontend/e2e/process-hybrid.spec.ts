@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiCaller, signUp, confirmAction } from "./helpers";
+import { apiCaller, approveSupplierAlone, confirmAction, signUp } from "./helpers";
 import { step } from "./trace-setup";
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -22,7 +22,7 @@ async function plantWithStock(page: Page, stock: { materialId: string; quantity:
   const facility = await call("POST", "/facilities", { code: "PUNE", name: "Pune Plant" });
   const supplier = await call("POST", "/suppliers", { code: "SUP", name: "Asian Chemicals" });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
   const purchase = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,
@@ -241,7 +241,7 @@ test("two organisations make goods side by side without seeing each other's", as
   const pcs = units.find((found) => found.code === "PCS")!.id;
   const steel = await call("POST", "/materials", { code: "EN8", name: "EN8 Bar", uomId: kg, inspectionRequired: false });
   const shaft = await call("POST", "/products", { code: "SH-1", name: "Drive Shaft", productType: "FINISHED", uomId: pcs });
-  await call("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false });
+  await call("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false, completionRequiresFinalInspection: false });
   const { facility, lots } = await plantWithStock(page, [{ materialId: steel.id, quantity: "10" }]);
   const bom = await call("POST", "/manufacturing/boms", { productId: shaft.id });
   await call("POST", `/manufacturing/boms/${bom.revision.id}/lines`, { materialId: steel.id, quantity: "1", uomId: kg });
@@ -259,7 +259,7 @@ test("two organisations make goods side by side without seeing each other's", as
   const theirUnits: { id: string; code: string }[] = await theirs("GET", "/units");
   const theirPcs = theirUnits.find((found) => found.code === "PCS")!.id;
   const theirShaft = await theirs("POST", "/products", { code: "SH-1", name: "Their Shaft", productType: "FINISHED", uomId: theirPcs });
-  await theirs("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false, workOrderRequiresBom: false });
+  await theirs("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false, workOrderRequiresBom: false, completionRequiresFinalInspection: false });
   const theirPlant = await theirs("POST", "/facilities", { code: "PUNE", name: "Their Plant" });
   const theirOrder = await startedOrder(stranger, theirShaft.id, theirPlant.id, "3");
   // Numbering is each organisation's own, so both start at the same number.

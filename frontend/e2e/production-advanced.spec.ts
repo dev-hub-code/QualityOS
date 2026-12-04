@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, signUp } from "./helpers";
+import { apiCaller, approveSupplierAlone, signUp } from "./helpers";
 import { step } from "./trace-setup";
+import { formatCalendarDay } from "../src/lib/dates";
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
@@ -38,7 +39,7 @@ test("capacity, downtime, cost and OEE come from what was planned and recorded",
     await dialog.getByLabel("Date").fill(day(200));
     await dialog.getByLabel("Name").fill("Plant shutdown");
   });
-  await expect(page.getByText(`${day(200)} – Plant shutdown`)).toBeVisible();
+  await expect(page.getByText(`${formatCalendarDay(day(200))} – Plant shutdown`)).toBeVisible();
 
   const bom = await call("POST", "/manufacturing/boms", { productId: product.id });
   await call("POST", `/manufacturing/boms/${bom.revision.id}/lines`, { materialId: material.id, quantity: "1", uomId: unit("KG") });
@@ -116,7 +117,7 @@ test("capacity, downtime, cost and OEE come from what was planned and recorded",
   // Two shafts are made from priced bar: one good, one scrapped.
   const supplier = await call("POST", "/suppliers", { code: "SUP", name: "Bharat Steels" });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
   const purchase = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,
@@ -176,7 +177,7 @@ test("capacity, downtime, cost and OEE come from what was planned and recorded",
   await expect(production.getByText("Unplanned downtime")).toBeVisible();
   await page.goto("/reports");
   await page.getByLabel("Report", { exact: true }).selectOption("downtime");
-  await expect(page.getByRole("row", { name: /POWER FAILURE No 20 Electrical Grid outage/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Power failure No 20 Electrical Grid outage/ })).toBeVisible();
   const excel = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download Excel" }).click();
   expect((await excel).suggestedFilename()).toBe("downtime-report.xlsx");

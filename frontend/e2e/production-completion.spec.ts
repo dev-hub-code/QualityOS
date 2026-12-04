@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiCaller, signUp } from "./helpers";
+import { apiCaller, approveSupplierAlone, signUp } from "./helpers";
 import { step } from "./trace-setup";
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -51,7 +51,7 @@ test("finished goods are received and a work order is closed short", async ({ pa
   // 10 kg of bar in stock.
   const supplier = await call("POST", "/suppliers", { code: "SUP", name: "Bharat Steels" });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
   const purchase = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,

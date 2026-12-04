@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, signUp } from "./helpers";
+import { apiCaller, approveSupplierAlone, signUp } from "./helpers";
 
 /** Three diameters an inspection, steady around 20.00 but for one inspection that ran high. */
 const DIAMETERS = Array.from({ length: 25 }, (_, index) => {
@@ -22,7 +22,7 @@ test("control charts plot a parameter from submitted inspections, with Cp and Cp
   });
   const supplier = await call("POST", "/suppliers", { code: "SUP", name: "Bharat Steels" });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
 
   const created = await call("POST", "/inspection-templates", { code: "SHAFT", name: "Shaft IQC", inspectionType: "IQC" });
   const templateId: string = created.template.id;

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCaller, signUp } from "./helpers";
+import { apiCaller, setSinglePersonReview, signUp } from "./helpers";
 import { prepare, step } from "./trace-setup";
 
 const day = (offset: number) =>
@@ -113,12 +113,7 @@ test("a failed calibration raises an NCR, and a decision to reinspect holds the 
   await call("POST", `/inspections/${inspection.id}/instruments`, {
     instrumentIds: [instrument.id],
   });
-  await call("PUT", "/organizations/current/settings", {
-    singlePersonReview: true,
-    capaRequiredFrom: "MAJOR",
-    effectivenessRequiredFrom: "MAJOR",
-    version: null,
-  });
+  await setSinglePersonReview(page, true);
   await call("POST", `/inspections/${inspection.id}/execute`, {
     results: [
       {

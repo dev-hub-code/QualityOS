@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { apiCaller, unique, confirmAction } from "./helpers";
 import { dispatchedBatch, step } from "./trace-setup";
+import { formatCalendarDay } from "../src/lib/dates";
 
 test("a recall runs from the report through contact, acknowledgement and approved closure", async ({
   page,
@@ -75,6 +76,13 @@ test("a recall runs from the report through contact, acknowledgement and approve
     page.getByRole("list").getByText("acknowledged", { exact: true }),
   ).toBeVisible();
   await page.getByLabel("Move Tata Motors to").selectOption("RESOLVED");
+  // The customer still holds the goods, so resolving them needs a reason.
+  const resolve = page.getByRole("dialog", { name: "Resolve Tata Motors" });
+  await resolve
+    .getByLabel(/still with this customer\. Why is it resolved without them\?$/)
+    .fill("Customer scrapped the stock on site");
+  await resolve.getByRole("button", { name: "Save" }).click();
+  await expect(resolve).toBeHidden();
   await expect(
     page.getByRole("list").getByText("resolved", { exact: true }),
   ).toBeVisible();
@@ -114,8 +122,9 @@ test("a recall runs from the report through contact, acknowledgement and approve
   await step(page, "Request closure", async (dialog: Locator) => {
     await dialog
       .getByLabel("Closure note")
-      .fill("Customer holds stock under quarantine");
+      .fill("Customer holds stock under quarantine; the batch left in the plant passed re-inspection");
     await dialog.getByLabel(/I accept that goods remain/).click();
+    await dialog.getByLabel(/I confirm the recalled stock still on hand is cleared for sale/).click();
   });
   await expect(
     page.getByText("Someone other than you must approve closing this recall."),
@@ -268,7 +277,7 @@ test("the regulator's details are recorded on a recall, and their report downloa
   await dialog.getByLabel("Days customers have to acknowledge it").fill("5");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("FSSAI/RC/2026/77")).toBeVisible();
-  await expect(page.getByText(`5 days of ${today}`)).toBeVisible();
+  await expect(page.getByText(`5 days of ${formatCalendarDay(today)}`)).toBeVisible();
 
   const download = page.waitForEvent("download");
   await page

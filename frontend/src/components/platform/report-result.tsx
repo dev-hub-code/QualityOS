@@ -1,14 +1,16 @@
 "use client";
 
-import { RankBars, TrendLine } from "@/components/analytics/charts";
+import { ForecastLine, RankBars, TrendLine } from "@/components/analytics/charts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatCell, points } from "@/lib/datasets";
+import { backtestText, forecastMarks, formatCell, points } from "@/lib/datasets";
 import type { DatasetReportResult } from "@/lib/types";
 
 /** A report's figures: a chart when it groups and asks for one, and always the table. */
 export function ReportResultView({ result }: { result: DatasetReportResult }) {
   const [group, measure] = result.columns;
-  const charted = result.grouped && result.chart !== "NONE" && result.rows.length > 0;
+  const forecast = result.forecast;
+  const ahead = forecast && forecast.points.length > 0 ? forecast.points : [];
+  const charted = result.grouped && result.chart !== "NONE" && (result.rows.length > 0 || ahead.length > 0);
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -16,13 +18,20 @@ export function ReportResultView({ result }: { result: DatasetReportResult }) {
         {result.to.slice(0, 7)}
         {result.truncated && `. The first ${result.rows.length.toLocaleString("en-IN")} are shown; an export carries them all`}.
       </p>
+      {forecast && <ForecastNote forecast={forecast} />}
       {charted &&
-        (result.chart === "LINE" ? (
+        (result.chart === "LINE" && ahead.length > 0 ? (
+          <ForecastLine
+            points={points(result.rows.filter(([month]) => month !== null && month !== ""), group.type)}
+            ahead={forecastMarks(forecast!)}
+            headings={[group.label, measure.label]}
+          />
+        ) : result.chart === "LINE" ? (
           <TrendLine points={points(result.rows, group.type)} headings={[group.label, measure.label]} />
         ) : (
           <RankBars rows={points(result.rows, group.type).slice(0, 25)} headings={[group.label, measure.label]} />
         ))}
-      {result.rows.length === 0 ? (
+      {result.rows.length === 0 && ahead.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing matches for this period.</p>
       ) : (
         <div className="max-h-[32rem] overflow-auto">
@@ -34,6 +43,7 @@ export function ReportResultView({ result }: { result: DatasetReportResult }) {
                     {column.label}
                   </TableHead>
                 ))}
+                {ahead.length > 0 && <TableHead className="text-right">Forecast range (80%)</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -47,6 +57,18 @@ export function ReportResultView({ result }: { result: DatasetReportResult }) {
                       {formatCell(cell, result.columns[column].type)}
                     </TableCell>
                   ))}
+                  {ahead.length > 0 && <TableCell />}
+                </TableRow>
+              ))}
+              {ahead.map((point) => (
+                <TableRow key={`forecast-${point.month}`} className="text-muted-foreground">
+                  <TableCell>
+                    {point.month} <span className="ml-1 rounded bg-muted px-1.5 py-0.5 text-xs">Forecast</span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{formatCell(point.value, "NUMBER")}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCell(point.low, "NUMBER")} to {formatCell(point.high, "NUMBER")}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -54,6 +76,25 @@ export function ReportResultView({ result }: { result: DatasetReportResult }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** What the forecast is drawn from and how far to trust it, or why there is none. */
+function ForecastNote({ forecast }: { forecast: NonNullable<DatasetReportResult["forecast"]> }) {
+  if (forecast.note) {
+    return (
+      <p className="text-sm text-muted-foreground" role="status">
+        {forecast.note}
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      Forecast for {forecast.months} {forecast.months === 1 ? "month" : "months"}: a straight line through the {forecast.basedOn}{" "}
+      complete months from {forecast.firstMonth} to {forecast.lastMonth}, with the range it falls in four times out of five.{" "}
+      {backtestText(forecast)}
+      {forecast.partialMonth && ` ${forecast.partialMonth} is not over yet: it is shown, not used.`}
+    </p>
   );
 }
 

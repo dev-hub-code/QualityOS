@@ -12,6 +12,8 @@ import com.qualityos.controlcenter.dto.SalesDtos.CreateLeadRequest;
 import com.qualityos.controlcenter.dto.SalesDtos.CreateOpportunityRequest;
 import com.qualityos.controlcenter.dto.SalesDtos.DiscountLimit;
 import com.qualityos.controlcenter.dto.SalesDtos.DiscountLimitRequest;
+import com.qualityos.controlcenter.dto.SalesDtos.StageWeight;
+import com.qualityos.controlcenter.dto.SalesDtos.StageWeightRequest;
 import com.qualityos.controlcenter.dto.SalesDtos.Lead;
 import com.qualityos.controlcenter.dto.SalesDtos.Opportunity;
 import com.qualityos.controlcenter.dto.SalesDtos.OwnerRequest;
@@ -233,5 +235,19 @@ class SalesController {
     public ApiResponse<List<DiscountLimit>> changeLimit(@PathVariable UUID ruleId,
             @Valid @RequestBody DiscountLimitRequest request, HttpServletRequest http) {
         return ApiResponse.ok(sales.changeLimit(ruleId, request, http.getRemoteAddr()));
+    }
+
+    @GetMapping("/stage-weights")
+    @PreAuthorize(Require.CC_SALES_READ)
+    public ApiResponse<List<StageWeight>> weights() {
+        return ApiResponse.ok(sales.weights());
+    }
+
+    @PutMapping("/stage-weights/{stage}")
+    @PreAuthorize(Require.CC_SALES_MANAGE)
+    public ApiResponse<List<StageWeight>> changeWeight(
+            @PathVariable @Pattern(regexp = "PROSPECTING|DEMO|PROPOSAL|NEGOTIATION") String stage,
+            @Valid @RequestBody StageWeightRequest request, HttpServletRequest http) {
+        return ApiResponse.ok(sales.changeWeight(stage, request, http.getRemoteAddr()));
     }
 }

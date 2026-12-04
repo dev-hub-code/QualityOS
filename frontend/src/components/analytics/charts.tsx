@@ -230,3 +230,102 @@ export function TrendLine({ points, headings }: { points: Rank[]; headings: [str
     </div>
   );
 }
+
+export interface ForecastMark {
+  label: string;
+  value: number;
+  low: number;
+  high: number;
+  display: string;
+}
+
+/**
+ * A line of actual figures that carries on, dashed, as a forecast, inside the range it falls in four times out of five.
+ * Actual and forecast share one hue: the dash and the legend tell them apart, never color.
+ */
+export function ForecastLine({
+  points,
+  ahead,
+  headings,
+}: {
+  points: Rank[];
+  ahead: ForecastMark[];
+  headings: [string, string];
+}) {
+  if (points.length === 0 && ahead.length === 0) return <p className="text-sm text-muted-foreground">{EMPTY}</p>;
+  const values = [...points.map(({ value }) => value), ...ahead.flatMap(({ low, high }) => [low, high])];
+  const top = Math.max(0, ...values);
+  const bottom = Math.min(0, ...values);
+  const span = top - bottom || 1;
+  const count = points.length + ahead.length;
+  const x = (index: number) => (count === 1 ? 50 : 4 + (index / (count - 1)) * 92);
+  const y = (value: number) => 36 - ((value - bottom) / span) * 32;
+  const actual = points.map((point, index) => `${x(index)},${y(point.value)}`).join(" ");
+  const start = points.length - 1;
+  const last = points[start];
+  const dashed = [
+    ...(last ? [`${x(start)},${y(last.value)}`] : []),
+    ...ahead.map((point, index) => `${x(points.length + index)},${y(point.value)}`),
+  ].join(" ");
+  const band = [
+    ...(last ? [`${x(start)},${y(last.value)}`] : []),
+    ...ahead.map((point, index) => `${x(points.length + index)},${y(point.high)}`),
+    ...[...ahead].reverse().map((point, index) => `${x(points.length + ahead.length - 1 - index)},${y(point.low)}`),
+  ].join(" ");
+  const first = points[0] ?? ahead[0];
+  const end = ahead[ahead.length - 1] ?? last;
+  return (
+    <div className="viz-root">
+      <svg
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className="h-40 w-full border-b"
+        role="img"
+        aria-label={`${headings[1]} by ${headings[0].toLowerCase()}, from ${first.label} to ${end.label}, the last ${ahead.length} forecast`}
+      >
+        {ahead.length > 0 && <polygon points={band} fill="var(--viz-1)" fillOpacity={0.14} stroke="none" />}
+        {points.length > 1 && (
+          <polyline points={actual} fill="none" stroke="var(--viz-1)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        )}
+        {ahead.length > 0 && (
+          <polyline
+            points={dashed}
+            fill="none"
+            stroke="var(--viz-1)"
+            strokeWidth={2}
+            strokeDasharray="5 4"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+        {points.map((point, index) => (
+          <circle key={point.label} cx={x(index)} cy={y(point.value)} r={1.2} fill="var(--viz-1)">
+            <title>{`${point.label}: ${point.display}`}</title>
+          </circle>
+        ))}
+        {ahead.map((point, index) => (
+          <circle key={`f-${point.label}`} cx={x(points.length + index)} cy={y(point.value)} r={1.2} fill="white" stroke="var(--viz-1)" vectorEffect="non-scaling-stroke">
+            <title>{`${point.label} (forecast): ${point.display}`}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+        <span>{first.label}</span>
+        {count > 1 && <span>{end.label}</span>}
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground" aria-label="Legend">
+        <li className="flex items-center gap-1.5">
+          <svg width="20" height="6" aria-hidden="true"><line x1="0" y1="3" x2="20" y2="3" stroke="var(--viz-1)" strokeWidth={2} /></svg>
+          Actual
+        </li>
+        <li className="flex items-center gap-1.5">
+          <svg width="20" height="6" aria-hidden="true"><line x1="0" y1="3" x2="20" y2="3" stroke="var(--viz-1)" strokeWidth={2} strokeDasharray="5 4" /></svg>
+          Forecast
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-2.5 w-4 rounded-sm" style={{ background: "var(--viz-1)", opacity: 0.25 }} />
+          Range, four times out of five
+        </li>
+      </ul>
+    </div>
+  );
+}

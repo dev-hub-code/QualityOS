@@ -15,6 +15,7 @@ import {
   UserPlus,
   BookOpen,
   Boxes,
+  Shapes,
   Building,
   Building2,
   CalendarClock,
@@ -546,9 +547,9 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
         anyPermission: ["CC_PROMOTION_MANAGE", "PLATFORM_BILLING_VIEW", "PLATFORM_BILLING_MANAGE", "CC_SALES_VIEW_ALL"],
       },
       {
-        label: "Discount limits",
+        label: "Sales settings",
         href: "/platform/sales-settings",
-        icon: Percent, anyPermission: ["CC_DECISION_RULE_MANAGE"]
+        icon: Percent, anyPermission: ["CC_DECISION_RULE_MANAGE", "CC_SALES_WORK", "CC_SALES_VIEW_ALL", "CC_SALES_MANAGE"]
       },
     ],
   },
@@ -569,6 +570,7 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Data",
     items: [
       { label: "Reports", href: "/platform/reports", icon: FileChartColumn, anyPermission: ["PLATFORM_ANALYTICS_VIEW"] },
+      { label: "Segments", href: "/platform/segments", icon: Shapes, anyPermission: ["PLATFORM_ANALYTICS_VIEW"] },
       {
         label: "Datasets",
         href: "/platform/datasets",

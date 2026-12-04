@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { definitionOf, draftOf, formatCell, lastTwelveMonths, opsFor, points } from "./datasets";
+import {
+  backtestText,
+  canForecast,
+  completeFilters,
+  definitionOf,
+  draftOf,
+  forecastMarks,
+  formatCell,
+  lastTwelveMonths,
+  opsFor,
+  opsForColumn,
+  points,
+} from "./datasets";
 import type { DatasetColumn } from "./types";
 
 const COLUMNS: DatasetColumn[] = [
@@ -63,5 +75,56 @@ describe("formatting", () => {
   });
   it("defaults to the twelve months to this one", () => {
     expect(lastTwelveMonths(new Date(2026, 11, 3))).toEqual({ from: "2026-01", to: "2026-12" });
+  });
+});
+
+describe("segments", () => {
+  it("offers segments only on the organisation, and only where segments may be used", () => {
+    expect(opsForColumn("organisation", "TEXT", true)).toEqual(expect.arrayContaining(["IN_SEGMENT", "NOT_IN_SEGMENT"]));
+    expect(opsForColumn("organisation", "TEXT", false)).not.toContain("IN_SEGMENT");
+    expect(opsForColumn("plan", "TEXT", true)).not.toContain("IN_SEGMENT");
+  });
+  it("keeps only complete conditions, a segment's id among them", () => {
+    expect(
+      completeFilters(
+        [
+          { column: "organisation", op: "IN_SEGMENT", value: " id-1 " },
+          { column: "organisation", op: "IN_SEGMENT", value: "" },
+          { column: "_org", op: "NOT_EMPTY" },
+        ],
+        COLUMNS,
+      ),
+    ).toEqual([{ column: "organisation", op: "IN_SEGMENT", value: "id-1" }]);
+  });
+});
+
+describe("forecasts", () => {
+  const lineOfMonths = { ...draftOf(undefined, COLUMNS), mode: "GROUPED" as const, chart: "LINE" as const, forecastMonths: 3 };
+  it("are offered on a line of the dataset's months only", () => {
+    expect(canForecast(lineOfMonths, COLUMNS)).toBe(true);
+    expect(canForecast({ ...lineOfMonths, chart: "BAR" }, COLUMNS)).toBe(false);
+    expect(canForecast({ ...lineOfMonths, groupBy: "organisation" }, COLUMNS)).toBe(false);
+  });
+  it("are sent only when asked for and possible", () => {
+    expect(definitionOf(lineOfMonths, COLUMNS)).toMatchObject({ groupBy: "month", chart: "LINE", forecastMonths: 3 });
+    expect(definitionOf({ ...lineOfMonths, forecastMonths: 0 }, COLUMNS)).not.toHaveProperty("forecastMonths");
+    expect(definitionOf({ ...lineOfMonths, chart: "BAR" }, COLUMNS)).not.toHaveProperty("forecastMonths");
+    expect(draftOf({ groupBy: "month", chart: "LINE", forecastMonths: 6 }, COLUMNS).forecastMonths).toBe(6);
+  });
+  it("are marked with their range and say how far off they were", () => {
+    const forecast = {
+      method: "LINEAR_TREND" as const,
+      months: 1,
+      basedOn: 8,
+      firstMonth: "2026-01",
+      lastMonth: "2026-08",
+      points: [{ month: "2026-09", value: 26, low: 20.5, high: 31.5 }],
+      backtestError: 12.5,
+      partialMonth: null,
+      note: null,
+    };
+    expect(forecastMarks(forecast)).toEqual([{ label: "2026-09", value: 26, low: 20.5, high: 31.5, display: "26 (20.5 to 31.5)" }]);
+    expect(backtestText(forecast)).toContain("off by 12.5%");
+    expect(backtestText({ ...forecast, backtestError: null })).toContain("cannot be measured");
   });
 });

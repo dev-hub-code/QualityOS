@@ -120,7 +120,11 @@ export default function ReportPage() {
       {exporting && (
         <RecordDialog
           title={`Export ${report.name}`}
-          fields={[REASON_FIELD]}
+          fields={
+            report.definition.forecastMonths
+              ? [{ name: "includeForecast", label: "Include the forecast, marked as such, with its range", type: "checkbox" }, REASON_FIELD]
+              : [REASON_FIELD]
+          }
           extra={
             <p className="text-sm text-muted-foreground">
               Every row from {range.from} to {range.to}. The export is recorded with your reason, and the file is kept for seven days.
@@ -133,6 +137,7 @@ export default function ReportPage() {
                 from: monthStart(range.from),
                 to: monthStart(range.to),
                 reason: values.reason,
+                includeForecast: Boolean(values.includeForecast),
               }),
             );
             await refresh();

@@ -4286,7 +4286,18 @@ export interface DatasetRole {
   name: string;
 }
 
-export type FilterOp = "EQ" | "NE" | "GT" | "GTE" | "LT" | "LTE" | "CONTAINS" | "EMPTY" | "NOT_EMPTY";
+export type FilterOp =
+  | "EQ"
+  | "NE"
+  | "GT"
+  | "GTE"
+  | "LT"
+  | "LTE"
+  | "CONTAINS"
+  | "EMPTY"
+  | "NOT_EMPTY"
+  | "IN_SEGMENT"
+  | "NOT_IN_SEGMENT";
 export type MeasureFn = "COUNT" | "SUM" | "AVG" | "MIN" | "MAX";
 export type ReportChart = "NONE" | "BAR" | "LINE";
 
@@ -4302,6 +4313,8 @@ export interface ReportDefinition {
   groupBy?: string | null;
   measure?: { fn: MeasureFn; column?: string | null } | null;
   chart?: ReportChart | null;
+  /** Months to forecast after the line of the dataset's months, 1 to 12. */
+  forecastMonths?: number | null;
 }
 
 export interface SavedReport {
@@ -4336,6 +4349,65 @@ export interface DatasetReportResult {
   sourceRows: number;
   /** Only the first rows are shown; an export carries them all. */
   truncated: boolean;
+  forecast: ReportForecast | null;
+}
+
+export interface ForecastPoint {
+  month: string;
+  value: number;
+  low: number;
+  high: number;
+}
+
+/** A straight-line trend over the report's complete months, with an 80% range. */
+export interface ReportForecast {
+  method: "LINEAR_TREND";
+  months: number;
+  /** Complete months the line is drawn through. */
+  basedOn: number;
+  firstMonth: string | null;
+  lastMonth: string | null;
+  points: ForecastPoint[];
+  /** How far off the method was over the last three known months, as a share of them, in percent. */
+  backtestError: number | null;
+  /** The current month: shown, not used. */
+  partialMonth: string | null;
+  /** Why there is no forecast. */
+  note: string | null;
+}
+
+/** A named group of organisations: in a month, those with a row of the dataset meeting every condition. */
+export interface Segment {
+  id: string;
+  number: string;
+  name: string;
+  description: string | null;
+  datasetCode: string;
+  datasetName: string;
+  conditions: ReportFilter[];
+  shared: boolean;
+  owner: string;
+  mine: boolean;
+  readable: boolean;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SegmentResult {
+  datasetCode: string;
+  from: string;
+  to: string;
+  month: string;
+  sizes: { month: string; organisations: number }[];
+  members: { organisation: string; rows: number }[];
+}
+
+export interface StageWeight {
+  stage: string;
+  weightPercent: number;
+  version: number;
+  updatedAt: string;
 }
 
 export interface AnalyticsExport {

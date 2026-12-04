@@ -87,3 +87,51 @@ test("a dataset opened by its owners is reported on, charted and exported", asyn
   await expect(analyst.getByRole("table", { name: "Exports" }).getByRole("row").filter({ hasText: "Board pack" }))
     .toContainText("Download");
 });
+
+test("a segment narrows a report, and a forecast carries on its line", async ({ page }) => {
+  test.setTimeout(120_000);
+  const id = unique();
+  // A Super Admin reads every dataset.
+  const email = `seg-root-${id}@example.com`;
+  await signUp(page, email);
+  makePlatformAdmin(email);
+
+  await page.goto("/platform/segments/new");
+  await expect(page.getByLabel("Dataset", { exact: true })).toHaveValue("CUSTOMERS");
+  await page.getByRole("button", { name: "Add a condition" }).click();
+  await page.getByLabel("Condition 1 column").selectOption("organisation");
+  await page.getByLabel("Condition 1 comparison").selectOption("NOT_EMPTY");
+  // A segment is made from columns, never from other segments.
+  await expect(page.getByLabel("Condition 1 comparison").locator("option", { hasText: "is in segment" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("table", { name: "Segment members" })).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill(`Every organisation ${id}`);
+  await page.getByRole("button", { name: "Save segment" }).click();
+  await expect(page.getByRole("heading", { name: `Every organisation ${id}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Segment members" })).toBeVisible();
+  await expect(page.getByText(/^SG-\d{6}/)).toBeVisible();
+
+  await page.goto("/platform/reports/new");
+  await page.getByLabel("A figure for each value of a column").check();
+  await page.getByLabel("For each", { exact: true }).selectOption("month");
+  await page.getByLabel("Chart", { exact: true }).selectOption("LINE");
+  await page.getByLabel("Forecast", { exact: true }).selectOption("3");
+  await page.getByRole("button", { name: "Add a condition" }).click();
+  await page.getByLabel("Condition 1 column").selectOption("organisation");
+  await page.getByLabel("Condition 1 comparison").selectOption("IN_SEGMENT");
+  // A new operator sees only their own segment.
+  await page.getByLabel("Condition 1 segment").selectOption({ index: 1 });
+  await expect(page.getByLabel("Condition 1 segment").locator("option:checked")).toContainText(`Every organisation ${id}`);
+  await page.getByRole("button", { name: "Preview" }).click();
+  // Every organisation counts 0 in a month it did not exist, so a year of months is enough history.
+  await expect(page.getByText(/Forecast for 3 months: a straight line through the 11 complete months/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /the last 3 forecast/ })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Report figures" }).getByText("Forecast", { exact: true })).toHaveCount(3);
+  await page.getByLabel("Name", { exact: true }).fill(`Organisations ahead ${id}`);
+  await page.getByRole("button", { name: "Save report" }).click();
+  await expect(page.getByRole("heading", { name: `Organisations ahead ${id}`, level: 1 })).toBeVisible();
+  // The builder's page may stay mounted, hidden, behind the report's.
+  await expect(page.getByText(/Forecast for 3 months/).filter({ visible: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  await expect(page.getByRole("dialog").getByLabel(/Include the forecast/)).toBeVisible();
+});

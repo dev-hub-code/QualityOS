@@ -16,6 +16,17 @@ import com.qualityos.controlcenter.dto.AnalyticsDtos.DatasetRole;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.Definition;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ExportFile;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ExportRequest;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Filter;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Forecast;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.ForecastPoint;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.ResultColumn;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Segment;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentChange;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentMember;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentPreviewRequest;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentRequest;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentResult;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentSize;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.PreviewRequest;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.Report;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportChange;
@@ -27,10 +38,16 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -41,7 +58,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Datasets, reports and exports. The database decides who reads a dataset (access rule 7: opened to a role, by the
+ * Datasets, reports, segments and exports. The database decides who reads a dataset (access rule 7: opened to a role, by the
  * team that owns the data) and keeps every export; this reads the rows it allows and works out the figures.
  */
 @Service
@@ -67,6 +84,7 @@ public class DatasetService {
             rows.getString("closed_reason"), rows.getBoolean("may_decide"), rows.getBoolean("may_close"),
             rows.getLong("version"));
     private final RowMapper<Report> reportMapper;
+    private final RowMapper<Segment> segmentMapper;
 
     DatasetService(JdbcTemplate jdbc, PlatformTransactionManager transactionManager, JsonMapper json) {
         this.jdbc = jdbc;
@@ -75,6 +93,12 @@ public class DatasetService {
         this.reportMapper = (rows, row) -> new Report(rows.getObject("id", UUID.class), rows.getString("number"),
                 rows.getString("name"), rows.getString("description"), rows.getString("dataset_code"),
                 rows.getString("dataset_name"), json.readValue(rows.getString("definition"), Definition.class),
+                rows.getBoolean("shared"), rows.getString("owner"), rows.getBoolean("mine"), rows.getBoolean("readable"),
+                instant(rows, "created_at"), instant(rows, "updated_at"), rows.getLong("version"));
+        this.segmentMapper = (rows, row) -> new Segment(rows.getObject("id", UUID.class), rows.getString("number"),
+                rows.getString("name"), rows.getString("description"), rows.getString("dataset_code"),
+                rows.getString("dataset_name"), json.readValue(rows.getString("conditions"),
+                        new TypeReference<List<Filter>>() { }),
                 rows.getBoolean("shared"), rows.getString("owner"), rows.getBoolean("mine"), rows.getBoolean("readable"),
                 instant(rows, "created_at"), instant(rows, "updated_at"), rows.getLong("version"));
     }
@@ -133,6 +157,7 @@ public class DatasetService {
 
     public Report create(ReportRequest request) {
         Definition definition = ReportEngine.check(request.definition(), dataset(request.datasetCode()).columns());
+        usable(definition, Boolean.TRUE.equals(request.shared()));
         String outcome = call("SELECT control_center.report_create(?, ?, ?, ?::jsonb, ?)", request.name().trim(),
                 request.description(), request.datasetCode(), json.writeValueAsString(definition), request.shared());
         return report(UUID.fromString(outcome.substring(3)));
@@ -141,6 +166,7 @@ public class DatasetService {
     public Report change(UUID id, ReportChange change) {
         Report current = report(id);
         Definition definition = ReportEngine.check(change.definition(), dataset(current.datasetCode()).columns());
+        usable(definition, Boolean.TRUE.equals(change.shared()));
         call("SELECT control_center.report_save(?, ?, ?, ?, ?::jsonb, ?)", id, change.version(), change.name().trim(),
                 change.description(), json.writeValueAsString(definition), change.shared());
         return report(id);
@@ -167,18 +193,65 @@ public class DatasetService {
         ReportEngine.Table table = table(dataset, definition, period);
         boolean truncated = cut && table.rows().size() > SHOWN;
         return new ReportResult(dataset.code(), period[0], period[1], table.grouped(), table.chart(), table.columns(),
-                truncated ? table.rows().subList(0, SHOWN) : table.rows(), table.sourceRows(), truncated);
+                truncated ? table.rows().subList(0, SHOWN) : table.rows(), table.sourceRows(), truncated,
+                forecast(definition, table, period));
+    }
+
+    /** The forecast a definition asks for, from its own figures. */
+    private static Forecast forecast(Definition definition, ReportEngine.Table table, LocalDate[] period) {
+        if (definition.forecastMonths() == null || !table.grouped()) {
+            return null;
+        }
+        return ForecastEngine.forecast(table.rows(), definition.measure().fn(), YearMonth.from(period[0]),
+                YearMonth.from(period[1]), definition.forecastMonths(), YearMonth.now(ZONE));
     }
 
     private ReportEngine.Table table(Dataset dataset, Definition definition, LocalDate[] period) {
         if (!dataset.readable()) {
             throw new QualityOsException(ErrorCode.FORBIDDEN, NOT_READABLE);
         }
-        List<Map<String, Object>> rows = tx.execute(state -> jdbc.query(
+        Map<UUID, Set<String>> members = new HashMap<>();
+        for (UUID id : ReportEngine.segments(definition)) {
+            Segment segment = usableSegment(id);
+            Dataset over = dataset(segment.datasetCode());
+            members.put(id, ReportEngine.members(ReportEngine.conditions(segment.conditions(), over.columns(), false),
+                    over.columns(), rows(over.code(), period)));
+        }
+        return ReportEngine.run(definition, dataset.columns(), rows(dataset.code(), period), members);
+    }
+
+    /**
+     * A dataset's rows, through the database's own check of who reads it. Each carries its organisation's hidden key,
+     * which no report shows.
+     */
+    private List<Map<String, Object>> rows(String code, LocalDate[] period) {
+        return tx.execute(state -> jdbc.query(
                 "SELECT value::text FROM control_center.dataset_rows(?, ?, ?) AS value",
                 (result, row) -> json.readValue(result.getString(1), new TypeReference<Map<String, Object>>() { }),
-                dataset.code(), period[0], period[1]));
-        return ReportEngine.run(definition, dataset.columns(), rows);
+                code, period[0], period[1]));
+    }
+
+    /** A segment a report may use: one the reader sees, over a dataset open to them. */
+    private Segment usableSegment(UUID id) {
+        Segment segment = segments().stream().filter(candidate -> candidate.id().equals(id)).findFirst()
+                .orElseThrow(() -> new QualityOsException(ErrorCode.FORBIDDEN, "This report uses a segment that is not "
+                        + "open to you: it was deleted, is not shared, or its dataset is not open to any of your roles."));
+        if (!segment.readable()) {
+            throw new QualityOsException(ErrorCode.FORBIDDEN, "This report uses " + segment.number() + " "
+                    + segment.name() + ", over " + segment.datasetName() + ", which is not open to any of your roles.");
+        }
+        return segment;
+    }
+
+    /** Each segment a definition uses exists for the reader; a shared report uses only shared segments. */
+    private void usable(Definition definition, boolean shared) {
+        for (UUID id : ReportEngine.segments(definition)) {
+            Segment segment = usableSegment(id);
+            if (shared && !segment.shared()) {
+                throw new BusinessRuleException("Share " + segment.number() + " " + segment.name()
+                        + " first: a shared report cannot use a private segment.");
+            }
+        }
     }
 
     /** Whole months: from the first of the first month to the last of the last. A year to today by default. */
@@ -198,15 +271,138 @@ public class DatasetService {
         Report report = report(id);
         Dataset dataset = dataset(report.datasetCode());
         LocalDate[] period = period(request.from(), request.to());
-        ReportEngine.Table table = table(dataset, ReportEngine.check(report.definition(), dataset.columns()), period);
+        Definition definition = ReportEngine.check(report.definition(), dataset.columns());
+        ReportEngine.Table table = table(dataset, definition, period);
+        Forecast forecast = forecast(definition, table, period);
+        if (Boolean.TRUE.equals(request.includeForecast()) && forecast != null && !forecast.points().isEmpty()) {
+            table = withForecast(table, forecast);
+        }
         String file = report.number().toLowerCase() + "-" + period[0].toString().substring(0, 7) + "-to-"
                 + period[1].toString().substring(0, 7) + ".csv";
+        ReportEngine.Table exported = table;
         String outcome = call("SELECT control_center.analytics_export_record(?, ?, ?, ?, ?, ?, ?, ?)", id, dataset.code(),
-                period[0], period[1], request.reason().trim(), table.rows().size(), file,
-                ReportEngine.csv(table).getBytes(StandardCharsets.UTF_8));
+                period[0], period[1], request.reason().trim(), exported.rows().size(), file,
+                ReportEngine.csv(exported).getBytes(StandardCharsets.UTF_8));
         UUID created = UUID.fromString(outcome.substring(3));
         return exports().stream().filter(entry -> entry.id().equals(created)).findFirst().orElseThrow();
     }
+
+    /** The figures, each marked actual, then the forecast's months with their ranges. */
+    static ReportEngine.Table withForecast(ReportEngine.Table table, Forecast forecast) {
+        List<ResultColumn> columns = new ArrayList<>(table.columns());
+        columns.add(new ResultColumn("kind", "Kind", "TEXT"));
+        columns.add(new ResultColumn("low", "Low (80%)", "NUMBER"));
+        columns.add(new ResultColumn("high", "High (80%)", "NUMBER"));
+        List<List<Object>> rows = new ArrayList<>();
+        for (List<Object> row : table.rows()) {
+            List<Object> line = new ArrayList<>(row);
+            line.add("Actual");
+            line.add(null);
+            line.add(null);
+            rows.add(line);
+        }
+        for (ForecastPoint point : forecast.points()) {
+            List<Object> line = new ArrayList<>();
+            line.add(point.month());
+            line.add(point.value());
+            line.add("Forecast");
+            line.add(point.low());
+            line.add(point.high());
+            rows.add(line);
+        }
+        return new ReportEngine.Table(table.grouped(), table.chart(), columns, rows, table.sourceRows());
+    }
+
+    // Segments
+
+    public List<Segment> segments() {
+        return tx.execute(state -> jdbc.query("SELECT * FROM control_center.segment_list()", segmentMapper));
+    }
+
+    public Segment segment(UUID id) {
+        return segments().stream().filter(segment -> segment.id().equals(id)).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Segment", id));
+    }
+
+    public Segment create(SegmentRequest request) {
+        List<Filter> conditions = ReportEngine.conditions(request.conditions(), dataset(request.datasetCode()).columns(),
+                false);
+        String outcome = call("SELECT control_center.segment_create(?, ?, ?, ?::jsonb, ?)", request.name().trim(),
+                request.description(), request.datasetCode(), json.writeValueAsString(conditions), request.shared());
+        return segment(UUID.fromString(outcome.substring(3)));
+    }
+
+    public Segment change(UUID id, SegmentChange change) {
+        Segment current = segment(id);
+        List<Filter> conditions = ReportEngine.conditions(change.conditions(), dataset(current.datasetCode()).columns(),
+                false);
+        if (!Boolean.TRUE.equals(change.shared()) && current.shared()) {
+            List<String> using = reports().stream()
+                    .filter(report -> report.shared() && ReportEngine.segments(report.definition()).contains(id))
+                    .map(report -> report.number() + " " + report.name()).toList();
+            if (!using.isEmpty()) {
+                throw new BusinessRuleException("Shared reports use this segment: " + String.join(", ", using)
+                        + ". Keep it shared, or stop sharing them first.");
+            }
+        }
+        call("SELECT control_center.segment_save(?, ?, ?, ?, ?::jsonb, ?)", id, change.version(), change.name().trim(),
+                change.description(), json.writeValueAsString(conditions), change.shared());
+        return segment(id);
+    }
+
+    public void deleteSegment(UUID id, long version) {
+        call("SELECT control_center.segment_delete(?, ?)", id, version);
+    }
+
+    public SegmentResult segmentResult(UUID id, LocalDate from, LocalDate to, LocalDate month) {
+        Segment segment = segment(id);
+        if (!segment.readable()) {
+            throw new QualityOsException(ErrorCode.FORBIDDEN, NOT_READABLE);
+        }
+        return segmentResult(dataset(segment.datasetCode()), segment.conditions(), from, to, month);
+    }
+
+    public SegmentResult preview(SegmentPreviewRequest request) {
+        return segmentResult(dataset(request.datasetCode()), request.conditions(), request.from(), request.to(),
+                request.month());
+    }
+
+    /** How many organisations were in it each month of the period, and who they were in one month of it. */
+    private SegmentResult segmentResult(Dataset dataset, List<Filter> given, LocalDate from, LocalDate to,
+            LocalDate month) {
+        if (!dataset.readable()) {
+            throw new QualityOsException(ErrorCode.FORBIDDEN, NOT_READABLE);
+        }
+        List<Filter> conditions = ReportEngine.conditions(given, dataset.columns(), false);
+        LocalDate[] period = period(from, to);
+        List<Map<String, Object>> rows = ReportEngine.memberRows(conditions, dataset.columns(), rows(dataset.code(), period));
+        // Month, then organisation key, to its name and how many of its rows meet the conditions.
+        Map<String, Map<String, Object[]>> byMonth = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            Object[] member = byMonth.computeIfAbsent(row.get(ReportEngine.MONTH).toString(), key -> new LinkedHashMap<>())
+                    .computeIfAbsent(row.get(ReportEngine.ORGANISATION_KEY).toString(),
+                            key -> new Object[] {row.get(ReportEngine.ORGANISATION), 0});
+            member[1] = (int) member[1] + 1;
+        }
+        YearMonth first = YearMonth.from(period[0]);
+        YearMonth last = YearMonth.from(period[1]);
+        List<SegmentSize> sizes = new ArrayList<>();
+        for (YearMonth at = first; !at.isAfter(last); at = at.plusMonths(1)) {
+            sizes.add(new SegmentSize(at.toString(), byMonth.getOrDefault(at.toString(), Map.of()).size()));
+        }
+        YearMonth current = YearMonth.now(ZONE);
+        YearMonth chosen = month != null ? YearMonth.from(month) : last.isAfter(current) ? current : last;
+        if (chosen.isBefore(first) || chosen.isAfter(last)) {
+            throw new BusinessRuleException("Choose a month within the period.");
+        }
+        List<SegmentMember> members = byMonth.getOrDefault(chosen.toString(), Map.of()).values().stream()
+                .map(member -> new SegmentMember(String.valueOf(member[0]), (int) member[1]))
+                .sorted(Comparator.comparing(SegmentMember::organisation, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        return new SegmentResult(dataset.code(), period[0], period[1], chosen.toString(), sizes, members);
+    }
+
+    // Exports
 
     public List<AnalyticsExport> exports() {
         return tx.execute(state -> jdbc.query("SELECT * FROM control_center.analytics_export_list()",
@@ -248,14 +444,15 @@ public class DatasetService {
             case "NOT_OWNER" -> new QualityOsException(ErrorCode.FORBIDDEN,
                     "Only the team that owns this data decides who reads it.");
             case "NOT_OPEN" -> new QualityOsException(ErrorCode.FORBIDDEN, NOT_READABLE);
-            case "NOT_YOURS" -> new QualityOsException(ErrorCode.FORBIDDEN, "Only whoever made a report changes it.");
+            case "NOT_YOURS" -> new QualityOsException(ErrorCode.FORBIDDEN, "Only whoever made it changes it.");
             case "OWN_REQUEST" -> new BusinessRuleException(
                     "You asked for this; someone else in the team that owns the data decides.");
             case "SUPER_ROLE" -> new BusinessRuleException("Super Admin reads every dataset already.");
             case "INACTIVE_ROLE" -> new BusinessRuleException("That role is inactive, so it gives nothing to open.");
             case "NOTE" -> new BusinessRuleException("Say why it is refused.");
             case "REASON" -> new BusinessRuleException("Give a reason.");
-            case "NAME" -> new BusinessRuleException("Give the report a name.");
+            case "NAME" -> new BusinessRuleException("Give it a name.");
+            case "CONDITIONS" -> new BusinessRuleException("Give the segment at least one condition.");
             case "DECISION" -> new BusinessRuleException("Open or refuse it.");
             default -> new IllegalStateException("Unexpected outcome " + outcome);
         };

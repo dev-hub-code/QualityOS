@@ -544,6 +544,8 @@ Stale versions are 409; rule breaks 422.
 | `POST /api/v1/control-center/sales/proposals/{id}/status` | `CC_SALES_WORK` | `{ version, status: SENT\|ACCEPTED\|DECLINED\|WITHDRAWN }`; accepting wins the deal |
 | `GET /api/v1/control-center/sales/discount-limits` | `CC_SALES_WORK`, `CC_SALES_VIEW_ALL` or `CC_DECISION_RULE_MANAGE` | The limits |
 | `PUT /api/v1/control-center/sales/discount-limits/{ruleId}` | `CC_DECISION_RULE_MANAGE`, step-up | `{ version, abovePercent, reason }` |
+| `GET /api/v1/control-center/sales/stage-weights` | `CC_SALES_WORK` or `CC_SALES_VIEW_ALL` | Each open stage's weight (`PROSPECTING`, `DEMO`, `PROPOSAL`, `NEGOTIATION`) |
+| `PUT /api/v1/control-center/sales/stage-weights/{stage}` | `CC_SALES_MANAGE`, step-up | `{ version, weightPercent, reason }`, 0 to 100; 422 when a later stage would be weighted below an earlier one. Audited as `SALES_STAGE_WEIGHT_CHANGED` |
 
 `GET /api/v1/control-center/approval-rules` now gives each rule `askedDirectly`; a rule that is not cannot be asked for
 with `POST /api/v1/control-center/approvals` (422).
@@ -615,7 +617,7 @@ openings' candidates, an interviewer the candidates they interview. Anyone else 
 | `POST /api/v1/control-center/promotions/{id}/decision` | `PLATFORM_BILLING_MANAGE`, not the writer | `{ version, decision: APPROVE\|RETURN, note }`; returning needs a note |
 | `POST /api/v1/control-center/promotions/{id}/state` | `CC_PROMOTION_MANAGE` or `PLATFORM_BILLING_MANAGE` | `{ version, action: PAUSE\|RESUME\|END, note }`; ending needs a note |
 
-## Control Center datasets, reports and exports
+## Control Center datasets, reports, segments, forecasts and exports
 
 A dataset is read only by a Super Admin, or by someone holding `PLATFORM_ANALYTICS_VIEW` and a role it is open to (403
 otherwise). The team that owns it opens it: Customers and revenue `PLATFORM_BILLING_MANAGE`, Usage
@@ -633,8 +635,12 @@ time, a year to this month by default.
 | `POST /api/v1/control-center/analytics/preview` | `PLATFORM_ANALYTICS_VIEW` | `{ datasetCode, definition, from, to }`; runs a definition without saving it |
 | `GET` / `POST /api/v1/control-center/analytics/reports` | `PLATFORM_ANALYTICS_VIEW` | One's own reports and those shared over a dataset one reads; `{ name, description, datasetCode, definition, shared }` |
 | `GET` / `PUT` / `DELETE /api/v1/control-center/analytics/reports/{id}` | `PLATFORM_ANALYTICS_VIEW` | Only its maker changes or deletes it (`version`) |
-| `GET /api/v1/control-center/analytics/reports/{id}/result?from=&to=` | `PLATFORM_ANALYTICS_VIEW` | `{ grouped, chart, columns, rows, sourceRows, truncated }`; the first 1,000 rows |
-| `POST /api/v1/control-center/analytics/reports/{id}/exports` | `PLATFORM_ANALYTICS_EXPORT` | `{ from, to, reason }`; every row as CSV, audited as `ANALYTICS_EXPORTED` with its row count |
+| `GET /api/v1/control-center/analytics/reports/{id}/result?from=&to=` | `PLATFORM_ANALYTICS_VIEW` | `{ grouped, chart, columns, rows, sourceRows, truncated, forecast }`; the first 1,000 rows |
+| `POST /api/v1/control-center/analytics/reports/{id}/exports` | `PLATFORM_ANALYTICS_EXPORT` | `{ from, to, reason, includeForecast }`; every row as CSV, audited as `ANALYTICS_EXPORTED` with its row count. With `includeForecast`, the columns `Kind` (Actual or Forecast), `Low (80%)` and `High (80%)` follow |
+| `GET` / `POST /api/v1/control-center/analytics/segments` | `PLATFORM_ANALYTICS_VIEW` | One's own segments and those shared over a dataset one reads; `{ name, description, datasetCode, conditions, shared }`, 1 to 20 conditions. Numbered `SG-000001` |
+| `POST /api/v1/control-center/analytics/segments/preview` | `PLATFORM_ANALYTICS_VIEW` | `{ datasetCode, conditions, from, to, month }`; who would be in it, without saving |
+| `GET` / `PUT` / `DELETE /api/v1/control-center/analytics/segments/{id}` | `PLATFORM_ANALYTICS_VIEW` | Only its maker changes or deletes it (`version`); 422 when it would stop being shared under a shared report. Audited as `SEGMENT_CREATED`, `SEGMENT_CHANGED`, `SEGMENT_DELETED` |
+| `GET /api/v1/control-center/analytics/segments/{id}/result?from=&to=&month=` | `PLATFORM_ANALYTICS_VIEW` | `{ month, sizes: [{ month, organisations }], members: [{ organisation, rows }] }`: members of `month`, by default the period's last month up to this one |
 | `GET /api/v1/control-center/analytics/exports` | `PLATFORM_ANALYTICS_EXPORT` | One's own exports (a Super Admin sees all), with `available` |
 | `GET /api/v1/control-center/analytics/exports/{id}/file` | `PLATFORM_ANALYTICS_EXPORT` | The CSV, for its maker, for seven days, while the dataset is still open to them |
 
@@ -642,6 +648,20 @@ A `definition` is `{ columns, filters: [{ column, op, value }], groupBy, measure
 `groupBy` it shows the chosen columns of each row; with it, one figure (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`; all but
 `COUNT` of a number) for each value, as `BAR`, or `LINE` when grouped by a month or date. `op` is one of `EQ`, `NE`, `GT`,
 `GTE`, `LT`, `LTE` (numbers, months and dates), `CONTAINS` (text), `EMPTY`, `NOT_EMPTY`. A column the dataset lacks is 422.
+On `organisation`, `IN_SEGMENT` and `NOT_IN_SEGMENT` take a segment's id: a row is in it when its organisation was in the
+segment in the row's `month`. A segment the reader cannot see, or over a dataset not open to them, is 403, without naming
+it; a shared report may use only shared segments (422). A segment's own conditions may not name a segment.
+
+`forecastMonths` (1 to 12) is allowed only grouped by `month` as a `LINE`. `forecast` is then `{ method: LINEAR_TREND,
+months, basedOn, firstMonth, lastMonth, points: [{ month, value, low, high }], backtestError, partialMonth, note }`: a
+least-squares line through the complete months of the period (a month without rows is 0 for `COUNT` and `SUM`, and left
+out otherwise), with an 80% prediction interval; counts and totals never go below 0. The current month is
+`partialMonth`, shown but not used. With fewer than six complete months, `points` is empty and `note` says why.
+`backtestError` is the line fitted without the last three complete months, its misses on them as a percentage of their
+total; empty when they were all 0.
+
+Each dataset row also carries its organisation's key, `_org`, so that segments match organisations exactly. It is not a
+column: it cannot be shown, filtered, grouped or exported, and no response carries it.
 
 Promotion readers: `CC_PROMOTION_MANAGE`, `PLATFORM_BILLING_VIEW`, `PLATFORM_BILLING_MANAGE` or `CC_SALES_VIEW_ALL`.
 

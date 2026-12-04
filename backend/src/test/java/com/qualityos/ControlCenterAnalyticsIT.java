@@ -226,11 +226,158 @@ class ControlCenterAnalyticsIT extends AbstractIntegrationTest {
                     "SELECT name FROM control_center.dataset_columns WHERE dataset_code = ? ORDER BY name", String.class,
                     dataset);
             String fn = "control_center.ds_" + dataset.toLowerCase();
+            // Besides its columns, each row carries its organisation's hidden key, which no report shows.
             List<String> keys = asDatabaseSuperuser().queryForList("SELECT DISTINCT k FROM " + fn
-                    + "(current_date - 365, current_date) r, jsonb_object_keys(r) k ORDER BY k", String.class);
+                    + "(current_date - 365, current_date) r, jsonb_object_keys(r) k WHERE k <> '_org' ORDER BY k",
+                    String.class);
             if (!keys.isEmpty()) {
                 assertThat(keys).as(dataset).isEqualTo(declared);
             }
         }
+    }
+
+    private Map<String, Object> countByMonth(String organisation, Integer forecast) {
+        Map<String, Object> definition = new java.util.HashMap<>(Map.of(
+                "filters", List.of(Map.of("column", "organisation", "op", "EQ", "value", organisation)),
+                "groupBy", "month", "measure", Map.of("fn", "COUNT"), "chart", "LINE"));
+        if (forecast != null) {
+            definition.put("forecastMonths", forecast);
+        }
+        return definition;
+    }
+
+    @Test
+    void aForecastCarriesOnTheLineOfCompleteMonthsAndSaysWhenThereAreTooFew() throws Exception {
+        Session analyst = operator(analystRole);
+        open("CUSTOMERS", finance);
+        String name = organisation(root);
+
+        // A forecast follows the dataset's months, drawn as a line.
+        as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS", "definition", Map.of(
+                "groupBy", "plan", "measure", Map.of("fn", "COUNT"), "chart", "BAR", "forecastMonths", 3))))
+                .andExpect(status().isUnprocessableContent());
+        as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS", "definition", Map.of(
+                "groupBy", "month", "measure", Map.of("fn", "COUNT"), "chart", "LINE", "forecastMonths", 13))))
+                .andExpect(status().isBadRequest());
+
+        // An organisation that joined this month has no complete month yet. A count is 0 in a month without rows; an
+        // average is unknown there.
+        as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS", "definition", Map.of(
+                "filters", List.of(Map.of("column", "organisation", "op", "EQ", "value", name)), "groupBy", "month",
+                "measure", Map.of("fn", "AVG", "column", "invoiced"), "chart", "LINE", "forecastMonths", 3))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.forecast.points").isEmpty())
+                .andExpect(jsonPath("$.data.forecast.note", Matchers.startsWith("Not enough history to forecast: 0 of 6")));
+
+        // A year old, it is in each month's rows once: the line is flat, and the back-test was exact.
+        asDatabaseSuperuser().update("UPDATE tenants SET created_at = now() - interval '13 months' WHERE id = ?",
+                root.tenantId());
+        java.time.YearMonth now = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Kolkata"));
+        String report = JsonPath.read(body(as(analyst, postJson(A + "/reports", Map.of("name", "Organisation months",
+                "datasetCode", "CUSTOMERS", "definition", countByMonth(name, 3)))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.definition.forecastMonths").value(3))), "$.data.id");
+        as(analyst, get(A + "/reports/" + report + "/result")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.forecast.method").value("LINEAR_TREND"))
+                .andExpect(jsonPath("$.data.forecast.basedOn").value(11))
+                .andExpect(jsonPath("$.data.forecast.lastMonth").value(now.minusMonths(1).toString()))
+                .andExpect(jsonPath("$.data.forecast.partialMonth").value(now.toString()))
+                .andExpect(jsonPath("$.data.forecast.points[*].month", Matchers.contains(now.toString(),
+                        now.plusMonths(1).toString(), now.plusMonths(2).toString())))
+                .andExpect(jsonPath("$.data.forecast.points[0].value").value(1.0))
+                .andExpect(jsonPath("$.data.forecast.points[0].low").value(1.0))
+                .andExpect(jsonPath("$.data.forecast.backtestError").value(0.0));
+
+        // An export leaves the forecast out unless asked, and then marks it.
+        String plain = JsonPath.read(body(as(analyst, postJson(A + "/reports/" + report + "/exports",
+                Map.of("reason", "Plan"))).andExpect(status().isCreated())), "$.data.id");
+        as(analyst, get(A + "/exports/" + plain + "/file"))
+                .andExpect(content().string(Matchers.startsWith("\"Month\",\"Rows\"\n")));
+        String marked = JsonPath.read(body(as(analyst, postJson(A + "/reports/" + report + "/exports",
+                Map.of("reason", "Plan", "includeForecast", true))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.rows").value(15))), "$.data.id");
+        as(analyst, get(A + "/exports/" + marked + "/file"))
+                .andExpect(content().string(Matchers.startsWith("\"Month\",\"Rows\",\"Kind\",\"Low (80%)\",\"High (80%)\"\n")))
+                .andExpect(content().string(Matchers.containsString("\"" + now.plusMonths(2) + "\",1.00,\"Forecast\",1.00,1.00")));
+    }
+
+    @Test
+    void aSegmentNarrowsAReportAndNeverShowsItsMembersToSomeoneItsDatasetIsClosedTo() throws Exception {
+        Session analyst = operator(analystRole);
+        open("CUSTOMERS", finance);
+        String name = organisation(root);
+        Map<String, Object> mine = Map.of("column", "organisation", "op", "EQ", "value", name);
+
+        // Made over a dataset open to them, from its columns only.
+        as(analyst, postJson(A + "/segments", Map.of("name", "Support", "datasetCode", "SUPPORT",
+                "conditions", List.of(Map.of("column", "status", "op", "NOT_EMPTY"))))).andExpect(status().isForbidden());
+        as(analyst, postJson(A + "/segments", Map.of("name", "None", "datasetCode", "CUSTOMERS", "conditions", List.of())))
+                .andExpect(status().isBadRequest());
+        as(analyst, postJson(A + "/segments", Map.of("name", "Nested", "datasetCode", "CUSTOMERS", "conditions",
+                List.of(Map.of("column", "organisation", "op", "IN_SEGMENT", "value", UUID.randomUUID().toString())))))
+                .andExpect(status().isUnprocessableContent());
+        as(analyst, postJson(A + "/segments", Map.of("name", "Hidden", "datasetCode", "CUSTOMERS",
+                "conditions", List.of(Map.of("column", "_org", "op", "NOT_EMPTY"))))).andExpect(status().isUnprocessableContent());
+        String segment = JsonPath.read(body(as(analyst, postJson(A + "/segments", Map.of("name", "Ours",
+                "datasetCode", "CUSTOMERS", "conditions", List.of(mine)))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.number", Matchers.startsWith("SG-")))), "$.data.id");
+        String members = body(as(analyst, get(A + "/segments/" + segment + "/result")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sizes.length()").value(12))
+                .andExpect(jsonPath("$.data.members[*].organisation", Matchers.contains(name))));
+        assertThat(members).doesNotContain("_org").doesNotContain(root.tenantId().toString());
+
+        // In a report, rows are kept by month and organisation.
+        Map<String, Object> in = Map.of("column", "organisation", "op", "IN_SEGMENT", "value", segment);
+        Map<String, Object> out = Map.of("column", "organisation", "op", "NOT_IN_SEGMENT", "value", segment);
+        String rows = body(as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS",
+                "definition", Map.of("filters", List.of(in))))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows.length()").value(1))
+                .andExpect(jsonPath("$.data.columns[*].name", Matchers.not(Matchers.hasItem("_org")))));
+        assertThat(rows).doesNotContain("_org").doesNotContain(root.tenantId().toString());
+        as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS", "definition", Map.of(
+                "columns", List.of("organisation"), "filters", List.of(out)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[*][0]", Matchers.not(Matchers.hasItem(name))));
+
+        // A shared report cannot use a private segment, nor a segment stop being shared under one.
+        as(analyst, postJson(A + "/reports", Map.of("name", "Ours", "datasetCode", "CUSTOMERS", "shared", true,
+                "definition", Map.of("filters", List.of(in))))).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message", Matchers.containsString("private segment")));
+        as(analyst, put(A + "/segments/" + segment).contentType("application/json").content(json.writeValueAsString(
+                Map.of("version", 0, "name", "Ours", "conditions", List.of(mine), "shared", true)))).andExpect(status().isOk());
+        as(analyst, postJson(A + "/reports", Map.of("name", "Ours", "datasetCode", "CUSTOMERS", "shared", true,
+                "definition", Map.of("filters", List.of(in))))).andExpect(status().isCreated());
+        as(analyst, put(A + "/segments/" + segment).contentType("application/json").content(json.writeValueAsString(
+                Map.of("version", 1, "name", "Ours", "conditions", List.of(mine), "shared", false))))
+                .andExpect(status().isUnprocessableContent());
+
+        // Super Admin reads support; a segment of it, shared, used by a shared report over revenue.
+        String support = JsonPath.read(body(as(root, postJson(A + "/segments", Map.of("name", "Raised tickets",
+                "datasetCode", "SUPPORT", "shared", true, "conditions", List.of(Map.of("column", "status", "op",
+                        "NOT_EMPTY"))))).andExpect(status().isCreated())), "$.data.id");
+        String report = JsonPath.read(body(as(root, postJson(A + "/reports", Map.of("name", "Revenue of raisers",
+                "datasetCode", "CUSTOMERS", "shared", true, "definition", Map.of("filters", List.of(
+                        Map.of("column", "organisation", "op", "IN_SEGMENT", "value", support))))))
+                .andExpect(status().isCreated())), "$.data.id");
+        // The analyst sees the report, since revenue is open to them, but never who raised tickets.
+        as(analyst, get(A + "/segments")).andExpect(jsonPath("$.data[?(@.id=='" + support + "')]").isEmpty());
+        as(analyst, get(A + "/segments/" + support)).andExpect(status().isNotFound());
+        as(analyst, get(A + "/reports/" + report)).andExpect(status().isOk());
+        String refused = body(as(analyst, get(A + "/reports/" + report + "/result")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.message", Matchers.containsString("segment that is not open to you"))));
+        assertThat(refused).doesNotContain("Raised tickets");
+        as(analyst, postJson(A + "/reports/" + report + "/exports", Map.of("reason", "Board")))
+                .andExpect(status().isForbidden());
+        as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS", "definition", Map.of("filters",
+                List.of(Map.of("column", "organisation", "op", "IN_SEGMENT", "value", support))))))
+                .andExpect(status().isForbidden());
+
+        // Only its maker changes or deletes it, and every step is audited.
+        Session colleague = operator(analystRole);
+        as(colleague, delete(A + "/segments/" + segment).param("version", "1")).andExpect(status().isForbidden());
+        as(analyst, delete(A + "/segments/" + segment).param("version", "1")).andExpect(status().isNoContent());
+        as(analyst, get(A + "/segments/" + segment)).andExpect(status().isNotFound());
+        assertThat(asDatabaseSuperuser().queryForList(
+                "SELECT action FROM control_center.audit_events WHERE entity_id = ? ORDER BY occurred_at", String.class,
+                segment)).containsExactly("SEGMENT_CREATED", "SEGMENT_CHANGED", "SEGMENT_DELETED");
     }
 }

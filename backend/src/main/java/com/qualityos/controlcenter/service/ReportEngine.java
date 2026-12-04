@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -26,6 +28,12 @@ import java.util.stream.Collectors;
 final class ReportEngine {
 
     private static final List<String> ORDERED = List.of("NUMBER", "MONTH", "DATE");
+    private static final List<String> SEGMENT_OPS = List.of("IN_SEGMENT", "NOT_IN_SEGMENT");
+    /** Every dataset has these: the month a row belongs to, and the organisation's name. */
+    static final String MONTH = "month";
+    static final String ORGANISATION = "organisation";
+    /** The hidden key of a row's organisation. Not a column: never shown, filtered on or exported. */
+    static final String ORGANISATION_KEY = "_org";
 
     /** A report's figures: its columns, and every row of them. */
     record Table(boolean grouped, String chart, List<ResultColumn> columns, List<List<Object>> rows, int sourceRows) {
@@ -38,10 +46,62 @@ final class ReportEngine {
     static Definition check(Definition definition, List<DatasetColumn> columns) {
         Map<String, DatasetColumn> byName = columns.stream()
                 .collect(Collectors.toMap(DatasetColumn::name, Function.identity(), (a, b) -> a, LinkedHashMap::new));
-        List<Filter> filters = definition.filters() == null ? List.of() : definition.filters();
+        List<Filter> filters = conditions(definition.filters(), columns, true);
+        String chart = definition.chart() == null ? "NONE" : definition.chart();
+        String groupBy = definition.groupBy() == null || definition.groupBy().isBlank() ? null : definition.groupBy();
+        if (definition.forecastMonths() != null && !(MONTH.equals(groupBy) && "LINE".equals(chart)
+                && byName.containsKey(MONTH) && "MONTH".equals(byName.get(MONTH).type()))) {
+            throw new BusinessRuleException("A forecast follows a line of the dataset's months: group by "
+                    + (byName.containsKey(MONTH) ? byName.get(MONTH).label() : "month") + " and draw a line.");
+        }
+        if (groupBy == null) {
+            if (!"NONE".equals(chart)) {
+                throw new BusinessRuleException("A chart needs the rows grouped by a column.");
+            }
+            List<String> shown = definition.columns() == null || definition.columns().isEmpty()
+                    ? List.copyOf(byName.keySet()) : definition.columns();
+            shown.forEach(name -> column(byName, name));
+            if (shown.stream().distinct().count() != shown.size()) {
+                throw new BusinessRuleException("Each column is shown once.");
+            }
+            return new Definition(shown, filters, null, null, chart, null);
+        }
+        DatasetColumn group = column(byName, groupBy);
+        Measure measure = definition.measure() == null ? new Measure("COUNT", null) : definition.measure();
+        if (!"COUNT".equals(measure.fn())) {
+            if (measure.column() == null || !"NUMBER".equals(column(byName, measure.column()).type())) {
+                throw new BusinessRuleException("Add up, average or compare a column of numbers.");
+            }
+        } else if (measure.column() != null) {
+            column(byName, measure.column());
+        }
+        if ("LINE".equals(chart) && !List.of("MONTH", "DATE").contains(group.type())) {
+            throw new BusinessRuleException("A line follows time: group by a month or a date.");
+        }
+        return new Definition(List.of(), filters, groupBy, measure, chart, definition.forecastMonths());
+    }
+
+    /**
+     * Checks conditions on a dataset's columns. A segment is named by its id, on the organisation; a segment's own
+     * conditions may not name another segment.
+     */
+    static List<Filter> conditions(List<Filter> given, List<DatasetColumn> columns, boolean segments) {
+        Map<String, DatasetColumn> byName = columns.stream()
+                .collect(Collectors.toMap(DatasetColumn::name, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+        List<Filter> filters = given == null ? List.of() : given;
         for (Filter filter : filters) {
             DatasetColumn column = column(byName, filter.column());
             boolean ordered = ORDERED.contains(column.type());
+            if (SEGMENT_OPS.contains(filter.op())) {
+                if (!segments) {
+                    throw new BusinessRuleException("A segment is made from the dataset's columns, not other segments.");
+                }
+                if (!ORGANISATION.equals(column.name()) || !byName.containsKey(MONTH)) {
+                    throw new BusinessRuleException("Only the organisation can be in a segment.");
+                }
+                segmentId(filter);
+                continue;
+            }
             switch (filter.op()) {
                 case "GT", "GTE", "LT", "LTE" -> {
                     if (!ordered) {
@@ -67,33 +127,41 @@ final class ReportEngine {
                 }
             }
         }
-        String chart = definition.chart() == null ? "NONE" : definition.chart();
-        String groupBy = definition.groupBy() == null || definition.groupBy().isBlank() ? null : definition.groupBy();
-        if (groupBy == null) {
-            if (!"NONE".equals(chart)) {
-                throw new BusinessRuleException("A chart needs the rows grouped by a column.");
-            }
-            List<String> shown = definition.columns() == null || definition.columns().isEmpty()
-                    ? List.copyOf(byName.keySet()) : definition.columns();
-            shown.forEach(name -> column(byName, name));
-            if (shown.stream().distinct().count() != shown.size()) {
-                throw new BusinessRuleException("Each column is shown once.");
-            }
-            return new Definition(shown, filters, null, null, chart);
+        return filters;
+    }
+
+    /** The segments a definition's conditions name, in the order they are named. */
+    static List<UUID> segments(Definition definition) {
+        return definition.filters() == null ? List.of() : definition.filters().stream()
+                .filter(filter -> SEGMENT_OPS.contains(filter.op())).map(ReportEngine::segmentId).distinct().toList();
+    }
+
+    private static UUID segmentId(Filter filter) {
+        try {
+            return UUID.fromString(String.valueOf(filter.value()).trim());
+        } catch (IllegalArgumentException notAnId) {
+            throw new BusinessRuleException("Choose a segment.");
         }
-        DatasetColumn group = column(byName, groupBy);
-        Measure measure = definition.measure() == null ? new Measure("COUNT", null) : definition.measure();
-        if (!"COUNT".equals(measure.fn())) {
-            if (measure.column() == null || !"NUMBER".equals(column(byName, measure.column()).type())) {
-                throw new BusinessRuleException("Add up, average or compare a column of numbers.");
-            }
-        } else if (measure.column() != null) {
-            column(byName, measure.column());
-        }
-        if ("LINE".equals(chart) && !List.of("MONTH", "DATE").contains(group.type())) {
-            throw new BusinessRuleException("A line follows time: group by a month or a date.");
-        }
-        return new Definition(List.of(), filters, groupBy, measure, chart);
+    }
+
+    /** Who is in a segment: the month and organisation key of each row meeting all its conditions. */
+    static Set<String> members(List<Filter> conditions, List<DatasetColumn> columns, List<Map<String, Object>> rows) {
+        return memberRows(conditions, columns, rows).stream().map(ReportEngine::membership).collect(Collectors.toSet());
+    }
+
+    /** The rows that put an organisation in a segment: those of an organisation that meet every condition. */
+    static List<Map<String, Object>> memberRows(List<Filter> conditions, List<DatasetColumn> columns,
+            List<Map<String, Object>> rows) {
+        Map<String, DatasetColumn> byName = columns.stream()
+                .collect(Collectors.toMap(DatasetColumn::name, Function.identity()));
+        return rows.stream()
+                .filter(row -> !empty(row.get(ORGANISATION_KEY)) && !empty(row.get(MONTH)))
+                .filter(row -> conditions.stream().allMatch(filter -> matches(row, filter, byName, Map.of())))
+                .toList();
+    }
+
+    static String membership(Map<String, Object> row) {
+        return row.get(MONTH) + "|" + row.get(ORGANISATION_KEY);
     }
 
     private static DatasetColumn column(Map<String, DatasetColumn> byName, String name) {
@@ -106,10 +174,16 @@ final class ReportEngine {
 
     /** Runs a checked definition over the dataset's rows. */
     static Table run(Definition definition, List<DatasetColumn> columns, List<Map<String, Object>> rows) {
+        return run(definition, columns, rows, Map.of());
+    }
+
+    /** Runs a checked definition, with the members of each segment it names by month and organisation key. */
+    static Table run(Definition definition, List<DatasetColumn> columns, List<Map<String, Object>> rows,
+            Map<UUID, Set<String>> segments) {
         Map<String, DatasetColumn> byName = columns.stream()
                 .collect(Collectors.toMap(DatasetColumn::name, Function.identity()));
         List<Map<String, Object>> kept = rows.stream()
-                .filter(row -> definition.filters().stream().allMatch(filter -> matches(row, filter, byName)))
+                .filter(row -> definition.filters().stream().allMatch(filter -> matches(row, filter, byName, segments)))
                 .toList();
         if (definition.groupBy() == null) {
             List<ResultColumn> shown = definition.columns().stream().map(byName::get)
@@ -170,10 +244,19 @@ final class ReportEngine {
         };
     }
 
-    private static boolean matches(Map<String, Object> row, Filter filter, Map<String, DatasetColumn> byName) {
+    private static boolean matches(Map<String, Object> row, Filter filter, Map<String, DatasetColumn> byName,
+            Map<UUID, Set<String>> segments) {
         Object value = row.get(filter.column());
         String type = byName.get(filter.column()).type();
         return switch (filter.op()) {
+            case "IN_SEGMENT", "NOT_IN_SEGMENT" -> {
+                Set<String> members = segments.get(segmentId(filter));
+                if (members == null) {
+                    throw new IllegalStateException("Segment " + filter.value() + " was not read");
+                }
+                boolean in = !empty(row.get(ORGANISATION_KEY)) && members.contains(membership(row));
+                yield "IN_SEGMENT".equals(filter.op()) == in;
+            }
             case "EMPTY" -> empty(value);
             case "NOT_EMPTY" -> !empty(value);
             case "CONTAINS" -> value != null

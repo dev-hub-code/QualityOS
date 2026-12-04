@@ -88,14 +88,14 @@ fields are allow-listed per endpoint. `data` is a `PageResponse`:
 | `POST /public/webhooks/razorpay` | Razorpay only, checked by the `X-Razorpay-Signature` HMAC of the raw body with `RAZORPAY_WEBHOOK_SECRET`; `404` when no secret is set. Reach it through the web app at `/api/webhooks/razorpay`. A payment or order event makes ProductionOS ask Razorpay about that order; a refund event, which names our order in its notes and our refund in its receipt, makes it ask where that refund stands |
 | `GET /subscription/credit-notes` | The organisation's credit notes, newest first, each with its refund |
 | `GET /subscription/credit-notes/{id}/pdf` | The credit note as a PDF |
-| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Razorpay, or ending a period that is not the current one; `409` for a bank reference already used |
+| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Razorpay, or ending a period that is not the current one; `409` for a bank reference already used. Above the refund limit it waits for a second person: `202` with `heldActionId`, `approvalId`, `approval` and `summary`; `409` when one already waits for the invoice |
 | `GET /platform/organisations/{tenantId}/credit-notes`, `GET .../credit-notes/{id}/pdf` | The same, for an organisation |
 | `POST /platform/organisations/{tenantId}/refunds/{refundId}/refresh` | Asks Razorpay where a pending refund stands. If Razorpay never received it, it is sent again under the same reference |
 | `POST /platform/organisations/{tenantId}/refunds/{refundId}/retry` | Billing operators, with step-up. Takes `reason`, `refundBy` (`GATEWAY` or `BANK`), and `reference` and `refundedOn` for a bank refund. Makes a credit note's failed refund again; the failed one is kept |
 | `GET /platform/organisations/{tenantId}/invoices/{invoiceId}/creditable` | What is left of a paid invoice to credit, before GST |
 | `GET /platform/organisations/{tenantId}/invoice-preview` | Billing operators. `planId`, `cycle`, optional `amount`. What raising an invoice would bill: `listPrice`, `credit`, `creditNote`, `extraDays`, `amount`, `taxAmount`, `total` and the invoice it `replaces`. Changes nothing |
 | `GET /platform/unapplied-payments` | Gateway orders in `NEEDS_REVIEW` or `REFUND_PENDING`, across organisations, each with `status`, and `refundStatus` and `refundFailure` for its latest refund |
-| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Razorpay is asked. It becomes `REFUNDED` only when Razorpay says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Razorpay, the refund stays `PENDING` and the answer is `200` |
+| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Razorpay is asked. It becomes `REFUNDED` only when Razorpay says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Razorpay, the refund stays `PENDING` and the answer is `200`. Above the refund limit, `202` with the approval it waits for |
 | `GET /auth/me` | User, current organisation, whether it has a subscription, permissions and memberships. An addition to the brief |
 
 Access token: RS256, 15 minutes, with claims `sub` and `tid` (tenant). Membership and permissions are
@@ -376,7 +376,9 @@ choice of organisation, and the work runs under that organisation's tenant conte
 
 | Method | Path | Result |
 |---|---|---|
-| GET, PUT | `/api/v1/platform/plans`, `/plans/{id}` | Prices, limits, features, trial and grace days. A plan with subscribers needs `reason` |
+| GET, PUT | `/api/v1/platform/plans`, `/plans/{id}` | Prices, limits, features, trial and grace days. A plan with subscribers needs `reason`, and its change waits for a second person: `202` with `heldActionId`, `approvalId`, `approval` and `summary` |
+| GET | `/api/v1/platform/held-actions` | `PLATFORM_BILLING_VIEW`. With `tenantId`, an organisation's held refunds and credit notes; without, held plan changes. Newest first: `summary`, `requestedBy`, `status` (`WAITING`, `DONE`, `FAILED`, `REFUSED`, `WITHDRAWN`), `result`, `approval` |
+| GET, PUT | `/api/v1/platform/refund-limit` | `amount` and `version`. Changing it takes `version`, `amount` and `reason`, Super Admin only (`403` otherwise), `409` when stale |
 | POST | `/api/v1/platform/plans` | New plan from `code` and `name`, out of sale |
 | POST | `/api/v1/platform/plans/{id}/duplicate` | Copy of a plan's terms, out of sale |
 | POST | `/api/v1/platform/plans/{id}/active` | Offers or withdraws a plan. Needs `version` and `reason` |
@@ -425,8 +427,13 @@ Under `/api/v1/control-center`. A change needs the password again, like the crit
 | `PUT /roles/{id}/privileged` | `CC_ROLE_MANAGE`, and a Super Admin | `version`, `privileged`, `reason`. Marks a role privileged or not; holding a privileged permission keeps it so. Each role in `GET /roles` has `privileged` and `markedPrivileged` |
 | `GET /roles/ceiling-review` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles given by someone other than a Super Admin. Empty for anyone but a Super Admin |
 | `POST /roles/ceiling-review/{assignmentId}` | `CC_ROLE_MANAGE`, and a Super Admin | `decision: KEEP\|REMOVE`, `reason`. Removing someone's only role is refused |
+| `GET /roles/privileged-holders` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles held for 90 days (`id`, `expiresAt`) and those waiting to be given (`id` null), each with any waiting approval (`waitingKind: GRANT\|RENEW`, `waitingApprovalId`, `waitingApproval`). Empty for anyone but a Super Admin |
+| `POST /roles/privileged-holders/{assignmentId}/renew` | `CC_ROLE_MANAGE`, a Super Admin, password again | `{ reason }`: asks another Super Admin to approve 90 days more from approval. 409 while one waits; 403 for one's own |
 | `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given, with `privileged` when holding it makes a role privileged |
-| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | Changes to roles and to the organisation, with the department: `page`, `size` up to 100 |
+| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | The Control Center's own log, newest first, with the department: `page`, `size` up to 100. Filters `actor` (part of an email or name, or `system`), `action` (its start), `entityType`, `entityId` (exact), `departmentId`, `from` and `to` (days in India time, both included). `actor` is `System` for what a job did |
+| `POST /audit-logs/exports` | `PLATFORM_AUDIT_VIEW`, password again | The same filters and a `reason`: a CSV of up to 50,000 entries (422 above that), kept seven days. 201 with the export. Audited as `AUDIT_EXPORTED` |
+| `GET /audit-logs/exports` | `PLATFORM_AUDIT_VIEW` | One's own exports, a Super Admin's everyone's: `filters`, `reason`, `rowCount`, `fileName`, `expiresAt`, `available`, `mine` |
+| `GET /audit-logs/exports/{id}/file` | `PLATFORM_AUDIT_VIEW` | The CSV, only for whoever exported it and only while kept; 404 otherwise |
 
 `PUT /api/v1/platform/operators/{id}` takes `roles`, the codes of every role to hold. Left out, they stay as they are.
 `role`, for one only, still works.
@@ -803,7 +810,9 @@ password again and a `reason`. Rules are refused with 422, a stale `version` or 
 | `GET /employees` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `q`, `departmentId`, `teamId`, `managerId`, `status`, `page`, `size` up to 100. Without a status, everyone who has not left. `ANY` is everyone |
 | `POST /employees` | `CC_EMPLOYEE_MANAGE` | `fullName`, `email`, `designation`, `departmentId`, `teamId`, `managerId`, `status`, `joinedOn` |
 | `GET /employees/{id}` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `roles` is null to someone who may not read roles |
-| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version` |
+| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version`. Leaving (`EXITED`) is refused (422) while any open work is still theirs |
+| `GET /employees/{id}/open-work` | `CC_EMPLOYEE_MANAGE`, reaching them | `[{ kind, id, number, title, link, since }]`, `kind` one of `TASK`, `TICKET`, `LEAD`, `DEAL`, `VULNERABILITY`, `INCIDENT`, `OPENING`, `INTERVIEW`, `ESCALATION` |
+| `POST /employees/{id}/hand-over` | `CC_EMPLOYEE_MANAGE`, reaching them, password again | `{ kind, toEmployeeId, reason }`: every open item of the kind to one person able to do it (422 otherwise). Answers with what is still theirs |
 | `GET /employees/{id}/history` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everything as it was after each change, latest first |
 | `GET /hierarchy` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everyone here now, with their manager |
 

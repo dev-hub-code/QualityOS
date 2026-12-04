@@ -188,6 +188,11 @@ The database holds these rules, whatever the application does:
   Admin marks it so on the Roles page. By default Billing Admin, Security Manager and HR Manager are privileged. An access
   review still takes one away, so reviews keep working. Super Admins see, on the Roles page, anyone holding a privileged
   role that someone else gave them, and keep or remove each.
+- A privileged role is held only once **a second Super Admin approves** it: not whoever gave it, and not whoever it is
+  for. Until then they do not hold it, so someone moved into one, or invited into one, may hold no role for a while. Ask
+  another Super Admin to look under **Approvals**.
+- Every privileged role but Super Admin is held for **90 days**. Its holder and the Super Admins are told 14 and 3 days
+  before it ends. To keep it, renew it under **Privileged roles** on the Roles page; another Super Admin approves.
 - A role given to someone ends rather than disappears, so who could do what on a day can be answered.
 - A role change needs the password again and a reason. Its event is written in the same step, in `control_center.audit_events`,
   which no customer can read and the application cannot write to directly.
@@ -201,6 +206,12 @@ when they are moved. To record that an operator has left, deactivate them first.
 [what was built and assumed](CONTROL_CENTER_PLAN.md#as-built-in-1b).
 
 A role with few permissions may be listed in a menu whose pages also call for others. The page then says so.
+
+**When someone leaves**, their page shows **Open work** to whoever manages them: tasks, tickets, leads, deals,
+vulnerabilities, incidents, openings they hire for, interviews and escalations still theirs. Hand each kind to someone
+else (tickets to support, leads and deals to sales, vulnerabilities and incidents to security) with a reason; they are
+told. Deactivate their Control Center access, give their reports another manager, hand over their work, then mark them
+as left. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-5a).
 
 ### Work
 
@@ -351,6 +362,22 @@ database, and wrong passwords count towards the normal sign-in lockout.
 Shows operator actions on the platform and on subscriptions, invoices, payments and organisation status. A customer's
 own activity stays out of it. Rows cannot be changed or deleted by the application. Values whose names suggest secrets, tax numbers
 or bank details are replaced with `[hidden]` when shown or exported, and each export is itself logged.
+
+## Refunds and plan changes that wait
+
+A credit note or refund above the refund limit (₹25,000 to start), and a change to a plan organisations are on, waits
+for a second person: another Billing Admin or a Super Admin. Whoever asked sees it under **Waiting for approval**, on the
+organisation's page or the Plans page, with a link to its approval. Approving it asks for your password and carries it
+out at once. If it can no longer be done, for instance because someone changed the plan meanwhile, whoever asked is
+told why. A Super Admin changes the limit with **Change the refund limit**, giving a reason.
+
+## Control Center audit
+
+**Control Center audit** shows what was done inside the Control Center: roles given and taken away, people's changes,
+approvals, handovers, targets and settings. "System" is a job, such as one ending a privileged role after its 90 days.
+Narrow it by who, action (the start of it is enough, such as `PRIVILEGED_ROLE`), record, department and dates. **Export
+CSV** exports what the filters find, with a reason and the password again; the export is itself logged, and its file is
+kept for you for seven days under **Exports**.
 
 ## Notifications, email and jobs
 

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,6 +41,18 @@ public final class AccessDtos {
             String roleName, String scope, String grantedBy, Instant grantedAt, Instant flaggedAt) {
     }
 
+    /**
+     * A privileged role held for a time, or waiting to be given. {@code id}, {@code grantedAt} and {@code expiresAt} are
+     * null for one waiting to be given; {@code waitingKind} is GRANT or RENEW while an approval waits.
+     */
+    public record PrivilegedRoleItem(UUID id, UUID employeeId, String employeeName, String roleCode, String roleName,
+            String scope, Instant grantedAt, Instant expiresAt, String waitingKind, UUID waitingApprovalId,
+            String waitingApproval) {
+    }
+
+    public record RenewRequest(@NotBlank @Size(max = 500) String reason) {
+    }
+
     public record CeilingDecisionRequest(@NotNull @Pattern(regexp = "KEEP|REMOVE") String decision,
             @NotBlank @Size(max = 500) String reason) {
     }
@@ -60,6 +73,26 @@ public final class AccessDtos {
             @NotNull Boolean active,
             @NotNull @Size(max = 500) List<@NotBlank String> permissions,
             @NotBlank @Size(max = 500) String reason) {
+    }
+
+    /** What narrows the audit log; every part may be left out. */
+    public record AuditQuery(String actor, String action, String entityType, String entityId, UUID departmentId,
+            LocalDate from, LocalDate to) {
+    }
+
+    public record AuditExportRequest(
+            @Size(max = 200) String actor, @Size(max = 100) String action, @Size(max = 100) String entityType,
+            @Size(max = 200) String entityId, UUID departmentId, LocalDate from, LocalDate to,
+            @NotBlank @Size(max = 500) String reason) {
+
+        public AuditQuery query() {
+            return new AuditQuery(actor, action, entityType, entityId, departmentId, from, to);
+        }
+    }
+
+    /** An export of the audit log. Its file is kept for seven days, for whoever made it. */
+    public record AuditExport(UUID id, Map<String, Object> filters, String exportedBy, String reason, int rowCount,
+            String fileName, Instant createdAt, Instant expiresAt, boolean available, boolean mine) {
     }
 
     public record AuditEvent(UUID id, Instant occurredAt, String actor, String action, String department,

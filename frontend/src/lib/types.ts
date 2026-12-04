@@ -4701,3 +4701,28 @@ export interface PerformanceScorecard {
   months: string[];
   lines: { measure: PerformanceMeasure; figures: PerformanceFigure[] }[];
 }
+
+/** Something still with an employee, to hand over before they leave. */
+export interface OpenWork {
+  kind: "TASK" | "TICKET" | "LEAD" | "DEAL" | "VULNERABILITY" | "INCIDENT" | "OPENING" | "INTERVIEW" | "ESCALATION";
+  id: string;
+  number: string | null;
+  title: string | null;
+  link: string;
+  since: string;
+}
+
+/** A privileged role held for 90 days at a time, or waiting for a second Super Admin to approve it. */
+export interface PrivilegedRoleItem {
+  id: string | null;
+  employeeId: string;
+  employeeName: string;
+  roleCode: string;
+  roleName: string;
+  scope: string;
+  grantedAt: string | null;
+  expiresAt: string | null;
+  waitingKind: "GRANT" | "RENEW" | null;
+  waitingApprovalId: string | null;
+  waitingApproval: string | null;
+}

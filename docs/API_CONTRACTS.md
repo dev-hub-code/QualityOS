@@ -425,6 +425,8 @@ Under `/api/v1/control-center`. A change needs the password again, like the crit
 | `PUT /roles/{id}/privileged` | `CC_ROLE_MANAGE`, and a Super Admin | `version`, `privileged`, `reason`. Marks a role privileged or not; holding a privileged permission keeps it so. Each role in `GET /roles` has `privileged` and `markedPrivileged` |
 | `GET /roles/ceiling-review` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles given by someone other than a Super Admin. Empty for anyone but a Super Admin |
 | `POST /roles/ceiling-review/{assignmentId}` | `CC_ROLE_MANAGE`, and a Super Admin | `decision: KEEP\|REMOVE`, `reason`. Removing someone's only role is refused |
+| `GET /roles/privileged-holders` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles held for 90 days (`id`, `expiresAt`) and those waiting to be given (`id` null), each with any waiting approval (`waitingKind: GRANT\|RENEW`, `waitingApprovalId`, `waitingApproval`). Empty for anyone but a Super Admin |
+| `POST /roles/privileged-holders/{assignmentId}/renew` | `CC_ROLE_MANAGE`, a Super Admin, password again | `{ reason }`: asks another Super Admin to approve 90 days more from approval. 409 while one waits; 403 for one's own |
 | `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given, with `privileged` when holding it makes a role privileged |
 | `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | Changes to roles and to the organisation, with the department: `page`, `size` up to 100 |
 
@@ -803,7 +805,9 @@ password again and a `reason`. Rules are refused with 422, a stale `version` or 
 | `GET /employees` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `q`, `departmentId`, `teamId`, `managerId`, `status`, `page`, `size` up to 100. Without a status, everyone who has not left. `ANY` is everyone |
 | `POST /employees` | `CC_EMPLOYEE_MANAGE` | `fullName`, `email`, `designation`, `departmentId`, `teamId`, `managerId`, `status`, `joinedOn` |
 | `GET /employees/{id}` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `roles` is null to someone who may not read roles |
-| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version` |
+| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version`. Leaving (`EXITED`) is refused (422) while any open work is still theirs |
+| `GET /employees/{id}/open-work` | `CC_EMPLOYEE_MANAGE`, reaching them | `[{ kind, id, number, title, link, since }]`, `kind` one of `TASK`, `TICKET`, `LEAD`, `DEAL`, `VULNERABILITY`, `INCIDENT`, `OPENING`, `INTERVIEW`, `ESCALATION` |
+| `POST /employees/{id}/hand-over` | `CC_EMPLOYEE_MANAGE`, reaching them, password again | `{ kind, toEmployeeId, reason }`: every open item of the kind to one person able to do it (422 otherwise). Answers with what is still theirs |
 | `GET /employees/{id}/history` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everything as it was after each change, latest first |
 | `GET /hierarchy` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everyone here now, with their manager |
 

@@ -188,6 +188,11 @@ The database holds these rules, whatever the application does:
   Admin marks it so on the Roles page. By default Billing Admin, Security Manager and HR Manager are privileged. An access
   review still takes one away, so reviews keep working. Super Admins see, on the Roles page, anyone holding a privileged
   role that someone else gave them, and keep or remove each.
+- A privileged role is held only once **a second Super Admin approves** it: not whoever gave it, and not whoever it is
+  for. Until then they do not hold it, so someone moved into one, or invited into one, may hold no role for a while. Ask
+  another Super Admin to look under **Approvals**.
+- Every privileged role but Super Admin is held for **90 days**. Its holder and the Super Admins are told 14 and 3 days
+  before it ends. To keep it, renew it under **Privileged roles** on the Roles page; another Super Admin approves.
 - A role given to someone ends rather than disappears, so who could do what on a day can be answered.
 - A role change needs the password again and a reason. Its event is written in the same step, in `control_center.audit_events`,
   which no customer can read and the application cannot write to directly.
@@ -201,6 +206,12 @@ when they are moved. To record that an operator has left, deactivate them first.
 [what was built and assumed](CONTROL_CENTER_PLAN.md#as-built-in-1b).
 
 A role with few permissions may be listed in a menu whose pages also call for others. The page then says so.
+
+**When someone leaves**, their page shows **Open work** to whoever manages them: tasks, tickets, leads, deals,
+vulnerabilities, incidents, openings they hire for, interviews and escalations still theirs. Hand each kind to someone
+else (tickets to support, leads and deals to sales, vulnerabilities and incidents to security) with a reason; they are
+told. Deactivate their Control Center access, give their reports another manager, hand over their work, then mark them
+as left. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-5a).
 
 ### Work
 

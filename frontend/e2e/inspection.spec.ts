@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiCaller, PASSWORD, signUp, unique, confirmAction } from "./helpers";
+import { apiCaller, approveSupplierAlone, confirmAction, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 
 async function dialogAdd(
@@ -32,7 +32,7 @@ async function receiveMaterial(page: Page) {
     name: "Bharat Steels",
   });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
   const order = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,

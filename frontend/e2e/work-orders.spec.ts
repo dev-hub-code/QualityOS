@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCaller, signUp, confirmAction } from "./helpers";
+import { apiCaller, approveSupplierAlone, confirmAction, signUp } from "./helpers";
 import { step } from "./trace-setup";
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -18,7 +18,7 @@ test("a work order raised from a plan is approved, released and started", async 
   const product = await call("POST", "/products", { code: "GB-1", name: "Gearbox", productType: "FINISHED", uomId: unit("PCS") });
 
   // A one-person organisation approves its own work; the BOM needs 2 kg of bar per gearbox, plus 10% scrap.
-  await call("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false });
+  await call("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false, completionRequiresFinalInspection: false });
   const bom = await call("POST", "/manufacturing/boms", { productId: product.id });
   await call("POST", `/manufacturing/boms/${bom.revision.id}/lines`, {
     materialId: material.id,
@@ -32,7 +32,7 @@ test("a work order raised from a plan is approved, released and started", async 
   // 15 kg of bar in stock: not enough for ten gearboxes.
   const supplier = await call("POST", "/suppliers", { code: "SUP", name: "Bharat Steels" });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
   const order = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,

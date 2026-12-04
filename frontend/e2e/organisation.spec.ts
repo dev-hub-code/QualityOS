@@ -43,7 +43,7 @@ test("a person is added, moved and invited, and their whole history reads back",
 
   await page.getByLabel("Search employees").fill(`Person ${id}`);
   await page.getByRole("link", { name: `Person ${id}` }).click();
-  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("button", { name: "Change", exact: true }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Department and team").selectOption({ label: `Second ${id}: Team ${id}` });
   await dialog.getByLabel("Reason").fill("Reorganised");

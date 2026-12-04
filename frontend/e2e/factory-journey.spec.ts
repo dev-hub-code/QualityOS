@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiCaller, PASSWORD, signUp, unique, confirmAction } from "./helpers";
+import { apiCaller, approveSupplierAlone, confirmAction, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 import { step } from "./trace-setup";
 
@@ -56,7 +56,7 @@ async function stockTheFactory(page: Page) {
   const material = await call("POST", "/materials", { code: "EN8", name: "EN8 Bar", uomId, inspectionRequired: true });
   const supplier = await call("POST", "/suppliers", { code: "SUP", name: "Bharat Steels" });
   await call("POST", `/suppliers/${supplier.id}/submit`);
-  await call("POST", `/suppliers/${supplier.id}/approve`);
+  await approveSupplierAlone(page, supplier.id);
   const order = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,
@@ -253,7 +253,7 @@ test("a lot keeps its history from the order through a conditional release, prod
   await returning.getByLabel("Reason for return").fill("Scored on the journal");
   await returning.getByRole("button", { name: "Save" }).click();
   await expect(returning).toBeHidden();
-  await expect(page.getByText("(5 returned)")).toBeVisible();
+  await expect(page.getByText("(5 PCS returned)")).toBeVisible();
 
   await page.goto("/dispatch-reversals");
   await page.getByRole("link", { name: /^RET-/ }).click();
@@ -286,11 +286,11 @@ test("a lot keeps its history from the order through a conditional release, prod
   await page.goto(`/traceability/${encodeURIComponent(batchNumber)}/recall`);
   await expect(page.getByRole("heading", { name: `Recall report: ${batchNumber}` })).toBeVisible();
   const tata = page.getByRole("row", { name: /Tata Motors/ });
-  await expect(tata.getByRole("cell").nth(4)).toHaveText("5");
-  await expect(tata.getByRole("cell").nth(5)).toHaveText("25");
+  await expect(tata.getByRole("cell").nth(4)).toHaveText("5 PCS");
+  await expect(tata.getByRole("cell").nth(5)).toHaveText("25 PCS");
   const mahindra = page.getByRole("row", { name: /Mahindra/ });
-  await expect(mahindra.getByRole("cell").nth(4)).toHaveText("0");
-  await expect(mahindra.getByRole("cell").nth(5)).toHaveText("20");
+  await expect(mahindra.getByRole("cell").nth(4)).toHaveText("0 PCS");
+  await expect(mahindra.getByRole("cell").nth(5)).toHaveText("20 PCS");
   await step(page, "Start a recall", async (form) => {
     await form.getByLabel("Recall date").fill(today());
     await form.getByLabel("Reason for recall").fill("Bar released under deviation D-17 found cracked in service");

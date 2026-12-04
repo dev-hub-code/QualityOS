@@ -21,6 +21,7 @@ test("an operator runs an operation from the shop floor", async ({ page }) => {
     manufacturingModel: "DISCRETE",
     separateApprover: false,
     workOrderRequiresBom: false,
+    completionRequiresFinalInspection: false,
   });
   await call("POST", "/defect-categories", { code: "BUR", name: "Burr" });
   const centre = await call("POST", "/manufacturing/work-centers", { code: "WC-1", name: "Machining", facilityId: facility.id });
@@ -99,6 +100,8 @@ test("an operator runs an operation from the shop floor", async ({ page }) => {
     await dialog.getByLabel("Parameter").selectOption({ label: "RPM – Spindle speed" });
     await dialog.getByLabel("Value").fill("1300");
     await dialog.getByLabel("Instrument").selectOption({ label: "TACH-1 – Tachometer" });
+    // A reading outside its limits needs a word on what was seen and done.
+    await dialog.getByLabel("Comment").fill("Belt slipping; speed reset and the part set aside");
   });
   await expect(page.getByText("· TACH-1")).toBeVisible();
   const parameters = page.locator("[data-slot='card']").filter({ hasText: "Parameters" });

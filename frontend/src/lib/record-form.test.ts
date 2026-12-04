@@ -21,6 +21,14 @@ describe("recordSchema", () => {
     expect(parse("1.0000001")).toBe(false);
     expect(parse("abc")).toBe(false);
   });
+
+  it("treats a field never set, such as one added after the form opened, as blank", () => {
+    const parsed = recordSchema(fields).safeParse({ name: "Bar", email: "" });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toMatchObject({ quantity: "", active: false });
+    // Still required when it is required.
+    expect(recordSchema(fields).safeParse({ ...valid, name: undefined }).success).toBe(false);
+  });
 });
 
 describe("conversions", () => {

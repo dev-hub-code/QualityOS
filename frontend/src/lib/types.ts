@@ -4701,3 +4701,13 @@ export interface PerformanceScorecard {
   months: string[];
   lines: { measure: PerformanceMeasure; figures: PerformanceFigure[] }[];
 }
+
+/** Something still with an employee, to hand over before they leave. */
+export interface OpenWork {
+  kind: "TASK" | "TICKET" | "LEAD" | "DEAL" | "VULNERABILITY" | "INCIDENT" | "OPENING" | "INTERVIEW" | "ESCALATION";
+  id: string;
+  number: string | null;
+  title: string | null;
+  link: string;
+  since: string;
+}

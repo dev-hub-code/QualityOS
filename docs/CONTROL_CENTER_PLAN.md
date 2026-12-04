@@ -1,7 +1,7 @@
 # Control Center: assessment and plan
 
-Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d-1 (V38), 4d-2 (V39) and 4e-1 (V40) are
-built; the rest of slice 4 (targets on department performance, 4e-2) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d (V38 and V39) and 4e (V40 and V41) are
+built: slice 4 is complete.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -468,7 +468,24 @@ is separate and protected.
   given: everywhere, a department (and its teams) or a team alone (Department Lead, Audit). `CC_PERFORMANCE_OWN` reads
   one's own department (the Support, Sales, HR and Security Managers). `CC_PERFORMANCE_MANAGE` reads every department
   (Business Administrator), and will set targets in 4e-2. A Super Admin reads all.
-- Coming in 4e-2: targets, notices when one is missed, and a Department performance dataset.
+
+## As built in 4e-2
+
+- **Targets** (owner's decision of 4 December 2026): a department's target for one of its measures is at least or at most
+  a figure (a share at most 100), from this month or a later one, with a reason, the password again, and audited. Only
+  `CC_PERFORMANCE_MANAGE` sets one, and the database refuses anyone in that department. "No target" from a month takes
+  it away. A month already recorded keeps the target it had.
+- **Met or missed:** the scorecard shows each department figure against its target, in words beside the figure, as
+  recorded for a complete month and as it stands so far for the current one. Teams have no targets.
+- **A missed target reaches someone who did not miss it** (slice 4's test): when last month is recorded, each department
+  that missed any target is told in one notice (`PERFORMANCE_TARGET_MISSED`), to its head and to everyone who sets
+  targets and is not in it; if nobody who sets targets is outside it, the Super Admins are told instead, outside it if
+  any are. Months recorded the first time are history and send nothing.
+- **Dataset:** Department performance, owned by `CC_PERFORMANCE_MANAGE`: one row for each department or team, measure
+  and complete month as recorded, with the target and whether it was met. Reports, charts, exports and schedules work
+  on it as on the others.
+- Not built: figures for a person, measures of one's own making, weeks, comparison with other organisations, and an
+  automatic task or escalation on a miss.
 
 ## As built in 4d-2
 

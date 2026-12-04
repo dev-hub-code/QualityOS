@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V41** adds targets: `performance_targets` (a department's target for a measure from a month on, `AT_LEAST`, `AT_MOST`
+or `NONE`, with who set it and why, unique by department, measure and month); `performance_figures` gains
+`target_comparison`, `target_value` and `met`, as recorded; the notification type `PERFORMANCE_TARGET_MISSED`; the
+functions `performance_target_for`, `performance_met`, `performance_miss_recipients`, `performance_target_save` and
+`performance_targets_of`, with `performance_record_due` and `performance_scorecard` replaced; and the `PERFORMANCE`
+dataset (`ds_performance`).
+
 **V40** adds department performance: `performance_measures` (each measure, its unit and whether higher or lower is
 better; with a department code, only that department's), `performance_figures` (each complete month's figure for each
 department and team and measure, with how many records a share or median is of, recorded once by a job and unique by

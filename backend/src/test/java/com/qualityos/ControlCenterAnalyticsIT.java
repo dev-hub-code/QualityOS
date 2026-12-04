@@ -226,7 +226,7 @@ class ControlCenterAnalyticsIT extends AbstractIntegrationTest {
                 .isNotEmpty()
                 .noneMatch(column -> column.toLowerCase().matches(".*(email|phone|contact|owner|person|user_?id|address).*"));
         // Each dataset answers for its columns and no more.
-        for (String dataset : List.of("CUSTOMERS", "USAGE", "SUPPORT", "SALES")) {
+        for (String dataset : List.of("CUSTOMERS", "USAGE", "SUPPORT", "SALES", "PERFORMANCE")) {
             List<String> declared = asDatabaseSuperuser().queryForList(
                     "SELECT name FROM control_center.dataset_columns WHERE dataset_code = ? ORDER BY name", String.class,
                     dataset);

@@ -249,7 +249,10 @@ settings**, and the Pipeline can be shown as a board. See [what was built](CONTR
 every department, and each department's own (tickets, deals, hires, vulnerabilities, dataset requests). Last month and
 those before are as recorded early the next month; this month is so far. The Support, Sales, HR and Security Managers
 read their own department, a Department Lead what their role is given over, and the Business Administrator every
-department. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-4e-1).
+department. The Business Administrator sets **Targets** for a department they are not in, from this month on; each
+figure then says whether it met its target. When a month misses one, the department's head and whoever sets targets
+are told. The figures are also a dataset for reports. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-4e-1) and
+[targets](CONTROL_CENTER_PLAN.md#as-built-in-4e-2).
 
 ### Leave, attendance and HR
 

@@ -1,8 +1,16 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { PageHeader, QueryState, Section } from "@/components/records/parts";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { REASON_FIELD } from "@/components/platform/billing-dialogs";
+import {
+  PageHeader,
+  QueryState,
+  Section,
+  useRefresh,
+} from "@/components/records/parts";
+import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -13,28 +21,50 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
+import { today } from "@/lib/dates";
 import {
   basisNote,
+  currentTargets,
   formatFigure,
   monthLabel,
   splitMeasures,
+  targetMonths,
+  targetText,
   unitKey,
   unitLabel,
+  upcomingTargets,
 } from "@/lib/performance";
-import type { PerformanceOverview, PerformanceScorecard } from "@/lib/types";
+import type {
+  PerformanceFigure,
+  PerformanceMeasure,
+  PerformanceOverview,
+  PerformanceScorecard,
+  PerformanceTarget,
+} from "@/lib/types";
 
 const SELECT_CLASS =
   "h-9 rounded-xl border border-input bg-white/70 px-2 text-sm";
 const PATH = "/control-center/performance";
 
-/** Each department's figures month by month: the measures every department has, and its own. */
+/** Each department's figures month by month: the measures every department has, and its own, against their targets. */
 export default function PerformancePage() {
+  return (
+    <Suspense>
+      <Performance />
+    </Suspense>
+  );
+}
+
+function Performance() {
+  // A missed-target notice links here with its department.
+  const linked = useSearchParams().get("department") ?? "";
   const { data, error } = useQuery({
     queryKey: [PATH],
     queryFn: () => api.get<PerformanceOverview>(PATH),
   });
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useState(linked);
   const [months, setMonths] = useState<6 | 12>(6);
   if (!data) return <QueryState error={error} />;
   const unit =
@@ -86,6 +116,13 @@ export default function PerformancePage() {
             teamId={unit.teamId}
             months={months}
           />
+          {!unit.teamId && (
+            <Targets
+              departmentId={unit.departmentId}
+              departmentCode={unit.departmentCode}
+              measures={data.measures}
+            />
+          )}
         </>
       )}
     </div>
@@ -181,6 +218,7 @@ function Measures({
                           {note}
                         </span>
                       )}
+                      {figure && <Against measure={measure} figure={figure} />}
                     </TableCell>
                   );
                 })}
@@ -190,8 +228,190 @@ function Measures({
         </Table>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        A dash: nothing to measure, or the month was not recorded.
+        A dash: nothing to measure, or the month was not recorded. A complete
+        month keeps the target it had; this month&apos;s is as it stands so far.
       </p>
+    </Section>
+  );
+}
+
+/** A figure against its target, said in words so that it never rests on colour alone. */
+function Against({
+  measure,
+  figure,
+}: {
+  measure: PerformanceMeasure;
+  figure: PerformanceFigure;
+}) {
+  if (!figure.targetComparison) return null;
+  const target = targetText(
+    measure.unit,
+    figure.targetComparison,
+    figure.targetValue,
+  );
+  if (figure.met === null) {
+    return (
+      <span className="block text-xs text-muted-foreground">
+        target {target}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`block text-xs font-medium ${figure.met ? "text-emerald-700" : "text-destructive"}`}
+    >
+      {figure.met ? "✓ met" : "✗ missed"}
+      {figure.soFar && " so far"}, {target}
+    </span>
+  );
+}
+
+/**
+ * A department's targets: the one in force for each measure, and those set to start later. Whoever sets targets, and is
+ * not in the department, sets one from this month or a later one, with a reason.
+ */
+function Targets({
+  departmentId,
+  departmentCode,
+  measures,
+}: {
+  departmentId: string;
+  departmentCode: string;
+  measures: PerformanceMeasure[];
+}) {
+  const refresh = useRefresh();
+  const sets = usePermission("CC_PERFORMANCE_MANAGE");
+  const [setting, setSetting] = useState<PerformanceMeasure | null>(null);
+  const path = `${PATH}/departments/${departmentId}/targets`;
+  const { data, error } = useQuery({
+    queryKey: [path],
+    queryFn: () => api.get<PerformanceTarget[]>(path),
+  });
+  const month = today().slice(0, 7);
+  const own = measures.filter(
+    (measure) =>
+      measure.departmentCode === null ||
+      measure.departmentCode === departmentCode,
+  );
+  return (
+    <Section title="Targets">
+      <p className="mb-3 text-sm text-muted-foreground">
+        A target is set by someone outside the department, from this month or a
+        later one. When a complete month misses one, the department&apos;s head
+        and whoever sets targets are told.
+      </p>
+      {!data ? (
+        <QueryState error={error} />
+      ) : (
+        <Table aria-label="Targets">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Measure</TableHead>
+              <TableHead>This month</TableHead>
+              <TableHead>Coming</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {own.map((measure) => {
+              const mine = data.filter(
+                (target) => target.measureCode === measure.code,
+              );
+              const current = currentTargets(mine, month).get(measure.code);
+              return (
+                <TableRow key={measure.code}>
+                  <TableCell className="font-medium">{measure.name}</TableCell>
+                  <TableCell>
+                    {targetText(
+                      measure.unit,
+                      current?.comparison ?? null,
+                      current?.value ?? null,
+                    )}
+                    {current && current.comparison !== "NONE" && (
+                      <span className="block text-xs text-muted-foreground">
+                        set by {current.setBy}: {current.reason}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {upcomingTargets(mine, month).map((target) => (
+                      <span key={target.fromMonth} className="block">
+                        from {monthLabel(target.fromMonth)},{" "}
+                        {targetText(
+                          measure.unit,
+                          target.comparison,
+                          target.value,
+                        )}
+                      </span>
+                    ))}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {sets && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSetting(measure)}
+                      >
+                        Set target for {measure.name}
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+      {setting && (
+        <RecordDialog
+          title={`Target for ${setting.name}`}
+          fields={[
+            {
+              name: "comparison",
+              label: "Target",
+              type: "select",
+              required: true,
+              options: [
+                { value: "AT_LEAST", label: "At least" },
+                { value: "AT_MOST", label: "At most" },
+                { value: "NONE", label: "No target" },
+              ],
+            },
+            {
+              name: "value",
+              label: setting.unit === "PERCENT" ? "Figure (%)" : "Figure",
+              type: "decimal",
+            },
+            {
+              name: "fromMonth",
+              label: "From",
+              type: "select",
+              required: true,
+              options: targetMonths(today()).map((value) => ({
+                value,
+                label: monthLabel(value),
+              })),
+            },
+            REASON_FIELD,
+          ]}
+          record={{
+            comparison: setting.better === "LOWER" ? "AT_MOST" : "AT_LEAST",
+            fromMonth: month,
+          }}
+          onClose={() => setSetting(null)}
+          onSubmit={async (values) => {
+            const none = values.comparison === "NONE";
+            await api.put(path, {
+              measureCode: setting.code,
+              comparison: values.comparison,
+              value: none || values.value === "" ? null : Number(values.value),
+              fromMonth: values.fromMonth,
+              reason: values.reason,
+            });
+            await refresh();
+          }}
+        />
+      )}
     </Section>
   );
 }

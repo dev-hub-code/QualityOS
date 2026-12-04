@@ -4679,6 +4679,21 @@ export interface PerformanceFigure {
   soFar: boolean;
   value: number | null;
   basis: number | null;
+  /** The target it had, if any, and whether it was met: as recorded, or as it stands this month. */
+  targetComparison: "AT_LEAST" | "AT_MOST" | null;
+  targetValue: number | null;
+  met: boolean | null;
+}
+
+/** A target set for a department and measure from a month on. NONE: no target from then. */
+export interface PerformanceTarget {
+  measureCode: string;
+  comparison: "AT_LEAST" | "AT_MOST" | "NONE";
+  value: number | null;
+  fromMonth: string;
+  setBy: string;
+  setAt: string;
+  reason: string;
 }
 
 export interface PerformanceScorecard {

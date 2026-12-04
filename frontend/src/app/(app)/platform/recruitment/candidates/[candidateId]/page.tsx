@@ -9,6 +9,7 @@ import { Details, PageHeader, QueryState, RecordLink, Section, StatusBadge, useR
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RecordStep } from "@/components/platform/pipeline-parts";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { indiaToday } from "@/lib/hr";
@@ -64,6 +65,7 @@ export default function CandidatePage() {
         {manages && open && !liveOffer && <Button onClick={() => setDialog({ kind: "offer" })}>Make an offer</Button>}
         {employs && candidate.stage === "HIRED" && !candidate.employeeId && <Button onClick={() => setDialog({ kind: "employ" })}>Make employee</Button>}
       </PageHeader>
+      <RecordStep key={candidate.version} pipeline="CANDIDATE" id={candidate.id} works={works} />
       {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
       <Section
         title="Candidate"

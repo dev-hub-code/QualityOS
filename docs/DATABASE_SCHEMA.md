@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V39** adds steps within a stage: `pipeline_stages` (a named step of `OPPORTUNITY` or `CANDIDATE`, within one of its
+open statuses, ordered, at most ten active in each, unique by name in its status); `opportunities` and `candidates` gain
+`stage_pipeline` and `sub_stage_id`, a foreign key to a step of the same pipeline and status, kept by a trigger that
+starts a record at its status's first step and clears it when it leaves; the functions `pipeline_stage_list`,
+`pipeline_stage_save`, `pipeline_stage_delete`, `pipeline_record`, `pipeline_board` and `pipeline_place`; and the Sales
+dataset column `subStage`.
+
 **V38** adds rules to workflows: `workflow_transitions` gains `needs_permission`, `needs_note` and `approval_rule_id`;
 `workflow_states` gains `notify_permission`; `task_move_requests` (a move waiting for, or decided by, its approval request,
 at most one waiting for each task, with its outcome: `MOVED`, `REFUSED`, `WITHDRAWN` or `LAPSED`), resolved by a trigger

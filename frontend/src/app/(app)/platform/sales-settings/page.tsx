@@ -3,10 +3,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { REASON_FIELD } from "@/components/platform/billing-dialogs";
-import { PageHeader, QueryState, Section, useRefresh } from "@/components/records/parts";
+import { PipelineSteps } from "@/components/platform/pipeline-parts";
+import { DEAL_STATUSES } from "@/lib/pipelines";
+import {
+  PageHeader,
+  QueryState,
+  Section,
+  useRefresh,
+} from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { DiscountLimit, StageWeight } from "@/lib/types";
@@ -32,9 +46,21 @@ export default function SalesSettingsPage() {
   const sales = salesWork || salesAll;
   return (
     <div className="max-w-3xl space-y-6">
-      <PageHeader title="Sales settings" subtitle="When a discount needs approval, and how likely a deal at each stage is to be won." />
+      <PageHeader
+        title="Sales settings"
+        subtitle="When a discount needs approval, and how likely a deal at each stage is to be won."
+      />
       {(manage || sales) && <DiscountLimits manage={manage} />}
       {(sales || salesManage) && <StageWeights manage={salesManage} />}
+      {(sales || salesManage) && (
+        <PipelineSteps
+          pipeline="OPPORTUNITY"
+          statuses={DEAL_STATUSES}
+          manage={salesManage}
+          title="Steps within each stage"
+          intro="Steps of your own within an open stage, such as Legal review within Negotiation. A deal entering a stage starts at its first step. Discount approvals and winning a deal still follow the stage."
+        />
+      )}
     </div>
   );
 }
@@ -44,12 +70,16 @@ function DiscountLimits({ manage }: { manage: boolean }) {
   const refresh = useRefresh();
   const [editing, setEditing] = useState<DiscountLimit | null>(null);
   const path = "/control-center/sales/discount-limits";
-  const { data, error } = useQuery({ queryKey: [path], queryFn: () => api.get<DiscountLimit[]>(path) });
+  const { data, error } = useQuery({
+    queryKey: [path],
+    queryFn: () => api.get<DiscountLimit[]>(path),
+  });
   return (
     <>
       <Section title="Discount limits">
         <p className="mb-3 text-sm text-muted-foreground">
-          A discount up to the lowest limit needs nobody. Above each limit it needs that approval too, from someone other than whoever asks.
+          A discount up to the lowest limit needs nobody. Above each limit it
+          needs that approval too, from someone other than whoever asks.
         </p>
         {!data ? (
           <QueryState error={error} />
@@ -66,11 +96,24 @@ function DiscountLimits({ manage }: { manage: boolean }) {
             <TableBody>
               {data.map((limit) => (
                 <TableRow key={limit.ruleId}>
-                  <TableCell className="font-medium">{limit.ruleName}</TableCell>
+                  <TableCell className="font-medium">
+                    {limit.ruleName}
+                  </TableCell>
                   <TableCell>{limit.abovePercent}%</TableCell>
-                  <TableCell>{APPROVER[limit.approverPermission] ?? limit.approverPermission}</TableCell>
+                  <TableCell>
+                    {APPROVER[limit.approverPermission] ??
+                      limit.approverPermission}
+                  </TableCell>
                   <TableCell className="text-right">
-                    {manage && <Button size="sm" variant="outline" onClick={() => setEditing(limit)}>Change</Button>}
+                    {manage && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEditing(limit)}
+                      >
+                        Change
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -78,17 +121,29 @@ function DiscountLimits({ manage }: { manage: boolean }) {
           </Table>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          A change applies to proposals submitted from now on. One already waiting keeps the approvals it asked for.
+          A change applies to proposals submitted from now on. One already
+          waiting keeps the approvals it asked for.
         </p>
       </Section>
       {editing && (
         <RecordDialog
           title={`Change ${editing.ruleName}`}
-          fields={[{ name: "abovePercent", label: "Needed above (%)", type: "decimal", required: true }, REASON_FIELD]}
+          fields={[
+            {
+              name: "abovePercent",
+              label: "Needed above (%)",
+              type: "decimal",
+              required: true,
+            },
+            REASON_FIELD,
+          ]}
           record={{ abovePercent: String(editing.abovePercent) }}
           onClose={() => setEditing(null)}
           onSubmit={async (values) => {
-            await api.put(`${path}/${editing.ruleId}`, { ...values, version: editing.version });
+            await api.put(`${path}/${editing.ruleId}`, {
+              ...values,
+              version: editing.version,
+            });
             await refresh();
           }}
         />
@@ -102,12 +157,16 @@ function StageWeights({ manage }: { manage: boolean }) {
   const refresh = useRefresh();
   const [editing, setEditing] = useState<StageWeight | null>(null);
   const path = "/control-center/sales/stage-weights";
-  const { data, error } = useQuery({ queryKey: [path], queryFn: () => api.get<StageWeight[]>(path) });
+  const { data, error } = useQuery({
+    queryKey: [path],
+    queryFn: () => api.get<StageWeight[]>(path),
+  });
   return (
     <Section title="Stage weights">
       <p className="mb-3 text-sm text-muted-foreground">
-        A deal&apos;s weighted value is its value times its stage&apos;s weight: in full once won, nothing once lost. Add it up by
-        expected close month for a pipeline forecast.
+        A deal&apos;s weighted value is its value times its stage&apos;s weight:
+        in full once won, nothing once lost. Add it up by expected close month
+        for a pipeline forecast.
       </p>
       {!data ? (
         <QueryState error={error} />
@@ -123,11 +182,17 @@ function StageWeights({ manage }: { manage: boolean }) {
           <TableBody>
             {data.map((weight) => (
               <TableRow key={weight.stage}>
-                <TableCell className="font-medium">{STAGE[weight.stage] ?? weight.stage}</TableCell>
+                <TableCell className="font-medium">
+                  {STAGE[weight.stage] ?? weight.stage}
+                </TableCell>
                 <TableCell>{weight.weightPercent}%</TableCell>
                 <TableCell className="text-right">
                   {manage && (
-                    <Button size="sm" variant="outline" onClick={() => setEditing(weight)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditing(weight)}
+                    >
                       Change
                     </Button>
                   )}
@@ -137,15 +202,28 @@ function StageWeights({ manage }: { manage: boolean }) {
           </TableBody>
         </Table>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">A later stage is never weighted below an earlier one.</p>
+      <p className="mt-3 text-xs text-muted-foreground">
+        A later stage is never weighted below an earlier one.
+      </p>
       {editing && (
         <RecordDialog
           title={`Change ${STAGE[editing.stage] ?? editing.stage}`}
-          fields={[{ name: "weightPercent", label: "Weight (%)", type: "decimal", required: true }, REASON_FIELD]}
+          fields={[
+            {
+              name: "weightPercent",
+              label: "Weight (%)",
+              type: "decimal",
+              required: true,
+            },
+            REASON_FIELD,
+          ]}
           record={{ weightPercent: String(editing.weightPercent) }}
           onClose={() => setEditing(null)}
           onSubmit={async (values) => {
-            await api.put(`${path}/${editing.stage}`, { ...values, version: editing.version });
+            await api.put(`${path}/${editing.stage}`, {
+              ...values,
+              version: editing.version,
+            });
             await refresh();
           }}
         />

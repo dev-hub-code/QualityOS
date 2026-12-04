@@ -613,6 +613,21 @@ openings' candidates, an interviewer the candidates they interview. Anyone else 
 | `GET` / `PUT /api/v1/control-center/recruitment/settings` | recruiting / `CC_RECRUIT_SETTINGS`, step-up | `{ version, retentionMonths, reason }` |
 | `GET /api/v1/control-center/recruitment/people` | recruiting | Employees to name as hiring manager, referrer or interviewer |
 
+## Control Center pipeline steps
+
+`{pipeline}` is `OPPORTUNITY` (sales deals) or `CANDIDATE` (recruitment candidates); any other is 404. Keeping steps
+needs `CC_SALES_MANAGE` for deals and `CC_RECRUIT_SETTINGS` for candidates.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/v1/control-center/pipelines/{pipeline}/stages` | Being an operator | Every step: `{ id, pipeline, status, name, position, active, version, records }` |
+| `POST /api/v1/control-center/pipelines/{pipeline}/stages` | Keeping its steps, password again | `{ status, name, position?, reason }`; an open status only, at most ten active in each (422), names unique in their status (409) |
+| `PUT /api/v1/control-center/pipelines/{pipeline}/stages/{id}` | Keeping its steps, password again | `{ version, name, position, active, reason }`. Switched off, its records move to the status's next step |
+| `DELETE /api/v1/control-center/pipelines/{pipeline}/stages/{id}?version=&reason=` | Keeping its steps, password again | Only when nothing is at it (422) |
+| `GET /api/v1/control-center/pipelines/{pipeline}/records/{id}` | Reading the record | `{ status, stageId, stageName, version, open, choices: [{ id, name }] }` |
+| `PUT /api/v1/control-center/pipelines/{pipeline}/records/{id}` | Working on the record | `{ version, status, stageId? }`. Another status follows the record's own rules: no winning a deal here, no offer for a candidate (422) |
+| `GET /api/v1/control-center/pipelines/{pipeline}/board?view=&openingId=` | Reading deals or candidates | Open records the reader sees, at most 300: `{ pipeline, stages, cards: [{ id, number, title, detail, status, stageId, value, ownerName, since, version }], truncated }` |
+
 ## Control Center promotion codes
 
 | Method and path | Needs | Purpose |

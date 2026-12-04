@@ -4601,3 +4601,50 @@ export interface ReportSchedule {
   createdAt: string;
   version: number;
 }
+
+/** Sales deals or recruitment candidates: the two pipelines with steps of their own. */
+export type PipelineKind = "OPPORTUNITY" | "CANDIDATE";
+
+/** A named step within one open status of a pipeline. */
+export interface PipelineStage {
+  id: string;
+  pipeline: PipelineKind;
+  status: string;
+  name: string;
+  position: number;
+  active: boolean;
+  version: number;
+  /** How many records are at it now. */
+  records: number;
+}
+
+/** Where one record is: its status, its step, and the steps of its status it could be put at. */
+export interface RecordPlace {
+  status: string;
+  stageId: string | null;
+  stageName: string | null;
+  version: number;
+  open: boolean;
+  choices: { id: string; name: string }[];
+}
+
+export interface PipelineCard {
+  id: string;
+  number: string;
+  title: string | null;
+  /** A deal's company, or a candidate's opening. */
+  detail: string | null;
+  status: string;
+  stageId: string | null;
+  value: number | null;
+  ownerName: string | null;
+  since: string | null;
+  version: number;
+}
+
+export interface PipelineBoardData {
+  pipeline: PipelineKind;
+  stages: PipelineStage[];
+  cards: PipelineCard[];
+  truncated: boolean;
+}

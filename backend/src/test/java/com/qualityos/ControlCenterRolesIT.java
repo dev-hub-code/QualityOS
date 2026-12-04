@@ -299,7 +299,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "GET /dashboard", "GET /escalations", "GET /hr/attendance", "GET /hr/documents/{documentId}",
                 "GET /hr/holidays", "GET /hr/leave", "GET /hr/leave-types", "GET /hr/leave/balances", "GET /hr/me",
                 "GET /hr/records/{employeeId}", "GET /hr/records/{employeeId}/documents", "GET /notifications",
-                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /recruitment/candidates",
+                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /pipelines/{pipeline}/board",
+                "GET /pipelines/{pipeline}/records/{id}", "GET /pipelines/{pipeline}/stages", "GET /recruitment/candidates",
                 "GET /recruitment/candidates/{id}", "GET /recruitment/candidates/{id}/resume",
                 "GET /recruitment/interviews/mine", "GET /recruitment/openings", "GET /recruitment/openings/{id}",
                 "GET /security/incidents", "GET /security/incidents/{id}", "GET /task-files/{fileId}", "GET /tasks",
@@ -340,7 +341,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
             } else if (path.startsWith(CC + "/tasks/") || path.startsWith(CC + "/task-files/")
                     || path.startsWith(CC + "/approvals/") || path.startsWith(CC + "/hr/records/")
                     || path.startsWith(CC + "/hr/documents/") || path.startsWith(CC + "/security/incidents/")
-                    || path.startsWith(CC + "/recruitment/openings/") || path.startsWith(CC + "/recruitment/candidates/")) {
+                    || path.startsWith(CC + "/recruitment/openings/") || path.startsWith(CC + "/recruitment/candidates/")
+                    || path.startsWith(CC + "/pipelines/")) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(404);
             } else {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(403);

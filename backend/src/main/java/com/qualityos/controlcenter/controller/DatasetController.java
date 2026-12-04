@@ -16,6 +16,8 @@ import com.qualityos.controlcenter.dto.AnalyticsDtos.Report;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportChange;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportRequest;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportResult;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportSchedule;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.ScheduleRequest;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.Segment;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentChange;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentPreviewRequest;
@@ -195,6 +197,26 @@ public class DatasetController {
     @PreAuthorize(Require.PLATFORM_ANALYTICS_EXPORT)
     public ApiResponse<AnalyticsExport> export(@PathVariable UUID id, @Valid @RequestBody ExportRequest request) {
         return ApiResponse.ok(analytics.export(id, request));
+    }
+
+    @GetMapping("/report-schedules")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<List<ReportSchedule>> schedules() {
+        return ApiResponse.ok(analytics.schedules());
+    }
+
+    @PutMapping("/reports/{id}/schedule")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_EXPORT)
+    public ApiResponse<ReportSchedule> schedule(@PathVariable UUID id, @Valid @RequestBody ScheduleRequest request) {
+        return ApiResponse.ok(analytics.schedule(id, request));
+    }
+
+    /** Stopping needs no export permission: someone who lost it can still stop what is paused. */
+    @DeleteMapping("/report-schedules/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public void stopSchedule(@PathVariable UUID id, @RequestParam long version) {
+        analytics.stopSchedule(id, version);
     }
 
     @GetMapping("/exports")

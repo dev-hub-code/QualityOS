@@ -15,6 +15,8 @@ import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.qualityos.controlcenter.service.DatasetService;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
@@ -24,6 +26,9 @@ import org.springframework.test.web.servlet.ResultActions;
 class ControlCenterAnalyticsIT extends AbstractIntegrationTest {
 
     private static final String A = "/api/v1/control-center/analytics";
+
+    @Autowired
+    private DatasetService analytics;
 
     private Session root;
     private Session lead;
@@ -379,5 +384,169 @@ class ControlCenterAnalyticsIT extends AbstractIntegrationTest {
         assertThat(asDatabaseSuperuser().queryForList(
                 "SELECT action FROM control_center.audit_events WHERE entity_id = ? ORDER BY occurred_at", String.class,
                 segment)).containsExactly("SEGMENT_CREATED", "SEGMENT_CHANGED", "SEGMENT_DELETED");
+    }
+
+    @Test
+    void aPlanIsShownAsItStoodAtEachMonthsEnd() throws Exception {
+        Session analyst = operator(analystRole);
+        open("CUSTOMERS", finance);
+        String name = organisation(root);
+        java.time.YearMonth now = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Kolkata"));
+        asDatabaseSuperuser().update("UPDATE tenants SET created_at = now() - interval '4 months' WHERE id = ?",
+                root.tenantId());
+        UUID first = asDatabaseSuperuser().queryForObject("SELECT plan_id FROM subscriptions WHERE tenant_id = ?",
+                UUID.class, root.tenantId());
+        Map<String, Object> other = asDatabaseSuperuser().queryForMap(
+                "SELECT id, name FROM subscription_plans WHERE id <> ? ORDER BY name LIMIT 1", first);
+        String firstName = asDatabaseSuperuser().queryForObject("SELECT name FROM subscription_plans WHERE id = ?",
+                String.class, first);
+        // Before the history began, an invoice paid two months ago put it on the other plan, yearly.
+        java.time.LocalDate paidOn = now.minusMonths(2).atDay(5);
+        asDatabaseSuperuser().update("""
+                INSERT INTO subscription_invoices (id, tenant_id, subscription_id, invoice_number, plan_id, plan_name,
+                    billing_cycle, amount, tax_percent, tax_amount, total, status, buyer_name, issued_on, due_on,
+                    paid_at, period_starts_at, period_ends_at)
+                SELECT gen_random_uuid(), s.tenant_id, s.id, gen_random_uuid()::text, ?, 'Test', 'ANNUAL', 100, 18, 18,
+                    118, 'PAID', 'Buyer', ?, ?, ?::date + time '10:00', ?::date + time '10:00', ?::date + interval '1 year'
+                FROM subscriptions s WHERE s.tenant_id = ?
+                """, other.get("id"), paidOn, paidOn, paidOn, paidOn, paidOn, root.tenantId());
+        Map<String, Object> preview = Map.of("datasetCode", "CUSTOMERS", "from", now.minusMonths(3).atDay(1).toString(),
+                "definition", Map.of("columns", List.of("month", "plan", "billingCycle", "subscriptionStatus", "planAsOf"),
+                        "filters", List.of(Map.of("column", "organisation", "op", "EQ", "value", name))));
+
+        as(analyst, postJson(A + "/preview", preview)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows.length()").value(4))
+                .andExpect(jsonPath("$.data.rows[0]").value(Matchers.contains(now.minusMonths(3).toString(), firstName,
+                        null, "TRIALING", "Current")))
+                .andExpect(jsonPath("$.data.rows[1]").value(Matchers.contains(now.minusMonths(2).toString(),
+                        other.get("name"), "ANNUAL", "ACTIVE", "From invoices")))
+                .andExpect(jsonPath("$.data.rows[2][4]").value("From invoices"))
+                .andExpect(jsonPath("$.data.rows[3]").value(Matchers.contains(now.toString(), firstName, null,
+                        "TRIALING", "Recorded")));
+
+        // A change is recorded whoever makes it, and moves only the month it falls in.
+        asDatabaseSuperuser().update("UPDATE subscriptions SET plan_id = ?, status = 'ACTIVE', billing_cycle = 'MONTHLY' "
+                + "WHERE tenant_id = ?", other.get("id"), root.tenantId());
+        as(analyst, postJson(A + "/preview", preview)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[3]").value(Matchers.contains(now.toString(), other.get("name"),
+                        "MONTHLY", "ACTIVE", "Recorded")))
+                .andExpect(jsonPath("$.data.rows[0][3]").value("TRIALING"));
+        assertThat(asDatabaseSuperuser().queryForList("""
+                SELECT status FROM control_center.subscription_history WHERE organisation_id = ? ORDER BY valid_from
+                """, String.class, root.tenantId())).containsExactly("TRIALING", "ACTIVE");
+    }
+
+    @Test
+    void aReportSplitsEachGroupByASecondColumn() throws Exception {
+        Session analyst = operator(analystRole);
+        open("CUSTOMERS", finance);
+        as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS", "definition", Map.of(
+                "groupBy", "month", "splitBy", "plan", "measure", Map.of("fn", "COUNT"), "chart", "LINE"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.columns[*].name", Matchers.contains("month", "plan", "value")))
+                .andExpect(jsonPath("$.data.series.length()").value(Matchers.lessThanOrEqualTo(8)))
+                .andExpect(jsonPath("$.data.chartRows[0].length()").value(3));
+        as(analyst, postJson(A + "/preview", Map.of("datasetCode", "CUSTOMERS", "definition", Map.of(
+                "groupBy", "month", "splitBy", "plan", "measure", Map.of("fn", "COUNT"), "chart", "LINE",
+                "forecastMonths", 3)))).andExpect(status().isUnprocessableContent());
+    }
+
+    private ResultActions subscribe(Session by, String report, Map<String, Object> request) throws Exception {
+        return as(by, put(A + "/reports/" + report + "/schedule").contentType("application/json")
+                .content(json.writeValueAsString(request)));
+    }
+
+    private int notifications(Session to, String type) {
+        return asDatabaseSuperuser().queryForObject("""
+                SELECT count(*) FROM control_center.notifications n JOIN control_center.employees e ON e.id = n.employee_id
+                WHERE e.user_id = ? AND n.type = ?
+                """, Integer.class, to.userId(), type);
+    }
+
+    private void due(String schedule) {
+        asDatabaseSuperuser().update("UPDATE control_center.report_schedules SET next_run_at = now() - interval '1 minute' "
+                + "WHERE id = ?::uuid", schedule);
+    }
+
+    @Test
+    void aScheduleRunsAsItsSubscriberAndPausesWhenTheyCanNoLongerReadIt() throws Exception {
+        Session analyst = operator(analystRole);
+        Session colleague = operator(analystRole);
+        String access = open("CUSTOMERS", finance);
+        String created = body(as(analyst, postJson(A + "/reports", Map.of("name", "Revenue by month",
+                "datasetCode", "CUSTOMERS", "definition", Map.of("groupBy", "month",
+                        "measure", Map.of("fn", "SUM", "column", "invoiced"), "chart", "LINE"))))
+                .andExpect(status().isCreated()));
+        String report = JsonPath.read(created, "$.data.id");
+        Map<String, Object> monthly = Map.of("frequency", "MONTHLY", "months", 3, "reason", "Monthly board pack");
+
+        // Only for oneself, to a report one sees, by someone who may export.
+        subscribe(colleague, report, monthly).andExpect(status().isNotFound());
+        subscribe(operator("DATA_SCIENTIST"), report, monthly).andExpect(status().isForbidden());
+        subscribe(analyst, report, Map.of("frequency", "MONTHLY", "months", 3, "reason", " ")).andExpect(status().isBadRequest());
+        String mine = JsonPath.read(body(subscribe(analyst, report, monthly).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ACTIVE")).andExpect(jsonPath("$.data.months").value(3))
+                .andExpect(jsonPath("$.data.mine").value(true))), "$.data.id");
+        subscribe(analyst, report, monthly).andExpect(status().isConflict());
+        assertThat(asDatabaseSuperuser().queryForObject("""
+                SELECT extract(day FROM next_run_at AT TIME ZONE 'Asia/Kolkata') = 1
+                   AND extract(hour FROM next_run_at AT TIME ZONE 'Asia/Kolkata') = 9
+                FROM control_center.report_schedules WHERE id = ?::uuid
+                """, Boolean.class, mine)).isTrue();
+
+        // Shared, a colleague subscribes too, weekly.
+        as(analyst, put(A + "/reports/" + report).contentType("application/json").content(json.writeValueAsString(Map.of(
+                "version", 0, "name", "Revenue by month", "shared", true, "definition",
+                JsonPath.read(created, "$.data.definition"))))).andExpect(status().isOk());
+        String theirs = JsonPath.read(body(subscribe(colleague, report, Map.of("frequency", "WEEKLY", "months", 6,
+                "reason", "Weekly look")).andExpect(status().isOk()).andExpect(jsonPath("$.data.months").value(1))),
+                "$.data.id");
+        as(colleague, get(A + "/report-schedules")).andExpect(jsonPath("$.data[*].id", Matchers.contains(theirs)));
+        as(root, get(A + "/report-schedules")).andExpect(jsonPath("$.data[?(@.id=='" + mine + "')].mine",
+                Matchers.contains(false)));
+
+        // A run is an export of the subscriber's own, with their reason, and they are told.
+        due(mine);
+        assertThat(analytics.runDueSchedules()).isPositive();
+        Map<String, Object> run = asDatabaseSuperuser().queryForMap("""
+                SELECT x.reason, x.period_from, x.period_to, e.user_id, s.status, s.next_run_at > now() AS moved_on
+                FROM control_center.report_schedules s
+                JOIN control_center.analytics_exports x ON x.id = s.last_export_id
+                JOIN control_center.employees e ON e.id = x.exported_by
+                WHERE s.id = ?::uuid
+                """, mine);
+        java.time.YearMonth last = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Kolkata")).minusMonths(1);
+        assertThat(run).containsEntry("reason", "Monthly board pack").containsEntry("user_id", analyst.userId())
+                .containsEntry("status", "ACTIVE").containsEntry("moved_on", true)
+                .containsEntry("period_from", java.sql.Date.valueOf(last.minusMonths(2).atDay(1)))
+                .containsEntry("period_to", java.sql.Date.valueOf(last.atEndOfMonth()));
+        assertThat(notifications(analyst, "REPORT_DELIVERED")).isEqualTo(1);
+        as(analyst, get(A + "/exports")).andExpect(jsonPath("$.data[0].reason").value("Monthly board pack"));
+
+        // Once the dataset is closed to their role, a run pauses instead, and says why.
+        long version = asDatabaseSuperuser().queryForObject(
+                "SELECT version FROM control_center.dataset_access WHERE id = ?::uuid", Long.class, access);
+        as(lead, postJson(A + "/datasets/access/" + access + "/close", Map.of("version", version, "reason", "Done")))
+                .andExpect(status().isOk());
+        int exports = asDatabaseSuperuser().queryForObject("SELECT count(*) FROM control_center.analytics_exports",
+                Integer.class);
+        due(theirs);
+        analytics.runDueSchedules();
+        as(colleague, get(A + "/report-schedules")).andExpect(jsonPath("$.data[0].status").value("PAUSED"))
+                .andExpect(jsonPath("$.data[0].pausedReason", Matchers.containsString("no longer open")));
+        assertThat(asDatabaseSuperuser().queryForObject("SELECT count(*) FROM control_center.analytics_exports",
+                Integer.class)).isEqualTo(exports);
+        assertThat(notifications(colleague, "REPORT_SCHEDULE_PAUSED")).isEqualTo(1);
+        assertThat(asDatabaseSuperuser().queryForList(
+                "SELECT action FROM control_center.audit_events WHERE entity_id = ? ORDER BY occurred_at", String.class,
+                theirs)).containsExactly("REPORT_SCHEDULED", "REPORT_SCHEDULE_PAUSED");
+        // Resuming needs the dataset open again.
+        subscribe(colleague, report, Map.of("version", 1, "frequency", "WEEKLY", "reason", "Weekly look"))
+                .andExpect(status().isForbidden());
+
+        // Only the subscriber stops their schedule.
+        as(colleague, delete(A + "/report-schedules/" + mine).param("version", "1")).andExpect(status().isForbidden());
+        as(analyst, delete(A + "/report-schedules/" + mine).param("version", "1")).andExpect(status().isNoContent());
+        as(analyst, get(A + "/report-schedules")).andExpect(jsonPath("$.data").isEmpty());
     }
 }

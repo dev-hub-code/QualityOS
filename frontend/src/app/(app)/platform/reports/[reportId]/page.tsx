@@ -6,6 +6,7 @@ import { useState } from "react";
 import { REASON_FIELD } from "@/components/platform/billing-dialogs";
 import { ReportBuilder } from "@/components/platform/report-builder";
 import { MonthRange, ReportResultView } from "@/components/platform/report-result";
+import { ReportScheduleSection } from "@/components/platform/report-schedule";
 import { useFailure } from "@/components/platform/sales-parts";
 import { PageHeader, QueryState, Section, useRefresh } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
@@ -117,6 +118,7 @@ export default function ReportPage() {
           {result ? <ReportResultView result={result} /> : <QueryState error={resultError} />}
         </Section>
       )}
+      <ReportScheduleSection report={report} />
       {exporting && (
         <RecordDialog
           title={`Export ${report.name}`}

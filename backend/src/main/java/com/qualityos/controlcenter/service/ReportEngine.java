@@ -6,10 +6,13 @@ import com.qualityos.controlcenter.dto.AnalyticsDtos.Definition;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.Filter;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.Measure;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ResultColumn;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Series;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,8 +38,19 @@ final class ReportEngine {
     /** The hidden key of a row's organisation. Not a column: never shown, filtered on or exported. */
     static final String ORGANISATION_KEY = "_org";
 
-    /** A report's figures: its columns, and every row of them. */
-    record Table(boolean grouped, String chart, List<ResultColumn> columns, List<List<Object>> rows, int sourceRows) {
+    /** A split chart draws at most this many bars or lines: the largest, then the rest together as one. */
+    static final int SERIES = 8;
+
+    /**
+     * A report's figures: its columns, and every row of them. A split report also has the series its chart draws, and
+     * each group's figure for each of them.
+     */
+    record Table(boolean grouped, String chart, List<ResultColumn> columns, List<List<Object>> rows, int sourceRows,
+            List<Series> series, List<List<Object>> chartRows) {
+
+        Table(boolean grouped, String chart, List<ResultColumn> columns, List<List<Object>> rows, int sourceRows) {
+            this(grouped, chart, columns, rows, sourceRows, null, null);
+        }
     }
 
     private ReportEngine() {
@@ -49,12 +63,19 @@ final class ReportEngine {
         List<Filter> filters = conditions(definition.filters(), columns, true);
         String chart = definition.chart() == null ? "NONE" : definition.chart();
         String groupBy = definition.groupBy() == null || definition.groupBy().isBlank() ? null : definition.groupBy();
+        String splitBy = definition.splitBy() == null || definition.splitBy().isBlank() ? null : definition.splitBy();
+        if (definition.forecastMonths() != null && splitBy != null) {
+            throw new BusinessRuleException("A forecast follows one line: take away the split to forecast the total.");
+        }
         if (definition.forecastMonths() != null && !(MONTH.equals(groupBy) && "LINE".equals(chart)
                 && byName.containsKey(MONTH) && "MONTH".equals(byName.get(MONTH).type()))) {
             throw new BusinessRuleException("A forecast follows a line of the dataset's months: group by "
                     + (byName.containsKey(MONTH) ? byName.get(MONTH).label() : "month") + " and draw a line.");
         }
         if (groupBy == null) {
+            if (splitBy != null) {
+                throw new BusinessRuleException("Group the rows by a column before splitting them by another.");
+            }
             if (!"NONE".equals(chart)) {
                 throw new BusinessRuleException("A chart needs the rows grouped by a column.");
             }
@@ -64,9 +85,15 @@ final class ReportEngine {
             if (shown.stream().distinct().count() != shown.size()) {
                 throw new BusinessRuleException("Each column is shown once.");
             }
-            return new Definition(shown, filters, null, null, chart, null);
+            return new Definition(shown, filters, null, null, chart, null, null);
         }
         DatasetColumn group = column(byName, groupBy);
+        if (splitBy != null) {
+            column(byName, splitBy);
+            if (splitBy.equals(groupBy)) {
+                throw new BusinessRuleException("Split by a different column from the one the rows are grouped by.");
+            }
+        }
         Measure measure = definition.measure() == null ? new Measure("COUNT", null) : definition.measure();
         if (!"COUNT".equals(measure.fn())) {
             if (measure.column() == null || !"NUMBER".equals(column(byName, measure.column()).type())) {
@@ -78,7 +105,7 @@ final class ReportEngine {
         if ("LINE".equals(chart) && !List.of("MONTH", "DATE").contains(group.type())) {
             throw new BusinessRuleException("A line follows time: group by a month or a date.");
         }
-        return new Definition(List.of(), filters, groupBy, measure, chart, definition.forecastMonths());
+        return new Definition(List.of(), filters, groupBy, measure, chart, definition.forecastMonths(), splitBy);
     }
 
     /**
@@ -195,6 +222,16 @@ final class ReportEngine {
         }
         DatasetColumn group = byName.get(definition.groupBy());
         Measure measure = definition.measure();
+        String label = switch (measure.fn()) {
+            case "COUNT" -> measure.column() == null ? "Rows" : "Rows with " + byName.get(measure.column()).label();
+            case "SUM" -> "Total " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
+            case "AVG" -> "Average " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
+            case "MIN" -> "Lowest " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
+            default -> "Highest " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
+        };
+        if (definition.splitBy() != null) {
+            return split(definition.chart(), group, byName.get(definition.splitBy()), measure, label, kept);
+        }
         Map<Object, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         kept.forEach(row -> groups.computeIfAbsent(Objects.toString(row.get(group.name()), ""), key -> new ArrayList<>())
                 .add(row));
@@ -212,16 +249,96 @@ final class ReportEngine {
                         Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(line -> Objects.toString(line.getFirst(), ""));
         out.sort(order);
-        String label = switch (measure.fn()) {
-            case "COUNT" -> measure.column() == null ? "Rows" : "Rows with " + byName.get(measure.column()).label();
-            case "SUM" -> "Total " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
-            case "AVG" -> "Average " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
-            case "MIN" -> "Lowest " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
-            default -> "Highest " + byName.get(measure.column()).label().toLowerCase(Locale.ROOT);
-        };
         List<ResultColumn> shown = List.of(new ResultColumn(group.name(), group.label(), group.type()),
                 new ResultColumn("value", label, "NUMBER"));
         return new Table(true, definition.chart(), shown, out, kept.size());
+    }
+
+    /**
+     * Each group's figure for each value of the split column: every pair in the table, and in the chart the largest
+     * values, with the rest together as one when there are more than {@link #SERIES}. The rest's figure is worked out
+     * from their rows, so an average of them is a true average.
+     */
+    private static Table split(String chart, DatasetColumn group, DatasetColumn split, Measure measure, String label,
+            List<Map<String, Object>> kept) {
+        Map<String, List<Map<String, Object>>> bySplit = bucket(kept, split.name());
+        Map<String, List<Map<String, Object>>> byGroup = bucket(kept, group.name());
+        Map<String, BigDecimal> splitFigures = new HashMap<>();
+        bySplit.forEach((key, rows) -> splitFigures.put(key, measure(measure, rows)));
+        List<String> ranked = new ArrayList<>(bySplit.keySet());
+        ranked.sort(Comparator.comparing((String key) -> splitFigures.get(key),
+                Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Comparator.naturalOrder()));
+        List<String> splitOrder = ORDERED.contains(split.type()) ? inOrder(bySplit, split) : ranked;
+        boolean other = ranked.size() > SERIES;
+        Set<String> charted = Set.copyOf(other ? ranked.subList(0, SERIES - 1) : ranked);
+        List<String> seriesKeys = splitOrder.stream().filter(charted::contains).toList();
+        List<String> groupOrder;
+        if (ORDERED.contains(group.type())) {
+            groupOrder = inOrder(byGroup, group);
+        } else {
+            Map<String, BigDecimal> groupFigures = new HashMap<>();
+            byGroup.forEach((key, rows) -> groupFigures.put(key, measure(measure, rows)));
+            groupOrder = new ArrayList<>(byGroup.keySet());
+            groupOrder.sort(Comparator.comparing((String key) -> groupFigures.get(key),
+                    Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Comparator.naturalOrder()));
+        }
+        List<List<Object>> rows = new ArrayList<>();
+        List<List<Object>> chartRows = new ArrayList<>();
+        for (String groupKey : groupOrder) {
+            Object groupValue = original(byGroup.get(groupKey), group.name());
+            Map<String, List<Map<String, Object>>> inGroup = bucket(byGroup.get(groupKey), split.name());
+            for (String splitKey : splitOrder) {
+                List<Map<String, Object>> members = inGroup.get(splitKey);
+                if (members != null) {
+                    rows.add(Arrays.asList(groupValue, original(members, split.name()),
+                            measure(measure, members)));
+                }
+            }
+            for (int index = 0; index < seriesKeys.size(); index++) {
+                List<Map<String, Object>> members = inGroup.get(seriesKeys.get(index));
+                if (members != null) {
+                    chartRows.add(Arrays.asList(groupValue, index, measure(measure, members)));
+                }
+            }
+            if (other) {
+                List<Map<String, Object>> rest = inGroup.entrySet().stream()
+                        .filter(entry -> !charted.contains(entry.getKey()))
+                        .flatMap(entry -> entry.getValue().stream()).toList();
+                if (!rest.isEmpty()) {
+                    chartRows.add(Arrays.asList(groupValue, seriesKeys.size(), measure(measure, rest)));
+                }
+            }
+        }
+        List<Series> series = new ArrayList<>(seriesKeys.stream()
+                .map(key -> new Series(original(bySplit.get(key), split.name()), false)).toList());
+        if (other) {
+            series.add(new Series(null, true));
+        }
+        List<ResultColumn> shown = List.of(new ResultColumn(group.name(), group.label(), group.type()),
+                new ResultColumn(split.name(), split.label(), split.type()),
+                new ResultColumn("value", label, "NUMBER"));
+        return new Table(true, chart, shown, rows, kept.size(), series, chartRows);
+    }
+
+    /** Rows by the text of a column's value, in the order first met; an empty value is its own group. */
+    private static Map<String, List<Map<String, Object>>> bucket(List<Map<String, Object>> rows, String column) {
+        Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
+        rows.forEach(row -> out.computeIfAbsent(Objects.toString(row.get(column), ""), key -> new ArrayList<>()).add(row));
+        return out;
+    }
+
+    /** The value the rows of a bucket share, or null for the empty one. */
+    private static Object original(List<Map<String, Object>> rows, String column) {
+        Object value = rows.getFirst().get(column);
+        return empty(value) ? null : value;
+    }
+
+    /** A bucket's keys in the column's own order, the empty one last. */
+    private static List<String> inOrder(Map<String, List<Map<String, Object>>> buckets, DatasetColumn column) {
+        List<String> keys = new ArrayList<>(buckets.keySet());
+        keys.sort(Comparator.comparing((String key) -> original(buckets.get(key), column.name()),
+                Comparator.nullsLast((a, b) -> compare(a, b, column.type()))));
+        return keys;
     }
 
     private static BigDecimal measure(Measure measure, List<Map<String, Object>> rows) {

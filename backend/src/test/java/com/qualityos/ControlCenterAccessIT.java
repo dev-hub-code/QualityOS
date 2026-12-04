@@ -315,6 +315,8 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 "promotion_save", "promotion_state", "promotion_submit", "proposal_approvals_of", "proposal_save",
                 "proposal_status", "proposal_submit", "proposals_of", "recruitment_people", "recruitment_settings_get",
                 "recruitment_settings_save", "report_create", "report_delete", "report_list", "report_save",
+                "report_schedule_delete", "report_schedule_list", "report_schedule_pause", "report_schedule_ran",
+                "report_schedule_save", "report_schedules_due",
                 "risk_exception_ask", "role_change", "role_create", "role_list", "role_privilege_set", "roles_of",
                 "sales_activities_of", "sales_activity_add", "sales_people", "sales_pipeline", "sales_plans",
                 "sales_reassign", "sales_stage_weight_list", "sales_stage_weight_save", "scorecard_submit",

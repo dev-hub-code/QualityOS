@@ -135,3 +135,49 @@ test("a segment narrows a report, and a forecast carries on its line", async ({ 
   await page.getByRole("button", { name: "Export CSV" }).click();
   await expect(page.getByRole("dialog").getByLabel(/Include the forecast/)).toBeVisible();
 });
+
+test("a report splits each month by plan, and is exported on a schedule", async ({ page }) => {
+  test.setTimeout(120_000);
+  const id = unique();
+  const email = `split-root-${id}@example.com`;
+  await signUp(page, email);
+  makePlatformAdmin(email);
+
+  await page.goto("/platform/reports/new");
+  await page.getByLabel("A figure for each value of a column").check();
+  await page.getByLabel("For each", { exact: true }).selectOption("month");
+  await page.getByLabel("Split by", { exact: true }).selectOption("plan");
+  await page.getByLabel("Chart", { exact: true }).selectOption("LINE");
+  // One line for each plan: a forecast follows a single line, so it is not offered.
+  await expect(page.getByLabel("Forecast", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByText(/split by plan/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /Rows by month, one line for each of \d+ values/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Legend" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Report figures" }).getByRole("columnheader", { name: "Month" })).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill(`Organisations by plan ${id}`);
+  await page.getByRole("button", { name: "Save report" }).click();
+  await expect(page.getByRole("heading", { name: `Organisations by plan ${id}`, level: 1 })).toBeVisible();
+
+  // Scheduled for oneself, with a reason recorded on each export.
+  await expect(page.getByText(/Not scheduled for you/).filter({ visible: true })).toBeVisible();
+  await page.getByRole("button", { name: "Schedule", exact: true }).filter({ visible: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("How often").selectOption("MONTHLY");
+  await dialog.getByLabel("Each monthly run covers").selectOption("3");
+  await dialog.getByLabel("Reason, recorded with each export").fill("Monthly plan review");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText("Monthly, on the 1st at 9:00 am India time, covering the last 3 complete months.").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/^Next run /).filter({ visible: true })).toBeVisible();
+
+  await page.goto("/platform/report-schedules");
+  const yours = page.getByRole("table", { name: "Your schedules" });
+  await expect(yours.getByRole("link", { name: new RegExp(`Organisations by plan ${id}`) })).toBeVisible();
+  await expect(yours.getByText("Active")).toBeVisible();
+  await yours.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Stop schedule" }).click();
+  await expect(page.getByText("You have no report schedules.")).toBeVisible();
+});

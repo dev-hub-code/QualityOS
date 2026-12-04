@@ -59,12 +59,13 @@ public final class AnalyticsDtos {
 
     /**
      * What a report shows. Without a group, the chosen columns of each row; with one, a measure for each value of the
-     * grouping column, drawn as bars, or as a line when the group is a month. A line over the dataset's month may carry
-     * on as a forecast for up to twelve months.
+     * grouping column, drawn as bars, or as a line when the group is a month. {@code splitBy} splits each group's figure
+     * by a second column, drawn as one bar or line for each of its values. A line over the dataset's month, not split,
+     * may carry on as a forecast for up to twelve months.
      */
     public record Definition(@Size(max = 30) List<String> columns, @Valid @Size(max = 20) List<Filter> filters,
             String groupBy, @Valid Measure measure, @Pattern(regexp = "NONE|BAR|LINE") String chart,
-            @Min(1) @Max(12) Integer forecastMonths) {
+            @Min(1) @Max(12) Integer forecastMonths, String splitBy) {
     }
 
     public record Report(UUID id, String number, String name, String description, String datasetCode,
@@ -85,10 +86,17 @@ public final class AnalyticsDtos {
 
     /**
      * A report's figures over whole months. {@code sourceRows} counts the dataset's rows after the filters;
-     * {@code truncated} says only the first rows are shown, while an export carries them all.
+     * {@code truncated} says only the first rows are shown, while an export carries them all. A split report's rows are
+     * its group, split value and figure; its chart draws {@code series}, at most eight, each row of {@code chartRows}
+     * being a group, the index of its series and the figure.
      */
     public record ReportResult(String datasetCode, LocalDate from, LocalDate to, boolean grouped, String chart,
-            List<ResultColumn> columns, List<List<Object>> rows, int sourceRows, boolean truncated, Forecast forecast) {
+            List<ResultColumn> columns, List<List<Object>> rows, int sourceRows, boolean truncated, Forecast forecast,
+            List<Series> series, List<List<Object>> chartRows) {
+    }
+
+    /** One bar or line of a split chart: a value of the split column, or all the others together. */
+    public record Series(Object value, boolean other) {
     }
 
     /** A month ahead: the trend's figure and the range it falls in four times out of five. */
@@ -150,5 +158,20 @@ public final class AnalyticsDtos {
     }
 
     public record ExportFile(String fileName, byte[] content) {
+    }
+
+    /**
+     * A person's subscription to a report: weekly on Mondays, covering the last complete month, or monthly on the
+     * first, covering the last {@code months} complete months. Each run is an export of theirs.
+     */
+    public record ReportSchedule(UUID id, UUID reportId, String reportNumber, String reportName, String datasetCode,
+            String datasetName, String subscriber, boolean mine, String frequency, int months, String reason,
+            String status, String pausedReason, Instant pausedAt, Instant nextRunAt, Instant lastRunAt,
+            UUID lastExportId, Instant createdAt, long version) {
+    }
+
+    /** Subscribes, or with a version changes one's schedule, which also resumes it. */
+    public record ScheduleRequest(Long version, @NotNull @Pattern(regexp = "WEEKLY|MONTHLY") String frequency,
+            @Min(1) @Max(12) Integer months, @NotBlank @Size(max = 1000) String reason) {
     }
 }

@@ -147,13 +147,34 @@ export function ReportBuilder({
           <div className="mt-4 grid gap-4 sm:grid-cols-4">
             <div className="space-y-1.5">
               <Label htmlFor="report-group">For each</Label>
-              <select id="report-group" className={SELECT} value={draft.groupBy} onChange={(event) => change({ groupBy: event.target.value })}>
+              <select
+                id="report-group"
+                className={SELECT}
+                value={draft.groupBy}
+                onChange={(event) =>
+                  change({ groupBy: event.target.value, splitBy: draft.splitBy === event.target.value ? "" : draft.splitBy })
+                }
+              >
                 {columns.map((column) => (
                   <option key={column.name} value={column.name}>
                     {column.label}
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="report-split">Split by</Label>
+              <select id="report-split" className={SELECT} value={draft.splitBy} onChange={(event) => change({ splitBy: event.target.value })}>
+                <option value="">Nothing</option>
+                {columns
+                  .filter(({ name }) => name !== draft.groupBy)
+                  .map((column) => (
+                    <option key={column.name} value={column.name}>
+                      {column.label}
+                    </option>
+                  ))}
+              </select>
+              {draft.splitBy && <p className="text-xs text-muted-foreground">A chart shows the seven largest values and the rest together.</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="report-measure">Figure</Label>

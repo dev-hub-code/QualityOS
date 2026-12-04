@@ -1,6 +1,7 @@
 # Control Center: assessment and plan
 
-Status: **slices 1a (V19), 1b (V20) and 1c (V21) are built, the rest is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a to 3e and 4a (V19 to V35) and 4b (V36) are built; the rest of slice 4 (configurable workflows beyond
+tasks, the report builder's remaining parts and department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -137,7 +138,7 @@ Each slice is usable, tested and its own PR into `dev`. A page joins the menu on
 | **3c** HR | Employees, leave and attendance first, then recruitment | Nobody decides their own leave, whoever writes to the database, and a manager never reads a report's personal file |
 | **3d** Security | Incidents, vulnerabilities, sign-in monitoring, access review | Nobody accepts their own risk or reviews their own access, whoever writes to the database |
 | **3e** Analytics | Datasets, reports, exports | A dataset is read only through a role its owners opened it to, never by the one who asked, whoever writes to the database |
-| **4** Enterprise | SLA automation (4a), configurable workflows, forecasting, report builder, department performance | A missed target always reaches someone who did not miss it |
+| **4** Enterprise | SLA automation (4a), forecasts and segments (4b), configurable workflows, report builder, department performance | A missed target always reaches someone who did not miss it; a forecast or segment never shows a figure or a member to someone its dataset is not open to |
 
 After each slice: backend, frontend, migration, isolation and browser tests, deliberate breakage of its access rules, an upgrade
 rehearsal on a copy of real data, and the API documentation.
@@ -362,7 +363,8 @@ is separate and protected.
 - **Closing.** A deal is won only by accepting a proposal (its value becomes that proposal's price for a year) and lost
   only with a reason; neither reopens. Converting a lead carries its activity to the deal.
 - Two notification types join: a lead or deal given to me, and my proposal's discount decided.
-- Not built: targets and territories, forecasting, sending proposals by email. Promotion codes came in 3b-2.
+- Not built: targets and territories, sending proposals by email. Promotion codes came in 3b-2; a pipeline forecast by
+  stage weights in 4b.
 
 ## As built in 3b-2
 
@@ -434,6 +436,40 @@ is separate and protected.
   details, resume, notes, scorecard notes and history. Their number, stage and dates remain for counts.
 - Not built: a careers page for applicants, sending offer letters, and interview calendars.
 
+## As built in 4b
+
+- **Scope** (owner's decision of 4 December 2026): forecasts on reports, segments of organisations, and stage weights for
+  a pipeline forecast. One migration, V36.
+- **Forecasts** (owner's decision): an option on a report grouped by the dataset's month and drawn as a line, for the next
+  1 to 12 months. Worked out on each run from the report's own figures, so nothing is stored and a forecast never reads
+  more than its reader may: the `forecasts` table proposed in section 6 is not needed. The method is a straight line by
+  least squares through the period's complete months (the current month is shown but not used), with the 80% prediction
+  interval. A month without rows is 0 for a count or a total, and left out for an average, lowest or highest; counts and
+  totals never go below 0. Fewer than six complete months give a note and no figures.
+- **Honesty** (owner's decision): each forecast says how far off it would have been: the line fitted without the last
+  three complete months, its misses on them as a share of their total. Nothing is saved to compare later.
+- **Display and export**: a dashed line on from the actual one, inside a shaded range, with a legend; forecast rows are
+  marked in the table. An export leaves the forecast out unless asked, then marks each row Actual or Forecast with its
+  range.
+- **Pipeline forecast** (owner's decision): the Sales dataset gains `weightedValue`, a deal's value times its stage's
+  weight (Prospecting 10%, Demo 25%, Proposal 50%, Negotiation 75%; in full once won, nothing once lost), and
+  `organisation`, the customer a deal is for. `CC_SALES_MANAGE` changes a weight with the password again and a reason,
+  audited, and never weights a later stage below an earlier one. The weights are on Sales settings, which every sales
+  reader now sees beside the discount limits. A pipeline forecast is then an ordinary report: weighted value added up by
+  expected close month, over deals created in the period.
+- **Segments** (owner's decision): `SG-000001`, a named group of organisations by one to twenty conditions on one dataset.
+  An organisation is in it in a month when one of its rows that month meets every condition. Its page shows how many
+  were in it each month and who they were in a chosen month. Anyone who makes reports makes them, under the same rules:
+  private, or shared with everyone its dataset is open to; only the maker changes or deletes one; each step is audited.
+- **Segments in reports**: on any dataset, *Organisation is (not) in segment*, matched by month. Organisation names are
+  not unique, so every dataset row carries its organisation's key, which is not a column and is never shown, filtered
+  on, grouped by or exported. Members are read only through `dataset_rows`: a report using a segment over a dataset not
+  open to its reader is refused without naming the segment. A shared report uses only shared segments, and a segment
+  under a shared report stays shared. A segment cannot name another segment.
+- Not built: seasonal forecasts (they need two years of history), forecasts grouped by anything but the dataset's month,
+  saving forecasts to measure them later, acting on a segment (an announcement or promotion to its members), scheduled
+  reports, a second grouping column and figures as they stood in a past month.
+
 ## As built in 4a
 
 - **Scope** (owner's decision of 3 December 2026): warnings before a ticket misses a target, escalating missed tickets,
@@ -480,8 +516,8 @@ is separate and protected.
 - **Exports** (owner's decision): CSV of every row of a report, for `PLATFORM_ANALYTICS_EXPORT` holders the dataset is
   open to, with a reason. Each is kept on record with its row count and audited; its file is downloadable by its maker
   for seven days, then a daily job erases it.
-- Not built: forecasts and segments, a second grouping column, scheduled reports, and figures as they stood in a past
-  month (history of plans and statuses).
+- Not built: a second grouping column, scheduled reports, and figures as they stood in a past month (history of plans and
+  statuses). Forecasts and segments came in 4b.
 
 ## As built in 3d-2
 

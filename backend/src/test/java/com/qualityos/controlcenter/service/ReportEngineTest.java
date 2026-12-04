@@ -42,7 +42,7 @@ class ReportEngineTest {
 
     @Test
     void groupsByMonthInOrderAndAddsUp() {
-        ReportEngine.Table table = run(new Definition(null, null, "month", new Measure("SUM", "invoiced"), "LINE"));
+        ReportEngine.Table table = run(new Definition(null, null, "month", new Measure("SUM", "invoiced"), "LINE", null));
         assertThat(table.grouped()).isTrue();
         assertThat(table.columns().get(1).label()).isEqualTo("Total invoiced");
         assertThat(table.rows()).containsExactly(List.of("2026-01", new BigDecimal("50.5")),
@@ -52,47 +52,47 @@ class ReportEngineTest {
 
     @Test
     void ranksTextGroupsByTheirMeasureAndLeavesEmptyValuesOutOfAverages() {
-        ReportEngine.Table table = run(new Definition(null, null, "organisation", new Measure("AVG", "invoiced"), "BAR"));
+        ReportEngine.Table table = run(new Definition(null, null, "organisation", new Measure("AVG", "invoiced"), "BAR", null));
         assertThat(table.rows()).containsExactly(List.of("Acme", new BigDecimal("75.25")),
                 List.of("=cmd()", new BigDecimal("30.00")), java.util.Arrays.asList("Beta", null));
-        ReportEngine.Table counted = run(new Definition(null, null, "organisation", null, "BAR"));
+        ReportEngine.Table counted = run(new Definition(null, null, "organisation", null, "BAR", null));
         assertThat(counted.rows().getFirst()).isEqualTo(List.of("Acme", BigDecimal.valueOf(2)));
     }
 
     @Test
     void filtersByTypeAndShowsChosenColumns() {
         ReportEngine.Table table = run(new Definition(List.of("organisation", "invoiced"),
-                List.of(new Filter("invoiced", "GTE", "50"), new Filter("missed", "EQ", "false")), null, null, null));
+                List.of(new Filter("invoiced", "GTE", "50"), new Filter("missed", "EQ", "false")), null, null, null, null));
         assertThat(table.grouped()).isFalse();
         assertThat(table.rows()).containsExactly(List.of("Acme", 100));
         ReportEngine.Table words = run(new Definition(List.of("organisation"),
                 List.of(new Filter("organisation", "CONTAINS", "ACM"), new Filter("month", "LT", "2026-02")), null, null,
-                null));
+                null, null));
         assertThat(words.rows()).containsExactly(List.of("Acme"));
         ReportEngine.Table empty = run(new Definition(List.of("organisation"),
-                List.of(new Filter("invoiced", "EMPTY", null)), null, null, null));
+                List.of(new Filter("invoiced", "EMPTY", null)), null, null, null, null));
         assertThat(empty.rows()).containsExactly(List.of("Beta"));
     }
 
     @Test
     void refusesWhatTheDatasetCannotAnswer() {
-        assertThatThrownBy(() -> run(new Definition(List.of("email"), null, null, null, null)))
+        assertThatThrownBy(() -> run(new Definition(List.of("email"), null, null, null, null, null)))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("no column email");
-        assertThatThrownBy(() -> run(new Definition(null, null, "organisation", new Measure("SUM", "organisation"), null)))
+        assertThatThrownBy(() -> run(new Definition(null, null, "organisation", new Measure("SUM", "organisation"), null, null)))
                 .isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> run(new Definition(null, null, "organisation", null, "LINE")))
+        assertThatThrownBy(() -> run(new Definition(null, null, "organisation", null, "LINE", null)))
                 .hasMessageContaining("month or a date");
-        assertThatThrownBy(() -> run(new Definition(null, null, null, null, "BAR")))
+        assertThatThrownBy(() -> run(new Definition(null, null, null, null, "BAR", null)))
                 .hasMessageContaining("grouped");
-        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("organisation", "GT", "A")), null, null, null)))
+        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("organisation", "GT", "A")), null, null, null, null)))
                 .isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("invoiced", "EQ", "lots")), null, null, null)))
+        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("invoiced", "EQ", "lots")), null, null, null, null)))
                 .hasMessageContaining("number");
     }
 
     @Test
     void writesCsvThatASpreadsheetWillNotRun() {
-        String csv = ReportEngine.csv(run(new Definition(List.of("organisation", "invoiced", "missed"), null, null, null, null)));
+        String csv = ReportEngine.csv(run(new Definition(List.of("organisation", "invoiced", "missed"), null, null, null, null, null)));
         assertThat(csv.lines().toList()).containsExactly("\"Organisation\",\"Invoiced\",\"Missed\"", "\"Acme\",100,false",
                 "\"Acme\",50.5,true", "\"Beta\",,false", "\"'=cmd()\",30,true");
     }
@@ -105,5 +105,64 @@ class ReportEngineTest {
                 .hasMessageContaining("24 months");
         assertThatThrownBy(() -> DatasetService.period(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 1, 1)))
                 .hasMessageContaining("ends before");
+    }
+
+    private static final List<DatasetColumn> KEYED = COLUMNS;
+
+    private static Map<String, Object> keyed(String month, String organisation, String key, Object invoiced) {
+        Map<String, Object> row = row(month, organisation, invoiced, false);
+        row.put(ReportEngine.ORGANISATION_KEY, key);
+        return row;
+    }
+
+    @Test
+    void aSegmentKeepsRowsByMonthAndOrganisationKeyNotByName() {
+        // Two organisations share a name; only the first was in the segment, and only in January.
+        List<Map<String, Object>> rows = List.of(keyed("2026-01", "Acme", "a1", 10), keyed("2026-01", "Acme", "a2", 20),
+                keyed("2026-02", "Acme", "a1", 30), keyed("2026-01", "Prospect", null, 40));
+        java.util.UUID id = java.util.UUID.randomUUID();
+        java.util.Set<String> members = ReportEngine.members(
+                List.of(new Filter("invoiced", "LT", "15")), KEYED, rows);
+        assertThat(members).containsExactly("2026-01|a1");
+
+        Definition in = ReportEngine.check(new Definition(List.of("month", "invoiced"),
+                List.of(new Filter("organisation", "IN_SEGMENT", id.toString())), null, null, null, null), KEYED);
+        assertThat(ReportEngine.segments(in)).containsExactly(id);
+        assertThat(ReportEngine.run(in, KEYED, rows, Map.of(id, members)).rows())
+                .containsExactly(List.of("2026-01", 10));
+        Definition out = ReportEngine.check(new Definition(List.of("invoiced"),
+                List.of(new Filter("organisation", "NOT_IN_SEGMENT", id.toString())), null, null, null, null), KEYED);
+        assertThat(ReportEngine.run(out, KEYED, rows, Map.of(id, members)).rows())
+                .containsExactly(List.of(20), List.of(30), List.of(40));
+    }
+
+    @Test
+    void theHiddenKeyIsNeverAColumnAndSegmentsAreOnlyOnTheOrganisation() {
+        Definition every = ReportEngine.check(new Definition(null, null, null, null, null, null), KEYED);
+        assertThat(every.columns()).doesNotContain(ReportEngine.ORGANISATION_KEY);
+        assertThat(ReportEngine.run(every, KEYED, List.of(keyed("2026-01", "Acme", "a1", 1))).rows().getFirst())
+                .doesNotContain("a1");
+        assertThatThrownBy(() -> run(new Definition(List.of("_org"), null, null, null, null, null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("invoiced", "IN_SEGMENT",
+                java.util.UUID.randomUUID().toString())), null, null, null, null)))
+                .hasMessageContaining("Only the organisation");
+        assertThatThrownBy(() -> run(new Definition(null, List.of(new Filter("organisation", "IN_SEGMENT", "x")),
+                null, null, null, null))).hasMessageContaining("Choose a segment");
+        assertThatThrownBy(() -> ReportEngine.conditions(List.of(new Filter("organisation", "IN_SEGMENT",
+                java.util.UUID.randomUUID().toString())), KEYED, false)).hasMessageContaining("not other segments");
+    }
+
+    @Test
+    void aForecastFollowsALineOfTheMonths() {
+        assertThat(run(new Definition(null, null, "month", null, "LINE", 3)).grouped()).isTrue();
+        assertThat(ReportEngine.check(new Definition(null, null, "month", null, "LINE", 3), COLUMNS).forecastMonths())
+                .isEqualTo(3);
+        assertThatThrownBy(() -> run(new Definition(null, null, "month", null, "BAR", 3)))
+                .hasMessageContaining("A forecast follows a line");
+        assertThatThrownBy(() -> run(new Definition(null, null, "organisation", null, "BAR", 3)))
+                .hasMessageContaining("A forecast follows a line");
+        assertThatThrownBy(() -> run(new Definition(List.of("month"), null, null, null, null, 3)))
+                .hasMessageContaining("A forecast follows a line");
     }
 }

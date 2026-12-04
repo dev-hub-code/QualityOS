@@ -1,11 +1,14 @@
 package com.qualityos.controlcenter.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -42,9 +45,13 @@ public final class AnalyticsDtos {
     public record AccessClose(@NotNull Long version, @NotBlank @Size(max = 1000) String reason) {
     }
 
-    /** One condition on a column. A value is compared as the column's type. */
+    /**
+     * One condition on a column. A value is compared as the column's type; for a segment, the column is the
+     * organisation and the value the segment's id.
+     */
     public record Filter(@NotBlank String column,
-            @NotNull @Pattern(regexp = "EQ|NE|GT|GTE|LT|LTE|CONTAINS|EMPTY|NOT_EMPTY") String op, String value) {
+            @NotNull @Pattern(regexp = "EQ|NE|GT|GTE|LT|LTE|CONTAINS|EMPTY|NOT_EMPTY|IN_SEGMENT|NOT_IN_SEGMENT") String op,
+            String value) {
     }
 
     public record Measure(@NotNull @Pattern(regexp = "COUNT|SUM|AVG|MIN|MAX") String fn, String column) {
@@ -52,10 +59,12 @@ public final class AnalyticsDtos {
 
     /**
      * What a report shows. Without a group, the chosen columns of each row; with one, a measure for each value of the
-     * grouping column, drawn as bars, or as a line when the group is a month.
+     * grouping column, drawn as bars, or as a line when the group is a month. A line over the dataset's month may carry
+     * on as a forecast for up to twelve months.
      */
     public record Definition(@Size(max = 30) List<String> columns, @Valid @Size(max = 20) List<Filter> filters,
-            String groupBy, @Valid Measure measure, @Pattern(regexp = "NONE|BAR|LINE") String chart) {
+            String groupBy, @Valid Measure measure, @Pattern(regexp = "NONE|BAR|LINE") String chart,
+            @Min(1) @Max(12) Integer forecastMonths) {
     }
 
     public record Report(UUID id, String number, String name, String description, String datasetCode,
@@ -79,14 +88,60 @@ public final class AnalyticsDtos {
      * {@code truncated} says only the first rows are shown, while an export carries them all.
      */
     public record ReportResult(String datasetCode, LocalDate from, LocalDate to, boolean grouped, String chart,
-            List<ResultColumn> columns, List<List<Object>> rows, int sourceRows, boolean truncated) {
+            List<ResultColumn> columns, List<List<Object>> rows, int sourceRows, boolean truncated, Forecast forecast) {
+    }
+
+    /** A month ahead: the trend's figure and the range it falls in four times out of five. */
+    public record ForecastPoint(String month, BigDecimal value, BigDecimal low, BigDecimal high) {
+    }
+
+    /**
+     * A straight-line trend over the report's complete months. {@code note} says why there is none; {@code backtestError}
+     * is how far off, on average and as a share of the actual figures, the same method was over the last three known
+     * months when fitted without them. {@code partialMonth} is the current month, shown but not used.
+     */
+    public record Forecast(String method, int months, int basedOn, String firstMonth, String lastMonth,
+            List<ForecastPoint> points, BigDecimal backtestError, String partialMonth, String note) {
     }
 
     public record PreviewRequest(@NotBlank String datasetCode, @NotNull @Valid Definition definition, LocalDate from,
             LocalDate to) {
     }
 
-    public record ExportRequest(LocalDate from, LocalDate to, @NotBlank @Size(max = 1000) String reason) {
+    public record ExportRequest(LocalDate from, LocalDate to, @NotBlank @Size(max = 1000) String reason,
+            Boolean includeForecast) {
+    }
+
+    /** A named group of organisations: in a month, those with a row of the dataset meeting every condition. */
+    public record Segment(UUID id, String number, String name, String description, String datasetCode,
+            String datasetName, List<Filter> conditions, boolean shared, String owner, boolean mine, boolean readable,
+            Instant createdAt, Instant updatedAt, long version) {
+    }
+
+    public record SegmentRequest(@NotBlank @Size(max = 120) String name, @Size(max = 1000) String description,
+            @NotBlank String datasetCode, @NotNull @Size(min = 1, max = 20, message = "Give 1 to 20 conditions.") List<@Valid Filter> conditions,
+            Boolean shared) {
+    }
+
+    public record SegmentChange(@NotNull Long version, @NotBlank @Size(max = 120) String name,
+            @Size(max = 1000) String description, @NotNull @Size(min = 1, max = 20, message = "Give 1 to 20 conditions.") List<@Valid Filter> conditions,
+            Boolean shared) {
+    }
+
+    public record SegmentPreviewRequest(@NotBlank String datasetCode,
+            @NotNull @Size(min = 1, max = 20, message = "Give 1 to 20 conditions.") List<@Valid Filter> conditions, LocalDate from, LocalDate to,
+            LocalDate month) {
+    }
+
+    public record SegmentSize(String month, int organisations) {
+    }
+
+    public record SegmentMember(String organisation, int rows) {
+    }
+
+    /** How many organisations were in a segment each month, and who they were in one chosen month. */
+    public record SegmentResult(String datasetCode, LocalDate from, LocalDate to, String month, List<SegmentSize> sizes,
+            List<SegmentMember> members) {
     }
 
     public record AnalyticsExport(UUID id, UUID reportId, String reportName, String datasetCode, String datasetName,

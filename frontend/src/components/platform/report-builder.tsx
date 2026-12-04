@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { MonthRange, ReportResultView } from "@/components/platform/report-result";
 import { useFailure } from "@/components/platform/sales-parts";
@@ -10,17 +11,29 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import {
   ANALYTICS,
+  canForecast,
   definitionOf,
   type Draft,
   draftOf,
   lastTwelveMonths,
   MEASURE_LABEL,
   monthStart,
+  isSegmentOp,
   needsValue,
   OP_LABEL,
-  opsFor,
+  opsForColumn,
 } from "@/lib/datasets";
-import type { Dataset, DatasetReportResult, FilterOp, MeasureFn, ReportChart, SavedReport } from "@/lib/types";
+import type {
+  Dataset,
+  DatasetColumn,
+  DatasetReportResult,
+  FilterOp,
+  MeasureFn,
+  ReportChart,
+  ReportFilter,
+  SavedReport,
+  Segment,
+} from "@/lib/types";
 
 const SELECT = "h-9 w-full rounded-xl border bg-white/70 px-2 text-sm";
 
@@ -48,6 +61,10 @@ export function ReportBuilder({
   const [range, setRange] = useState(lastTwelveMonths);
   const [result, setResult] = useState<DatasetReportResult | null>(null);
   const { failure, attempt } = useFailure();
+  const { data: segments = [] } = useQuery({
+    queryKey: [`${ANALYTICS}/segments`],
+    queryFn: () => api.get<Segment[]>(`${ANALYTICS}/segments`),
+  });
   const change = (part: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...part }));
     setResult(null);
@@ -183,80 +200,35 @@ export function ReportBuilder({
                 {["MONTH", "DATE"].includes(typeOf(draft.groupBy)) && <option value="LINE">Line over time</option>}
               </select>
             </div>
+            {canForecast(draft, columns) && (
+              <div className="space-y-1.5">
+                <Label htmlFor="report-forecast">Forecast</Label>
+                <select
+                  id="report-forecast"
+                  className={SELECT}
+                  value={draft.forecastMonths}
+                  onChange={(event) => change({ forecastMonths: Number(event.target.value) })}
+                >
+                  <option value={0}>None</option>
+                  {Array.from({ length: 12 }, (_, index) => index + 1).map((months) => (
+                    <option key={months} value={months}>
+                      The next {months === 1 ? "month" : `${months} months`}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">A straight line through at least six complete months.</p>
+              </div>
+            )}
           </div>
         )}
 
-        <fieldset className="mt-4 space-y-2">
-          <legend className="mb-1 text-sm font-medium">Keep only rows where</legend>
-          {draft.filters.map((filter, index) => {
-            const type = typeOf(filter.column);
-            const set = (part: Partial<typeof filter>) =>
-              change({ filters: draft.filters.map((current, at) => (at === index ? { ...current, ...part } : current)) });
-            return (
-              <div key={index} className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label={`Filter ${index + 1} column`}
-                  className={`${SELECT} w-auto`}
-                  value={filter.column}
-                  onChange={(event) => set({ column: event.target.value, op: opsFor(typeOf(event.target.value))[0], value: "" })}
-                >
-                  {columns.map((column) => (
-                    <option key={column.name} value={column.name}>
-                      {column.label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label={`Filter ${index + 1} comparison`}
-                  className={`${SELECT} w-auto`}
-                  value={filter.op}
-                  onChange={(event) => set({ op: event.target.value as FilterOp })}
-                >
-                  {opsFor(type).map((op) => (
-                    <option key={op} value={op}>
-                      {OP_LABEL[op]}
-                    </option>
-                  ))}
-                </select>
-                {needsValue(filter.op) &&
-                  (type === "BOOLEAN" ? (
-                    <select
-                      aria-label={`Filter ${index + 1} value`}
-                      className={`${SELECT} w-auto`}
-                      value={filter.value ?? ""}
-                      onChange={(event) => set({ value: event.target.value })}
-                    >
-                      <option value="">Choose</option>
-                      <option value="true">Yes</option>
-                      <option value="false">No</option>
-                    </select>
-                  ) : (
-                    <Input
-                      aria-label={`Filter ${index + 1} value`}
-                      className="w-48"
-                      type={type === "MONTH" ? "month" : type === "DATE" ? "date" : type === "NUMBER" ? "number" : "text"}
-                      value={filter.value ?? ""}
-                      onChange={(event) => set({ value: event.target.value })}
-                    />
-                  ))}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => change({ filters: draft.filters.filter((_, at) => at !== index) })}
-                >
-                  Remove
-                </Button>
-              </div>
-            );
-          })}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => change({ filters: [...draft.filters, { column: columns[0].name, op: opsFor(columns[0].type)[0], value: "" }] })}
-          >
-            Add a condition
-          </Button>
-        </fieldset>
+        <ConditionsEditor
+          legend="Keep only rows where"
+          columns={columns}
+          filters={draft.filters}
+          segments={segments.filter(({ readable }) => readable)}
+          onChange={(filters) => change({ filters })}
+        />
       </Section>
 
       <Section
@@ -319,5 +291,111 @@ export function ReportBuilder({
         </Button>
       </Section>
     </div>
+  );
+}
+
+/**
+ * Conditions on a dataset's columns. Given segments, the organisation can also be put in or out of one of them.
+ */
+export function ConditionsEditor({
+  legend,
+  columns,
+  filters,
+  segments = [],
+  onChange,
+}: {
+  legend: string;
+  columns: readonly DatasetColumn[];
+  filters: ReportFilter[];
+  segments?: Segment[];
+  onChange: (filters: ReportFilter[]) => void;
+}) {
+  const typeOf = (column: string) => columns.find(({ name }) => name === column)?.type ?? "TEXT";
+  const opsOf = (column: string) => opsForColumn(column, typeOf(column), segments.length > 0);
+  return (
+    <fieldset className="mt-4 space-y-2">
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+      {filters.map((filter, index) => {
+        const type = typeOf(filter.column);
+        const set = (part: Partial<ReportFilter>) =>
+          onChange(filters.map((current, at) => (at === index ? { ...current, ...part } : current)));
+        return (
+          <div key={index} className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={`Condition ${index + 1} column`}
+              className={`${SELECT} w-auto`}
+              value={filter.column}
+              onChange={(event) => set({ column: event.target.value, op: opsOf(event.target.value)[0], value: "" })}
+            >
+              {columns.map((column) => (
+                <option key={column.name} value={column.name}>
+                  {column.label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={`Condition ${index + 1} comparison`}
+              className={`${SELECT} w-auto`}
+              value={filter.op}
+              onChange={(event) => {
+                const op = event.target.value as FilterOp;
+                set(isSegmentOp(op) !== isSegmentOp(filter.op) ? { op, value: "" } : { op });
+              }}
+            >
+              {opsOf(filter.column).map((op) => (
+                <option key={op} value={op}>
+                  {OP_LABEL[op]}
+                </option>
+              ))}
+            </select>
+            {needsValue(filter.op) &&
+              (isSegmentOp(filter.op) ? (
+                <select
+                  aria-label={`Condition ${index + 1} segment`}
+                  className={`${SELECT} w-auto`}
+                  value={filter.value ?? ""}
+                  onChange={(event) => set({ value: event.target.value })}
+                >
+                  <option value="">Choose a segment</option>
+                  {segments.map((segment) => (
+                    <option key={segment.id} value={segment.id}>
+                      {segment.number} {segment.name}
+                    </option>
+                  ))}
+                </select>
+              ) : type === "BOOLEAN" ? (
+                <select
+                  aria-label={`Condition ${index + 1} value`}
+                  className={`${SELECT} w-auto`}
+                  value={filter.value ?? ""}
+                  onChange={(event) => set({ value: event.target.value })}
+                >
+                  <option value="">Choose</option>
+                  <option value="true">Yes</option>
+                  <option value="false">No</option>
+                </select>
+              ) : (
+                <Input
+                  aria-label={`Condition ${index + 1} value`}
+                  className="w-48"
+                  type={type === "MONTH" ? "month" : type === "DATE" ? "date" : type === "NUMBER" ? "number" : "text"}
+                  value={filter.value ?? ""}
+                  onChange={(event) => set({ value: event.target.value })}
+                />
+              ))}
+            <Button size="sm" variant="ghost" onClick={() => onChange(filters.filter((_, at) => at !== index))}>
+              Remove
+            </Button>
+          </div>
+        );
+      })}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => onChange([...filters, { column: columns[0].name, op: opsOf(columns[0].name)[0], value: "" }])}
+      >
+        Add a condition
+      </Button>
+    </fieldset>
   );
 }

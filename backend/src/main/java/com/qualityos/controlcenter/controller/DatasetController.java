@@ -16,6 +16,11 @@ import com.qualityos.controlcenter.dto.AnalyticsDtos.Report;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportChange;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportRequest;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportResult;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.Segment;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentChange;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentPreviewRequest;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentRequest;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.SegmentResult;
 import com.qualityos.controlcenter.service.DatasetService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -40,7 +45,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Datasets opened to roles by the teams that own the data, reports over them, and logged exports. */
+/**
+ * Datasets opened to roles by the teams that own the data, reports and segments over them, forecasts, and logged
+ * exports.
+ */
 @RestController
 @RequestMapping("/api/v1/control-center/analytics")
 @Tag(name = "Control Center analytics")
@@ -134,6 +142,52 @@ public class DatasetController {
     public ApiResponse<ReportResult> result(@PathVariable UUID id, @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
         return ApiResponse.ok(analytics.result(id, from, to));
+    }
+
+    @GetMapping("/segments")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<List<Segment>> segments() {
+        return ApiResponse.ok(analytics.segments());
+    }
+
+    @PostMapping("/segments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<Segment> createSegment(@Valid @RequestBody SegmentRequest request) {
+        return ApiResponse.ok(analytics.create(request));
+    }
+
+    @PostMapping("/segments/preview")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<SegmentResult> previewSegment(@Valid @RequestBody SegmentPreviewRequest request) {
+        return ApiResponse.ok(analytics.preview(request));
+    }
+
+    @GetMapping("/segments/{id}")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<Segment> segment(@PathVariable UUID id) {
+        return ApiResponse.ok(analytics.segment(id));
+    }
+
+    @PutMapping("/segments/{id}")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<Segment> changeSegment(@PathVariable UUID id, @Valid @RequestBody SegmentChange change) {
+        return ApiResponse.ok(analytics.change(id, change));
+    }
+
+    @DeleteMapping("/segments/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public void deleteSegment(@PathVariable UUID id, @RequestParam long version) {
+        analytics.deleteSegment(id, version);
+    }
+
+    @GetMapping("/segments/{id}/result")
+    @PreAuthorize(Require.PLATFORM_ANALYTICS_VIEW)
+    public ApiResponse<SegmentResult> segmentResult(@PathVariable UUID id,
+            @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) LocalDate month) {
+        return ApiResponse.ok(analytics.segmentResult(id, from, to, month));
     }
 
     @PostMapping("/reports/{id}/exports")

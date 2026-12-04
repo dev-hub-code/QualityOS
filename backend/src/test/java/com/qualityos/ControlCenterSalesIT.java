@@ -271,4 +271,50 @@ class ControlCenterSalesIT extends AbstractIntegrationTest {
         assertThat(asDatabaseSuperuser().queryForObject("SELECT count(*) FROM control_center.audit_events "
                 + "WHERE action = 'DISCOUNT_LIMIT_CHANGED' AND actor_id = ?", Long.class, root.userId())).isEqualTo(2);
     }
+
+    @Test
+    void stageWeightsGiveTheSalesDatasetAWeightedValueAndOnlySalesManagersMoveThem() throws Exception {
+        Session manager = operator("SALES_MANAGER");
+        Session senior = operator("SENIOR_SALES_EXECUTIVE");
+        String path = SALES + "/stage-weights";
+        List<Map<String, Object>> weights = JsonPath.read(body(as(senior, get(path)).andExpect(status().isOk())), "$.data");
+        assertThat(weights).extracting(weight -> weight.get("stage"))
+                .containsExactly("PROSPECTING", "DEMO", "PROPOSAL", "NEGOTIATION");
+        assertThat(weights).extracting(weight -> ((Number) weight.get("weightPercent")).doubleValue())
+                .containsExactly(10.0, 25.0, 50.0, 75.0);
+        int version = (Integer) weights.getFirst().get("version");
+
+        // A deal for a customer, at the first stage, counts a tenth of its value.
+        String number = JsonPath.read(body(as(root, postJson(SALES + "/opportunities", Map.of("name", "Rollout",
+                "company", "Acme " + UUID.randomUUID(), "value", 120000, "tenantId", root.tenantId())))
+                .andExpect(status().isCreated())), "$.data.number");
+        Map<String, Object> preview = Map.of("datasetCode", "SALES", "definition", Map.of(
+                "columns", List.of("opportunity", "organisation", "stage", "value", "weightedValue"),
+                "filters", List.of(Map.of("column", "opportunity", "op", "EQ", "value", number))));
+        String organisation = asDatabaseSuperuser().queryForObject("SELECT name FROM tenants WHERE id = ?", String.class,
+                root.tenantId());
+        as(root, postJson(CC + "/analytics/preview", preview)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0][1]").value(organisation))
+                .andExpect(jsonPath("$.data.rows[0][4]").value(12000.0));
+
+        putJson(senior, path + "/PROSPECTING", Map.of("version", version, "weightPercent", 20, "reason", "Better leads"))
+                .andExpect(status().isForbidden());
+        putJson(manager, path + "/PROSPECTING", Map.of("version", version, "weightPercent", 30, "reason", "Better leads"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message", Matchers.containsString("never weighted below")));
+        putJson(manager, path + "/PROSPECTING", Map.of("version", version, "weightPercent", 20, "reason", " "))
+                .andExpect(status().isBadRequest());
+        putJson(manager, path + "/WON", Map.of("version", 0, "weightPercent", 90, "reason", "No"))
+                .andExpect(status().isBadRequest());
+        putJson(manager, path + "/PROSPECTING", Map.of("version", version, "weightPercent", 20, "reason", "Better leads"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].weightPercent").value(20.0));
+        as(root, postJson(CC + "/analytics/preview", preview)).andExpect(jsonPath("$.data.rows[0][4]").value(24000.0));
+        putJson(manager, path + "/PROSPECTING", Map.of("version", version, "weightPercent", 10, "reason", "Back"))
+                .andExpect(status().isConflict());
+        putJson(manager, path + "/PROSPECTING", Map.of("version", version + 1, "weightPercent", 10, "reason", "Back"))
+                .andExpect(status().isOk());
+        assertThat(asDatabaseSuperuser().queryForList("SELECT reason FROM control_center.audit_events "
+                + "WHERE action = 'SALES_STAGE_WEIGHT_CHANGED' AND actor_id = ? ORDER BY occurred_at", String.class,
+                manager.userId())).containsExactly("Better leads", "Back");
+    }
 }

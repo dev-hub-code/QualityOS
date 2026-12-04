@@ -16,6 +16,8 @@ import com.qualityos.controlcenter.dto.SalesDtos.CreateLeadRequest;
 import com.qualityos.controlcenter.dto.SalesDtos.CreateOpportunityRequest;
 import com.qualityos.controlcenter.dto.SalesDtos.DiscountLimit;
 import com.qualityos.controlcenter.dto.SalesDtos.DiscountLimitRequest;
+import com.qualityos.controlcenter.dto.SalesDtos.StageWeight;
+import com.qualityos.controlcenter.dto.SalesDtos.StageWeightRequest;
 import com.qualityos.controlcenter.dto.SalesDtos.Lead;
 import com.qualityos.controlcenter.dto.SalesDtos.Opportunity;
 import com.qualityos.controlcenter.dto.SalesDtos.Plan;
@@ -216,6 +218,21 @@ public class SalesService {
         return limits();
     }
 
+    // Stage weights
+
+    public List<StageWeight> weights() {
+        return tx.execute(state -> jdbc.query("SELECT * FROM control_center.sales_stage_weight_list()", (rows, row) ->
+                new StageWeight(rows.getString("stage"), rows.getBigDecimal("weight_percent"), rows.getLong("version"),
+                        instant(rows, "updated_at"))));
+    }
+
+    public List<StageWeight> changeWeight(String stage, StageWeightRequest request, String address) {
+        stepUp.require();
+        call("SELECT control_center.sales_stage_weight_save(?, ?, ?, ?, ?, ?)", stage, request.version(),
+                request.weightPercent(), request.reason(), address, MDC.get(CorrelationIdFilter.MDC_KEY));
+        return weights();
+    }
+
     // Plumbing
 
     private String call(String sql, Object... arguments) {
@@ -248,6 +265,10 @@ public class SalesService {
             case "PROPOSAL_STEP" -> new BusinessRuleException(
                     "A proposal is sent once approved, and accepted or declined once sent.");
             case "LIMIT" -> new BusinessRuleException("A limit is 0 to 99.99%.");
+            case "WEIGHT" -> new BusinessRuleException("A weight is 0 to 100%.");
+            case "ORDER" -> new BusinessRuleException(
+                    "A later stage is never weighted below an earlier one. Change the other stages first.");
+            case "REASON" -> new BusinessRuleException("Give a reason.");
             default -> null;
         };
         if (refusal != null) {

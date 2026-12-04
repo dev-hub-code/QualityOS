@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V36** adds forecasts and segments: `sales_stage_weights` (each open stage's weight, a later stage never below an
+earlier one, changed by `CC_SALES_MANAGE` with a reason and audited); the Sales dataset gains `organisation` and
+`weightedValue` (in full once won, nothing once lost); every `ds_*` row carries its organisation's key as `_org`, which is
+not a column; `segments` (number `SG-000001`, conditions on one dataset, private or shared, soft-deleted), read through
+`segment_list` only by their maker or, shared, by those their dataset is open to. Forecasts are worked out by the
+application and add nothing here.
+
 **V35** adds SLA automation: `sla_policies` gains `warn_percent`, `escalate_after_minutes` and `escalate_again_hours`;
 `ticket_sla` records when each target was warned about; `escalation_rules` gains `again_after_hours`; `escalations` gains
 `ticket_id`, `level` (1 to 3) and `previous_id`, and its rule is empty for a ticket; `task_reminders` records the reminders

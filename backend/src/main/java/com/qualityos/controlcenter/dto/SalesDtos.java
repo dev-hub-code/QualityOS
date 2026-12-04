@@ -111,4 +111,12 @@ public final class SalesDtos {
     public record DiscountLimitRequest(@NotNull Long version,
             @NotNull @DecimalMin("0") @DecimalMax("99.99") BigDecimal abovePercent, @NotBlank @Size(max = 500) String reason) {
     }
+
+    /** How likely a deal at an open stage is to be won, for the weighted value of a pipeline forecast. */
+    public record StageWeight(String stage, BigDecimal weightPercent, long version, Instant updatedAt) {
+    }
+
+    public record StageWeightRequest(@NotNull Long version,
+            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal weightPercent, @NotBlank @Size(max = 500) String reason) {
+    }
 }

@@ -327,13 +327,13 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 "sla_breaches_due", "sla_policy_list", "sla_policy_save", "support_assignees", "support_categories",
                 "support_holiday_add", "support_holiday_list", "support_holiday_remove", "support_hours_list",
                 "support_hours_save", "support_ticket_activity", "support_ticket_assign", "support_ticket_get",
-                "support_ticket_page", "support_ticket_triage", "task_activity_of", "task_assign", "task_change",
+                "support_ticket_page", "support_ticket_triage", "task_activity_of", "task_assign", "task_board", "task_change",
                 "task_comment", "task_comments_of", "task_create", "task_escalations_of", "task_file_add",
                 "task_file_get", "task_file_remove", "task_files_of", "task_get", "task_move", "task_page",
                 "task_people", "task_places", "team_list", "team_save", "vulnerability_activity_of",
                 "vulnerability_change", "vulnerability_get", "vulnerability_page", "vulnerability_policy_list",
                 "vulnerability_policy_save", "vulnerability_record", "vulnerability_sweep", "workflow_list",
-                "workflow_save");
+                "workflow_permissions", "workflow_save");
         assertThat(asDatabaseSuperuser().queryForList("""
                 SELECT tablename FROM pg_tables WHERE schemaname = 'control_center' AND NOT rowsecurity
                 """, String.class)).isEmpty();

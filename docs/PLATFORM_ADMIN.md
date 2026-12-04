@@ -207,7 +207,9 @@ A role with few permissions may be listed in a menu whose pages also call for ot
 **My work** lists each operator's unfinished tasks: those with them and those they started. **Tasks** lists every task the reader can
 see. Anyone can work on a task they started or were given; others' tasks open to roles that read or manage tasks, as far as those
 roles reach. If two people change a task at once, the second is told and nothing is saved over the first: reload and make the
-change again. Comments and files never collide. **Workflows**, for whoever may manage them, sets the states tasks move through.
+change again. Comments and files never collide. **Workflows**, for whoever may manage them, sets the states tasks move through,
+what each move needs (a permission, a note or an approval) and who is told when a task arrives in a state. A move needing
+approval waits for it, and the task makes no other move meanwhile. **Tasks** can also be shown as a board of one workflow.
 See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-2a).
 
 ### Approvals and escalations

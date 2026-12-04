@@ -11,6 +11,8 @@ import com.qualityos.common.response.PageResponse;
 import com.qualityos.controlcenter.dto.WorkDtos.Activity;
 import com.qualityos.controlcenter.dto.WorkDtos.AssignTaskRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.Assignee;
+import com.qualityos.controlcenter.dto.WorkDtos.Board;
+import com.qualityos.controlcenter.dto.WorkDtos.BoardCard;
 import com.qualityos.controlcenter.dto.WorkDtos.ChangeTaskRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.ChangeWorkflowRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.Comment;
@@ -18,6 +20,7 @@ import com.qualityos.controlcenter.dto.WorkDtos.CreateTaskRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.CreateWorkflowRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.MoveTaskRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.NextState;
+import com.qualityos.controlcenter.dto.WorkDtos.PendingMove;
 import com.qualityos.controlcenter.dto.WorkDtos.PersonOption;
 import com.qualityos.controlcenter.dto.WorkDtos.Place;
 import com.qualityos.controlcenter.dto.WorkDtos.StateRequest;
@@ -25,6 +28,7 @@ import com.qualityos.controlcenter.dto.WorkDtos.Task;
 import com.qualityos.controlcenter.dto.WorkDtos.TaskEntry;
 import com.qualityos.controlcenter.dto.WorkDtos.TaskFile;
 import com.qualityos.controlcenter.dto.WorkDtos.Workflow;
+import com.qualityos.controlcenter.dto.WorkDtos.WorkflowPermission;
 import com.qualityos.controlcenter.dto.WorkDtos.WorkflowState;
 import com.qualityos.subscription.service.PlatformStepUp;
 import java.io.IOException;
@@ -106,7 +110,9 @@ public class WorkService {
                 instant(rows, "closed_at"), rows.getLong("version"), rows.getString("access"),
                 rows.getBoolean("may_assign"),
                 json.readValue(rows.getString("assignees"), new TypeReference<List<Assignee>>() { }),
-                json.readValue(rows.getString("next_states"), new TypeReference<List<NextState>>() { })), id))
+                json.readValue(rows.getString("next_states"), new TypeReference<List<NextState>>() { }),
+                rows.getString("pending_move") == null ? null
+                        : json.readValue(rows.getString("pending_move"), PendingMove.class)), id))
                 .stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Task", id.toString()));
     }
 
@@ -130,6 +136,33 @@ public class WorkService {
         answer(tx.execute(status -> jdbc.queryForObject("SELECT control_center.task_move(?, ?, ?, ?)", String.class,
                 id, request.version(), request.stateId(), request.note())));
         return task(id);
+    }
+
+    /** At most this many cards are shown on a board; the list carries the rest. */
+    static final int BOARD_CARDS = 300;
+
+    public Board board(UUID workflowId, String view, UUID department, String search) {
+        Workflow workflow = workflows().stream()
+                .filter(candidate -> workflowId == null ? candidate.isDefault() : candidate.id().equals(workflowId))
+                .findFirst().orElseThrow(() -> new ResourceNotFoundException("Workflow", String.valueOf(workflowId)));
+        List<Long> total = new ArrayList<>();
+        List<BoardCard> cards = tx.execute(status -> jdbc.query(
+                "SELECT * FROM control_center.task_board(?, ?, ?, ?, ?)", (rows, row) -> {
+                    total.add(rows.getLong("total"));
+                    return new BoardCard(uuid(rows, "id"), rows.getString("number"), rows.getString("title"),
+                            rows.getString("priority"), uuid(rows, "state_id"), date(rows, "due_on"),
+                            List.of((String[]) rows.getArray("assignees").getArray()),
+                            rows.getString("department_name"), rows.getLong("version"),
+                            rows.getString("waiting_for"), instant(rows, "closed_at"));
+                }, workflow.id(), view, department, search == null || search.isBlank() ? null : search.trim(),
+                BOARD_CARDS));
+        return new Board(workflow, cards, !total.isEmpty() && total.getFirst() > cards.size());
+    }
+
+    public List<WorkflowPermission> workflowPermissions() {
+        return tx.execute(status -> jdbc.query("SELECT * FROM control_center.workflow_permissions()", (rows, row) ->
+                new WorkflowPermission(rows.getString("code"), rows.getString("area"), rows.getString("description"),
+                        rows.getBoolean("scopable"))));
     }
 
     public Task assign(UUID id, AssignTaskRequest request) {
@@ -243,6 +276,18 @@ public class WorkService {
             entry.put("category", state.category());
             entry.put("initial", state.initial());
             entry.put("next", state.next());
+            entry.put("notifyPermission", blankToNull(state.notifyPermission()));
+            entry.put("rules", state.rules() == null ? List.of() : state.rules().stream()
+                    .filter(rule -> blankToNull(rule.permission()) != null || Boolean.TRUE.equals(rule.noteRequired())
+                            || rule.approvalRuleId() != null)
+                    .map(rule -> {
+                        Map<String, Object> moveRule = new LinkedHashMap<>();
+                        moveRule.put("to", rule.to());
+                        moveRule.put("permission", blankToNull(rule.permission()));
+                        moveRule.put("noteRequired", Boolean.TRUE.equals(rule.noteRequired()));
+                        moveRule.put("approvalRuleId", rule.approvalRuleId());
+                        return moveRule;
+                    }).toList());
             return entry;
         }).toList();
         String written = json.writeValueAsString(given);
@@ -250,6 +295,10 @@ public class WorkService {
                 "SELECT control_center.workflow_save(?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)", String.class, id, version,
                 code, name, description, department, active, written, reason, address,
                 MDC.get(CorrelationIdFilter.MDC_KEY)))));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private Workflow workflow(UUID id) {
@@ -278,6 +327,18 @@ public class WorkService {
             case "TRANSITIONS" -> new BusinessRuleException("A move can only go to another state of the workflow.");
             case "IN_USE" -> new BusinessRuleException("Tasks are in a state this would remove or change, or belong to "
                     + "another department. Move them first.");
+            case "MOVE_PENDING" -> new ConflictException("A move of this task is waiting for approval. It makes no "
+                    + "other move until that is decided, or withdrawn by whoever asked.");
+            case "MOVE_PERMISSION" -> new AccessDeniedException(
+                    "This move needs a permission your roles do not give you for this task's department or team.");
+            case "MOVE_NOTE" -> new BusinessRuleException("This move needs a note saying why.");
+            case "MOVE_RULE_OFF" -> new BusinessRuleException("The approval rule this move needs is switched off, or is "
+                    + "for another department. Ask whoever manages workflows to choose another.");
+            case "MOVE_RULES" -> new BusinessRuleException("Each rule must be for a move the state makes, at most one for "
+                    + "each, naming a permission there is and, for an approval, an active rule that is asked for "
+                    + "directly and is for this workflow's department or for any.");
+            case "PENDING_MOVE" -> new BusinessRuleException(
+                    "A task is waiting for approval to make a move this would take away. Let it be decided first.");
             case "DEFAULT" -> new BusinessRuleException(
                     "The default workflow is for every task, so it cannot be switched off or limited to a department.");
             default -> null;

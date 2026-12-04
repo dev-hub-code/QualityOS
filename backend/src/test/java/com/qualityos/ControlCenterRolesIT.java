@@ -303,7 +303,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "GET /recruitment/candidates/{id}", "GET /recruitment/candidates/{id}/resume",
                 "GET /recruitment/interviews/mine", "GET /recruitment/openings", "GET /recruitment/openings/{id}",
                 "GET /security/incidents", "GET /security/incidents/{id}", "GET /task-files/{fileId}", "GET /tasks",
-                "GET /tasks/{id}", "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
+                "GET /tasks/board", "GET /tasks/{id}", "GET /tasks/{id}/activity", "GET /tasks/{id}/comments", "GET /tasks/{id}/escalations",
                 "GET /tasks/{id}/files", "GET /workflows", "POST /approvals/{id}/decision",
                 "POST /approvals/{id}/withdraw", "POST /escalations/{id}/acknowledge", "POST /hr/attendance/check-in",
                 "POST /hr/attendance/check-out", "POST /hr/leave", "POST /hr/leave/{id}/cancel",
@@ -327,7 +327,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         });
         assertThat(reads).hasSizeGreaterThan(5);
         // Open to every operator, answering only with what is theirs: lists of nothing, and records that are not there.
-        Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/workflows", CC + "/approvals",
+        Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/tasks/board", CC + "/workflows", CC + "/approvals",
                 CC + "/approval-rules", CC + "/escalations", CC + "/notifications", CC + "/notifications/preferences",
                 CC + "/notifications/unread-count", CC + "/hr/attendance", CC + "/hr/holidays", CC + "/hr/leave",
                 CC + "/hr/leave-types", CC + "/hr/leave/balances", CC + "/hr/me", CC + "/security/incidents",

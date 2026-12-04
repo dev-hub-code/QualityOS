@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V38** adds rules to workflows: `workflow_transitions` gains `needs_permission`, `needs_note` and `approval_rule_id`;
+`workflow_states` gains `notify_permission`; `task_move_requests` (a move waiting for, or decided by, its approval request,
+at most one waiting for each task, with its outcome: `MOVED`, `REFUSED`, `WITHDRAWN` or `LAPSED`), resolved by a trigger
+on `approval_requests`; `task_board`; the activity kinds `MOVE_REQUESTED`, `MOVE_REFUSED`, `MOVE_WITHDRAWN`,
+`MOVE_LAPSED`; and the notification types `TASK_ARRIVED` and `TASK_MOVE_LAPSED`. `task_move` checks a move's rules and
+`workflow_save` saves them.
+
 **V37** completes the report builder: `subscription_history` (each subscription's plan, billing cycle, status and
 cancellation from a moment on, kept by a trigger on `subscriptions` whoever changes it, and started with every
 subscription's state when it was applied); `subscription_as_of` and `plan_as_of`, which the Customers and Usage datasets

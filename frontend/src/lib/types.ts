@@ -674,7 +674,13 @@ export interface Ncr extends NcrSummary {
   capaRequired: boolean;
   /** A CAPA raised on this NCR must have its fix verified. */
   effectivenessRequired: boolean;
-  capas: { id: string; capaNumber: string; title: string; status: string; linkNote: string | null }[];
+  capas: {
+    id: string;
+    capaNumber: string;
+    title: string;
+    status: string;
+    linkNote: string | null;
+  }[];
   history: StatusChange[];
 }
 
@@ -826,7 +832,12 @@ export interface ReversalSummary {
   acceptedQuantity: string;
   rejectedQuantity: string;
   /** The same quantities by unit, such as "400 LTR · 5 PCS". The numbers above add up lines of any unit. */
-  labels: { dispatched: string; reversed: string; pending: string; remaining: string };
+  labels: {
+    dispatched: string;
+    reversed: string;
+    pending: string;
+    remaining: string;
+  };
 }
 
 /** One entry of the organisation's own audit trail. {@code actor} is null for an event the system raised itself. */
@@ -918,8 +929,18 @@ export interface CorrectionDetail extends CorrectionSummary {
     originalValue: string | null;
     correctedValue: string;
   }[];
-  approvals: { approverId: string; approverName: string | null; note: string | null; at: string }[];
-  impact: { inspected: boolean; batches: string[]; customers: string[]; transferredLots: string[] } | null;
+  approvals: {
+    approverId: string;
+    approverName: string | null;
+    note: string | null;
+    at: string;
+  }[];
+  impact: {
+    inspected: boolean;
+    batches: string[];
+    customers: string[];
+    transferredLots: string[];
+  } | null;
   decisionNote: string | null;
   appliedAt: string | null;
 }
@@ -1862,7 +1883,8 @@ export interface Team {
   employees: number;
 }
 
-export type EmploymentStatus = "PROBATION" | "ACTIVE" | "ON_LEAVE" | "NOTICE_PERIOD" | "EXITED";
+export type EmploymentStatus =
+  "PROBATION" | "ACTIVE" | "ON_LEAVE" | "NOTICE_PERIOD" | "EXITED";
 
 export interface EmployeeEntry {
   id: string;
@@ -3294,9 +3316,23 @@ export interface ItemUnits {
 
 /** The Control Center's first page. A part is null when the reader may not read what it counts everywhere. */
 export interface ControlCenterOverview {
-  customers: { organisations: number; active: number; trials: number; grace: number; readOnly: number } | null;
-  billing: { unpaidInvoices: number; unpaid: number; overdueInvoices: number } | null;
-  support: { open: number; inProgress: number; waitingForCustomer: number } | null;
+  customers: {
+    organisations: number;
+    active: number;
+    trials: number;
+    grace: number;
+    readOnly: number;
+  } | null;
+  billing: {
+    unpaidInvoices: number;
+    unpaid: number;
+    overdueInvoices: number;
+  } | null;
+  support: {
+    open: number;
+    inProgress: number;
+    waitingForCustomer: number;
+  } | null;
   people: {
     employees: number;
     onProbation: number;
@@ -3307,9 +3343,24 @@ export interface ControlCenterOverview {
     leftThisMonth: number;
     departments: { id: string; name: string; count: number }[];
   } | null;
-  organisation: { departments: number; departmentsWithoutHead: number; teams: number; teamsWithoutLead: number } | null;
-  access: { roles: number; inactiveRoles: number; unusedRoles: number; permissions: number } | null;
-  security: { operators: number; withoutAuthenticator: number; openInvitations: number; changesThisWeek: number } | null;
+  organisation: {
+    departments: number;
+    departmentsWithoutHead: number;
+    teams: number;
+    teamsWithoutLead: number;
+  } | null;
+  access: {
+    roles: number;
+    inactiveRoles: number;
+    unusedRoles: number;
+    permissions: number;
+  } | null;
+  security: {
+    operators: number;
+    withoutAuthenticator: number;
+    openInvitations: number;
+    changesThisWeek: number;
+  } | null;
 }
 
 export type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
@@ -3357,7 +3408,52 @@ export interface Task {
   access: "VIEW" | "WORK" | "MANAGE";
   mayAssign: boolean;
   assignees: { id: string; name: string; since: string }[];
-  nextStates: { id: string; name: string; category: StateCategory }[];
+  nextStates: TaskNextState[];
+  /** A move asked for and waiting for approval; while it waits the task makes no other move. */
+  pendingMove: PendingMove | null;
+}
+
+/** A move the task can make from where it is, and what it needs. `allowed`: whether the reader holds its permission. */
+export interface TaskNextState {
+  id: string;
+  name: string;
+  category: StateCategory;
+  permission: string | null;
+  noteRequired: boolean;
+  approvalRule: string | null;
+  allowed: boolean;
+}
+
+export interface PendingMove {
+  stateName: string;
+  requestId: string;
+  requestNumber: string;
+  requestedBy: string;
+  requestedAt: string;
+  note: string | null;
+  mine: boolean;
+}
+
+/** A task on a board, with the version a move from the board is made against. */
+export interface BoardCard {
+  id: string;
+  number: string;
+  title: string;
+  priority: TaskPriority;
+  stateId: string;
+  dueOn: string | null;
+  assignees: string[];
+  departmentName: string | null;
+  version: number;
+  /** The state a move waiting for approval would take it to. */
+  waitingFor: string | null;
+  closedAt: string | null;
+}
+
+export interface TaskBoard {
+  workflow: Workflow;
+  cards: BoardCard[];
+  truncated: boolean;
 }
 
 export interface TaskComment {
@@ -3379,7 +3475,18 @@ export interface TaskFile {
 
 export interface TaskActivity {
   id: number;
-  kind: "CREATED" | "CHANGED" | "MOVED" | "ASSIGNED" | "COMMENTED" | "FILE_ADDED" | "FILE_REMOVED";
+  kind:
+    | "CREATED"
+    | "CHANGED"
+    | "MOVED"
+    | "ASSIGNED"
+    | "COMMENTED"
+    | "FILE_ADDED"
+    | "FILE_REMOVED"
+    | "MOVE_REQUESTED"
+    | "MOVE_REFUSED"
+    | "MOVE_WITHDRAWN"
+    | "MOVE_LAPSED";
   actor: string;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
@@ -3400,6 +3507,25 @@ export interface WorkflowState {
   initial: boolean;
   tasks?: number;
   next: string[];
+  /** Holders of this permission, reaching a task's department or team, are told when it arrives here. */
+  notifyPermission?: string | null;
+  /** What the moves out of this state need, for those that need anything. */
+  rules?: MoveRule[];
+}
+
+export interface MoveRule {
+  to: string;
+  permission: string | null;
+  noteRequired: boolean;
+  approvalRuleId: string | null;
+  approvalRuleName?: string | null;
+}
+
+export interface WorkflowPermission {
+  code: string;
+  area: string;
+  description: string;
+  scopable: boolean;
 }
 
 export interface Workflow {
@@ -3464,8 +3590,17 @@ export interface Approval {
   access: "VIEW" | "ASKED" | "DECIDE";
   mayDecide: boolean;
   mayWithdraw: boolean;
-  actions: { action: "APPROVED" | "REJECTED" | "WITHDRAWN"; actor: string; note: string | null; actedAt: string }[];
-  escalations: { escalatedTo: string | null; escalatedAt: string; acknowledgedAt: string | null }[];
+  actions: {
+    action: "APPROVED" | "REJECTED" | "WITHDRAWN";
+    actor: string;
+    note: string | null;
+    actedAt: string;
+  }[];
+  escalations: {
+    escalatedTo: string | null;
+    escalatedAt: string;
+    acknowledgedAt: string | null;
+  }[];
 }
 
 export interface ApprovalRule {
@@ -4232,7 +4367,8 @@ export interface PromotionOffer {
   endsOn: string | null;
 }
 
-export type DatasetColumnType = "TEXT" | "NUMBER" | "MONTH" | "DATE" | "BOOLEAN";
+export type DatasetColumnType =
+  "TEXT" | "NUMBER" | "MONTH" | "DATE" | "BOOLEAN";
 
 export interface DatasetColumn {
   name: string;

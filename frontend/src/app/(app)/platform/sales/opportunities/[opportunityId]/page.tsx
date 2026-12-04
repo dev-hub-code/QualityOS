@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Activities, blankToNull, Owner, useOrganisationOptions, useWorksOn } from "@/components/platform/sales-parts";
 import { ProposalDialog } from "@/components/platform/proposal-dialog";
+import { RecordStep } from "@/components/platform/pipeline-parts";
 import { Details, PageHeader, QueryState, RecordLink, Section, StatusBadge, useRefresh } from "@/components/records/parts";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ export default function SalesOpportunityPage() {
       <PageHeader title={deal.name} subtitle={`${deal.number} · ${deal.company}`}>
         <StatusBadge status={deal.stage} label={STAGE_LABEL[deal.stage]} />
       </PageHeader>
+      <RecordStep key={deal.version} pipeline="OPPORTUNITY" id={deal.id} works={canWork} />
       <div className="grid gap-6 md:grid-cols-2">
         <Section title="Deal" action={canWork && !closed ? <Button size="sm" variant="outline" onClick={() => setChanging(true)}>Change</Button> : undefined}>
           <Details

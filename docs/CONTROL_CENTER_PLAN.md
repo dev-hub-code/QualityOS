@@ -1,7 +1,7 @@
 # Control Center: assessment and plan
 
-Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37) and 4d-1 (V38) are built; the rest of slice 4
-(pipeline stages, 4d-2, and department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d-1 (V38) and 4d-2 (V39) are built; the rest
+of slice 4 (department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -449,8 +449,24 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
-- Coming in 4d-2: stages of one's own within the fixed statuses of sales opportunities and recruitment candidates, with
-  their boards.
+
+## As built in 4d-2
+
+- **Steps within a stage** (owner's decision of 4 December 2026): the statuses of a deal (Prospecting, Demo, Proposal,
+  Negotiation, Won, Lost) and of a candidate (Applied to Hired, Turned down, Withdrew) stay fixed, as discounts, offers,
+  hiring, forecasts and reports depend on them. Within each open status, up to ten named steps of one's own may be added,
+  such as Legal review within Negotiation. Sales steps are kept by whoever holds `CC_SALES_MANAGE`, hiring steps by
+  `CC_RECRUIT_SETTINGS`, both with the password again and a reason, and audited.
+- A record entering a status starts at its first step; one closed leaves its step. A step added to a status takes the
+  records already there with no step. A step switched off moves its records to the status's next step; a step is
+  removed only when nothing is at it.
+- A record's page shows its step, and whoever works on it chooses another of its status. Moving a record to another
+  status by step follows that record's own rules: a deal is won only by an accepted proposal, and a candidate reaches an
+  offer only by being made one. Each change of step is noted in its history.
+- **Boards:** the sales Pipeline and each opening show their open records as a board, a column for each step, or for a
+  status without steps. Cards move by dragging or with their menu; at most 300.
+- The Sales dataset gains the column **Step**.
+- Not built: automations on arrival, versions of a pipeline, required fields at a step, and support ticket stages.
 
 ## As built in 4c
 

@@ -239,7 +239,9 @@ senior executives and the Sales Manager everyone's. Record calls, emails and mee
 when it qualifies. On a deal, draft a proposal: choose the plan and the discount, and it tells you who must approve. Up to
 10% nobody does; above it a Sales Manager, and above 25% Finance too, never the person who asked. Once approved, mark it
 sent, then accepted or declined; accepting wins the deal. Changing the organisation's plan stays with Finance. The limits
-are under **Discount limits**. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3b).
+are under **Discount limits**. The Sales Manager may add steps of your own within each open stage under **Sales
+settings**, and the Pipeline can be shown as a board. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3b) and
+[steps within a stage](CONTROL_CENTER_PLAN.md#as-built-in-4d-2).
 
 ### Leave, attendance and HR
 
@@ -257,7 +259,9 @@ added. Recruiters add **candidates** with their resume, move them along, and sch
 interview: **My interviews** lists yours; give your scorecard before you see the others'. An offer within the opening's
 budget can be given at once; above it, HR approves it first. When a hire's joining day comes, HR makes them an employee
 from their candidate page; Control Center access is still given separately. Candidates not hired are erased after the
-months HR sets (12 to begin with). See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3c-2).
+months HR sets (12 to begin with). The HR Manager may add **Hiring steps** within each stage on the Openings page, such
+as a phone call within Screening; each opening's candidates can be shown as a board. See [what was
+built](CONTROL_CENTER_PLAN.md#as-built-in-3c-2).
 
 ### Promotion codes
 

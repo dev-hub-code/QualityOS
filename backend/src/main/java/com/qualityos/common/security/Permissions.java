@@ -198,6 +198,10 @@ public final class Permissions {
         public static final String CC_TASK_PLACES = "hasAnyAuthority('CC_TASK_CREATE', 'CC_TASK_MANAGE', 'CC_WORKFLOW_MANAGE', "
                 + "'CC_APPROVAL_REQUEST', 'CC_DECISION_RULE_MANAGE')";
         public static final String CC_WORKFLOW_MANAGE = "hasAuthority('CC_WORKFLOW_MANAGE')";
+        /** Whoever manages the sales or the recruitment pipeline's stages; which one is checked by the pipeline. */
+        public static final String CC_PIPELINE_STAGES = "hasAnyAuthority('CC_SALES_MANAGE', 'CC_RECRUIT_SETTINGS')";
+        /** Whoever works deals or candidates; which one is checked by the pipeline. */
+        public static final String CC_PIPELINE_WORK = "hasAnyAuthority('CC_SALES_WORK', 'CC_RECRUIT_WORK')";
         public static final String CC_APPROVAL_REQUEST = "hasAuthority('CC_APPROVAL_REQUEST')";
         public static final String CC_DECISION_RULE_MANAGE = "hasAuthority('CC_DECISION_RULE_MANAGE')";
         public static final String CC_SLA_MANAGE = "hasAuthority('CC_SLA_MANAGE')";

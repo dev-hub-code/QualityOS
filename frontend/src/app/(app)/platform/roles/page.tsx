@@ -11,6 +11,7 @@ import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { FieldDef } from "@/lib/record-form";
 import { CeilingReview } from "@/components/platform/ceiling-review";
+import { PrivilegedRoles } from "@/components/platform/privileged-roles";
 import { chosenPermissions, copyOf, mayEdit, offeredPermissions, permissionFields, permissionValues, readerIsSuper } from "@/lib/roles";
 import type { ControlCenterPermission, ControlCenterRole } from "@/lib/types";
 
@@ -137,6 +138,7 @@ export default function RolesPage() {
         </div>
       )}
       {superAdmin && <CeilingReview />}
+      {superAdmin && <PrivilegedRoles />}
       {marking && (
         <RecordDialog
           title={marking.markedPrivileged ? `Unmark ${marking.name} privileged` : `Mark ${marking.name} privileged`}

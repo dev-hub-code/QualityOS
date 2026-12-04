@@ -2,7 +2,7 @@
 
 Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d (V38 and V39) and 4e (V40 and V41) are
 built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (V42, a leaver's open work handed over)
-is built; 5b (privileged roles approved and time-limited), 5c (audit log search and export) and 5d (approvals for
+and 5b (V43, privileged roles approved by a second Super Admin and held for 90 days) are built; 5c (audit log search and export) and 5d (approvals for
 refunds, plan changes and role grants) are proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
@@ -453,6 +453,23 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 5b
+
+- **A second Super Admin** (owner's decision of 4 December 2026): a privileged role given by anyone, by any path (an
+  operator's roles, HR, an invitation), is not held at once. It waits as an approval request (rule `PRIVILEGED_ROLE`,
+  permission `CC_PRIVILEGED_ROLE_APPROVE`, which no role holds, so only Super Admins decide) for a Super Admin other than
+  whoever gave it and whoever it is for. The Super Admins are told. Roles given by the database itself, such as the
+  first operators, are held at once. With one Super Admin, a privileged role waits until there is a second.
+- **Meanwhile:** the rest of the change is made, so someone moved from an ordinary role into a privileged one, or invited
+  into one, holds no role until it is approved. Narrowing a held role's scope needs no approval and keeps its end date.
+- **90 days** (owner's decision): every privileged role but Super Admin, so that nobody is ever locked out, is held for 90
+  days, including those held before (from the upgrade). The holder and the Super Admins are told 14 and 3 days before;
+  at the end it is taken away (`ROLE_EXPIRING`, `ROLE_EXPIRED`), audited with the all-zero actor, meaning the system.
+  The job `privileged-roles` runs every 15 minutes, so a role can outlast its end by up to that long.
+- **Renewing:** a Super Admin asks, on the Roles page, for another 90 days from approval; another Super Admin approves.
+- Every step is audited: `PRIVILEGED_ROLE_REQUESTED`, `_GIVEN`, `_RENEWED`, `_REFUSED`, `_WITHDRAWN`, `_LAPSED`
+  (approved, but already held or nobody to give it to) and `_EXPIRED`.
 
 ## As built in 5a
 

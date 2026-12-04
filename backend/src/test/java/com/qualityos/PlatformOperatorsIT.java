@@ -81,6 +81,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
     @Test
     void aSuperAdminAddsAnOperatorWhoGainsOnlyTheirRole() throws Exception {
         add(root, email(owner), "BILLING_ADMIN").andExpect(status().isNoContent());
+        approveWaitingRoles();
         as(owner, get("/api/v1/auth/me")).andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_INVOICE_MANAGE")))
                 .andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_BILLING_MANAGE")))
                 .andExpect(jsonPath("$.data.permissions", not(hasItem("PLATFORM_OPERATOR_MANAGE"))));

@@ -43,6 +43,7 @@ class ControlCenterAssignmentCeilingIT extends AbstractIntegrationTest {
         delegate = register();
         makeOperator(delegate, "SUPPORT_ENGINEER");
         give(root, delegate.userId(), code).andExpect(status().isNoContent());
+        approveWaitingRoles();
     }
 
     private static String unique(String prefix) {
@@ -104,6 +105,7 @@ class ControlCenterAssignmentCeilingIT extends AbstractIntegrationTest {
         give(delegate, target.userId(), "SUPPORT_ENGINEER", desk).andExpect(status().isNoContent());
 
         give(root, target.userId(), "SUPPORT_ENGINEER", "BILLING_ADMIN").andExpect(status().isNoContent());
+        approveWaitingRoles();
         // Nor is it the delegate's to take away, or to change anything else of someone who holds it.
         give(delegate, target.userId(), "SUPPORT_ENGINEER").andExpect(status().isUnprocessableContent());
         give(root, target.userId(), "SUPPORT_ENGINEER").andExpect(status().isNoContent());

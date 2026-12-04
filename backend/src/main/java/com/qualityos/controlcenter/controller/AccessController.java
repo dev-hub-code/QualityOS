@@ -10,6 +10,8 @@ import com.qualityos.controlcenter.dto.AccessDtos.PrivilegeRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.ChangeRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.CreateRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.PermissionEntry;
+import com.qualityos.controlcenter.dto.AccessDtos.PrivilegedRoleItem;
+import com.qualityos.controlcenter.dto.AccessDtos.RenewRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.RoleEntry;
 import com.qualityos.controlcenter.service.AccessService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -85,6 +87,20 @@ class AccessController {
     public ApiResponse<List<CeilingReviewItem>> decideCeiling(@PathVariable UUID assignmentId,
             @Valid @RequestBody CeilingDecisionRequest request, HttpServletRequest http) {
         return ApiResponse.ok(access.decideCeiling(assignmentId, request, http.getRemoteAddr()));
+    }
+
+    /** Privileged roles held for a time, and those waiting for a second Super Admin. Empty for anyone else. */
+    @GetMapping("/roles/privileged-holders")
+    @PreAuthorize(Require.CC_ROLE_LIST)
+    public ApiResponse<List<PrivilegedRoleItem>> privilegedRoles() {
+        return ApiResponse.ok(access.privilegedRoles());
+    }
+
+    @PostMapping("/roles/privileged-holders/{assignmentId}/renew")
+    @PreAuthorize(Require.CC_ROLE_MANAGE)
+    public ApiResponse<List<PrivilegedRoleItem>> renew(@PathVariable UUID assignmentId,
+            @Valid @RequestBody RenewRequest request, HttpServletRequest http) {
+        return ApiResponse.ok(access.renew(assignmentId, request, http.getRemoteAddr()));
     }
 
     @GetMapping("/permissions")

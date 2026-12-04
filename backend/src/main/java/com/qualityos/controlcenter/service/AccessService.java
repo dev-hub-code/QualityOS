@@ -14,6 +14,8 @@ import com.qualityos.controlcenter.dto.AccessDtos.PrivilegeRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.ChangeRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.CreateRoleRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.PermissionEntry;
+import com.qualityos.controlcenter.dto.AccessDtos.PrivilegedRoleItem;
+import com.qualityos.controlcenter.dto.AccessDtos.RenewRequest;
 import com.qualityos.controlcenter.dto.AccessDtos.RoleEntry;
 import com.qualityos.subscription.service.PlatformStepUp;
 import java.util.ArrayList;
@@ -92,6 +94,32 @@ public class AccessService {
                         rows.getString("employee_name"), rows.getString("email"), rows.getString("role_code"),
                         rows.getString("role_name"), rows.getString("scope"), rows.getString("granted_by"),
                         rows.getTimestamp("granted_at").toInstant(), rows.getTimestamp("flagged_at").toInstant())));
+    }
+
+    /** Empty for anyone but a Super Admin. */
+    public List<PrivilegedRoleItem> privilegedRoles() {
+        return tx.execute(status -> jdbc.query("SELECT * FROM control_center.privileged_role_list()", (rows, row) ->
+                new PrivilegedRoleItem(rows.getObject("id", UUID.class), rows.getObject("employee_id", UUID.class),
+                        rows.getString("employee_name"), rows.getString("role_code"), rows.getString("role_name"),
+                        rows.getString("scope"), instant(rows.getTimestamp("granted_at")),
+                        instant(rows.getTimestamp("expires_at")), rows.getString("waiting_kind"),
+                        rows.getObject("waiting_approval_id", UUID.class), rows.getString("waiting_approval"))));
+    }
+
+    /** Asks another Super Admin to approve holding it for another 90 days. */
+    public List<PrivilegedRoleItem> renew(UUID assignment, RenewRequest request, String address) {
+        stepUp.require();
+        String outcome = tx.execute(status -> jdbc.queryForObject("SELECT control_center.role_renew(?, ?, ?, ?)",
+                String.class, assignment, request.reason(), address, MDC.get(CorrelationIdFilter.MDC_KEY)));
+        if ("WAITING".equals(outcome)) {
+            throw new ConflictException("A renewal already waits for approval.");
+        }
+        refuse(outcome);
+        return privilegedRoles();
+    }
+
+    private static java.time.Instant instant(java.sql.Timestamp value) {
+        return value == null ? null : value.toInstant();
     }
 
     public List<CeilingReviewItem> decideCeiling(UUID assignment, CeilingDecisionRequest request, String address) {

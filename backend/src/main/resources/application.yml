@@ -177,6 +177,9 @@ qualityos:
     performance-figures:
       initial-delay: PT18M
       interval: PT6H
+    privileged-roles:
+      initial-delay: PT5M
+      interval: PT15M
     monitor:
       interval: PT15M
   storage:

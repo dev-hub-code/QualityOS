@@ -52,6 +52,8 @@ class PlatformInvitationsIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.existingAccount").value(false));
         String access = JsonPath.read(body(accept(token, NEW_PASSWORD).andExpect(status().isOk())), "$.data.accessToken");
         Session joined = new Session(email, userId(email), PlatformInvitations.STAFF_TENANT, access, null);
+        // Billing Admin is privileged: given once a second Super Admin approves.
+        approveWaitingRoles();
 
         as(joined, get("/api/v1/auth/me")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hasSubscription").value(false));

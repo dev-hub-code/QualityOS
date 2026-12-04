@@ -18,6 +18,7 @@ import {
   RaiseInvoiceDialog,
   RecordPaymentDialog,
 } from "@/components/platform/billing-dialogs";
+import { HeldActions } from "@/components/platform/held-actions";
 import { SupportSessionControl } from "@/components/platform/support-session";
 import {
   Details,
@@ -296,6 +297,7 @@ export default function PlatformOrganisationPage() {
         </div>
       </Section>
       <CreditNotes path={path} canRefresh={billing} />
+      {seesBilling && <HeldActions tenantId={organisationId} showLimit />}
       <Section title="Payments">
         {data.payments.length === 0 ? (
           <p className="text-sm text-muted-foreground">No payments yet.</p>

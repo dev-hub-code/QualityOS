@@ -64,7 +64,7 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
             reads.put(path, Set.of(ROOT, SALES, FINANCE, AUDIT));
         }
         for (String path : Set.of("/invoices", "/invoices/export", "/payments", "/unapplied-payments", "/notifications",
-                organisation + "/credit-notes")) {
+                organisation + "/credit-notes", "/held-actions", "/refund-limit")) {
             reads.put(path, Set.of(ROOT, FINANCE, AUDIT));
         }
         for (String path : Set.of("/usage", "/usage/export", organisation + "/usage/history")) {

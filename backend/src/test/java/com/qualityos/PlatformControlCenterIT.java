@@ -193,13 +193,18 @@ class PlatformControlCenterIT extends AbstractIntegrationTest {
 
         edit.put("description", "Reviewed " + UUID.randomUUID());
         edit.put("reason", "Annual review");
-        as(admin, put(PLATFORM + "/plans/" + id).contentType("application/json")
+        // Organisations are on it, so another Billing Admin approves, and carries it out.
+        String held = body(as(admin, put(PLATFORM + "/plans/" + id).contentType("application/json")
                         .content(json.writeValueAsString(edit)))
-                .andExpect(status().isOk());
+                .andExpect(status().isAccepted()));
+        Session second = register();
+        makeOperator(second, "SUPER_ADMIN");
+        as(second, postJson("/api/v1/control-center/approvals/" + JsonPath.read(held, "$.data.approvalId")
+                + "/decision", Map.of("decision", "APPROVED"))).andExpect(status().isOk());
 
         as(admin, get(PLATFORM + "/plans/" + id + "/versions"))
                 .andExpect(jsonPath("$.data[0].reason").value("Annual review"))
-                .andExpect(jsonPath("$.data[0].changedBy").value(admin.userId().toString()));
+                .andExpect(jsonPath("$.data[0].changedBy").value(second.userId().toString()));
         assertThat(asDatabaseSuperuser().queryForObject("""
                 SELECT count(*) FROM audit_logs WHERE action = 'PLAN_UPDATED' AND entity_id = ?
                     AND new_state ->> 'reason' = 'Annual review'

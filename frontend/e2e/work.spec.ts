@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { signUp, unique } from "./helpers";
+import { apiCaller, signUp, unique } from "./helpers";
 import { makePlatformAdmin } from "./operators";
 
 /** Every test account is called the same; this gives one operator a name of their own to be found by. */
@@ -115,4 +115,64 @@ test("workflows are changed by whoever may manage them", async ({ page }) => {
   await expect(page.getByText(`Review ${id}`, { exact: true })).toBeVisible();
   const card = page.locator('[data-slot="card"]').filter({ has: page.getByRole("button", { name: `Change Review ${id}` }) });
   await expect(card.getByRole("listitem").filter({ hasText: /In review\s*→ Done/ })).toBeVisible();
+});
+
+test("a move that needs approval waits for it, on the task and on the board", async ({ page }) => {
+  test.setTimeout(120_000);
+  const id = unique();
+  const email = `gate-${id}@example.com`;
+  await signUp(page, email);
+  makePlatformAdmin(email);
+  await page.goto("/platform/workflows");
+  const call = apiCaller(page);
+  // A rule its asker may approve, so that one person can see the move through.
+  const rule = await call("POST", "/control-center/approval-rules", {
+    code: `AR${id}`.toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 40),
+    name: `Release ${id}`,
+    approverPermission: "CC_APPROVE",
+    approvalsNeeded: 1,
+    selfApproval: true,
+    reason: "Releases",
+  });
+  expect(rule?.id).toBeTruthy();
+
+  await page.getByRole("button", { name: "New workflow" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Code", { exact: true }).fill(`G${id}`.toUpperCase().replace(/[^A-Z0-9_]/g, "_"));
+  await dialog.getByLabel("Name", { exact: true }).fill(`Gated ${id}`);
+  await dialog.getByLabel("Move To do to Done: approval").selectOption(rule.id);
+  await dialog.getByRole("group", { name: "Move To do to Done" }).getByLabel("Needs a note").check();
+  await dialog.getByLabel("Reason").fill("Releases are approved");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  const card = page.locator('[data-slot="card"]').filter({ has: page.getByRole("button", { name: `Change Gated ${id}` }) });
+  await expect(card.getByText(`Done (needs a note, waits for approval: Release ${id})`)).toBeVisible();
+
+  const workflows: { id: string; name: string }[] = await call("GET", "/control-center/workflows");
+  const workflowId = workflows.find(({ name }) => name === `Gated ${id}`)?.id;
+  const task = await call("POST", "/control-center/tasks", { title: `Ship ${id}`, workflowId });
+  await page.goto(`/platform/tasks/${task.id}`);
+  await page.getByRole("group", { name: "Move to" }).getByRole("button", { name: "Done (needs approval)" }).click();
+  const ask = page.getByRole("dialog");
+  await expect(ask.getByRole("heading", { name: "Ask to move to Done" })).toBeVisible();
+  await ask.getByLabel("Note").fill("Built and checked");
+  await ask.getByRole("button", { name: "Save" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Waiting for approval to move to Done" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Move to" })).toHaveCount(0);
+
+  await page.goto("/platform/tasks");
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByLabel("Workflow", { exact: true }).selectOption(workflowId!);
+  const board = page.getByLabel("Board");
+  const toDo = board.getByRole("region", { name: "To do" });
+  await expect(toDo.getByText(`Ship ${id}`)).toBeVisible();
+  await expect(toDo.getByText("Waiting for approval to move to Done")).toBeVisible();
+
+  const seen = await call("GET", `/control-center/tasks/${task.id}`);
+  await call("POST", `/control-center/approvals/${seen.pendingMove.requestId}/decision`, { decision: "APPROVED" });
+  await page.reload();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByLabel("Workflow", { exact: true }).selectOption(workflowId!);
+  await expect(page.getByLabel("Board").getByRole("region", { name: "Done" }).getByText(`Ship ${id}`)).toBeVisible();
 });

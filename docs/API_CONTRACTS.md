@@ -462,9 +462,10 @@ answers 409 and nothing is saved.
 |---|---|---|
 | `GET /api/v1/control-center/tasks` | Being an operator | Paged. `view` `ALL` (default), `MINE` (with me) or `CREATED`; `category` `OPEN`, `ACTIVE`, `DONE`, `CANCELLED` or `UNFINISHED`; `q`, `departmentId`, `assigneeId` |
 | `POST /api/v1/control-center/tasks` | `CC_TASK_CREATE` | `title`, `description`, `workflowId` (default workflow if left out), `priority` `LOW`–`URGENT`, `departmentId`, `teamId`, `dueOn`, `assigneeIds` |
-| `GET /api/v1/control-center/tasks/{id}` | Reaching it | With `access` (`VIEW`, `WORK`, `MANAGE`), `mayAssign`, `assignees` and `nextStates` |
+| `GET /api/v1/control-center/tasks/board?workflowId=&view=&departmentId=&q=` | Being an operator | One workflow's tasks the reader sees (the default workflow if none is named), not finished or finished in the last 14 days, at most 300: `{ workflow, cards: [{ id, number, title, priority, stateId, dueOn, assignees, version, waitingFor }], truncated }` |
+| `GET /api/v1/control-center/tasks/{id}` | Reaching it | With `access` (`VIEW`, `WORK`, `MANAGE`), `mayAssign`, `assignees`, `nextStates` (each with `permission`, `noteRequired`, `approvalRule` and `allowed`, whether the reader holds the permission there) and `pendingMove` (`stateName`, `requestId`, `requestNumber`, `requestedBy`, `note`, `mine`), or null |
 | `PUT /api/v1/control-center/tasks/{id}` | Working on it | `version` and the fields above but workflow and assignees |
-| `POST /api/v1/control-center/tasks/{id}/move` | Working on it | `version`, `stateId`, optional `note`. Only to a state the workflow allows from the current one (422 otherwise) |
+| `POST /api/v1/control-center/tasks/{id}/move` | Working on it | `version`, `stateId`, `note`. Only to a state the workflow allows from the current one (422 otherwise); 403 without the move's permission over the task's department or team; 422 without a note the move needs, or when its approval rule is switched off or for another department; 409 while another move waits for approval. A move needing approval raises an approval request and leaves the task where it is |
 | `PUT /api/v1/control-center/tasks/{id}/assignees` | Started it, or `CC_TASK_MANAGE` over it | `version`, `assigneeIds` |
 | `GET`, `POST /api/v1/control-center/tasks/{id}/comments` | Reaching it; working on it to add | `body`. Never changes the task's version |
 | `GET`, `POST /api/v1/control-center/tasks/{id}/files` | Reaching it; working on it to add | Multipart `file`, checked by content |
@@ -472,9 +473,16 @@ answers 409 and nothing is saved.
 | `GET /api/v1/control-center/tasks/{id}/activity` | Reaching it | Every change, oldest first, with `before` and `after` |
 | `GET /api/v1/control-center/task-people?q=` | `CC_TASK_CREATE` or `CC_TASK_MANAGE` | People a task can be given to: names and departments only |
 | `GET /api/v1/control-center/task-places` | `CC_TASK_CREATE`, `CC_TASK_MANAGE` or `CC_WORKFLOW_MANAGE` | Active departments and teams |
-| `GET /api/v1/control-center/workflows` | Being an operator | Every workflow, its states, how many tasks are in each, and the moves out of each |
-| `POST /api/v1/control-center/workflows` | `CC_WORKFLOW_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `states` (`code`, `name`, `category`, `initial`, `next`), `reason` |
-| `PUT /api/v1/control-center/workflows/{id}` | `CC_WORKFLOW_MANAGE`, password again | `version`, `active` and the fields above but `code`. Refuses removing a state with tasks, or switching off the default (422) |
+| `GET /api/v1/control-center/workflows` | Being an operator | Every workflow, its states, how many tasks are in each, the moves out of each, and their `rules` and `notifyPermission` |
+| `GET /api/v1/control-center/workflows/permissions` | `CC_WORKFLOW_MANAGE` | The permissions a move or a state can name |
+| `POST /api/v1/control-center/workflows` | `CC_WORKFLOW_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `states` (`code`, `name`, `category`, `initial`, `next`, `notifyPermission`, `rules: [{ to, permission, noteRequired, approvalRuleId }]`), `reason`. A rule is for a move the state makes, at most one each; its approval rule must be active, asked for directly, and for the workflow's department or any (422) |
+| `PUT /api/v1/control-center/workflows/{id}` | `CC_WORKFLOW_MANAGE`, password again | `version`, `active` and the fields above but `code`. Refuses removing a state with tasks, switching off the default, or taking away a move a task waits for approval to make (422) |
+
+When a move's approval is decided, the task moves if it is still where it was and the move is still allowed; otherwise the
+move lapses and whoever asked is told (`TASK_MOVE_LAPSED`). Refused or withdrawn (`POST /approvals/{id}/withdraw`), the
+task stays. Whoever may decide the request reads the task. When a task arrives in a state with a `notifyPermission`, its
+holders reaching the task's department or team are told (`TASK_ARRIVED`). History adds `MOVE_REQUESTED`, `MOVE_REFUSED`,
+`MOVE_WITHDRAWN` and `MOVE_LAPSED`.
 
 ## Control Center decisions
 

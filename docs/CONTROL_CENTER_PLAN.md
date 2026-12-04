@@ -1,7 +1,7 @@
 # Control Center: assessment and plan
 
-Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36) and 4c (V37) are built; the rest of slice 4 (configurable
-workflows beyond tasks and department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37) and 4d-1 (V38) are built; the rest of slice 4
+(pipeline stages, 4d-2, and department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -435,6 +435,22 @@ is separate and protected.
   HR keeps them (12 months, changed by `CC_RECRUIT_SETTINGS`, the HR Manager, with the password again): name, contact
   details, resume, notes, scorecard notes and history. Their number, stage and dates remain for counts.
 - Not built: a careers page for applicants, sending offer letters, and interview calendars.
+
+## As built in 4d-1
+
+- **Rules on a move** (owner's decision of 4 December 2026): each move of a workflow may need a permission, reaching the
+  task's department or team; a note; or an approval under an approval rule asked for directly. A move needing approval
+  raises an approval request and waits: the task stays where it is and makes no other move until the request is
+  decided. Approved, it moves if it is still where it was and the move still allowed, otherwise the move lapses and
+  whoever asked is told; refused or withdrawn, it stays. Whoever may decide the request reads the task. A move with a
+  request waiting cannot be taken out of its workflow, and a switched-off rule stops the move rather than being skipped.
+- **Arrival notices:** a state may name a permission whose holders, reaching the task's department or team, are told
+  when a task arrives in it. The starter and assignees are already told of every move.
+- **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
+  menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
+  fortnight; at most 300 cards, the list carrying the rest.
+- Coming in 4d-2: stages of one's own within the fixed statuses of sales opportunities and recruitment candidates, with
+  their boards.
 
 ## As built in 4c
 

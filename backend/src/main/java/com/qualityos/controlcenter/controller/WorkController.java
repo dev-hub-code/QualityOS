@@ -6,6 +6,7 @@ import com.qualityos.common.security.Permissions.Require;
 import com.qualityos.controlcenter.dto.WorkDtos.Activity;
 import com.qualityos.controlcenter.dto.WorkDtos.AssignTaskRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.ChangeTaskRequest;
+import com.qualityos.controlcenter.dto.WorkDtos.Board;
 import com.qualityos.controlcenter.dto.WorkDtos.ChangeWorkflowRequest;
 import com.qualityos.controlcenter.dto.WorkDtos.Comment;
 import com.qualityos.controlcenter.dto.WorkDtos.CommentRequest;
@@ -18,6 +19,7 @@ import com.qualityos.controlcenter.dto.WorkDtos.Task;
 import com.qualityos.controlcenter.dto.WorkDtos.TaskEntry;
 import com.qualityos.controlcenter.dto.WorkDtos.TaskFile;
 import com.qualityos.controlcenter.dto.WorkDtos.Workflow;
+import com.qualityos.controlcenter.dto.WorkDtos.WorkflowPermission;
 import com.qualityos.controlcenter.service.WorkService;
 import com.qualityos.controlcenter.service.WorkService.Download;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -172,6 +174,14 @@ class WorkController {
     }
 
     /** Where a task can be placed, for whoever starts or manages tasks without reading the organisation. */
+    @GetMapping("/tasks/board")
+    @PreAuthorize(Require.PLATFORM_ADMIN)
+    public ApiResponse<Board> board(@RequestParam(required = false) UUID workflowId,
+            @RequestParam(required = false) @Pattern(regexp = "MINE|CREATED|ALL") String view,
+            @RequestParam(required = false) UUID departmentId, @RequestParam(required = false) String q) {
+        return ApiResponse.ok(work.board(workflowId, view, departmentId, q));
+    }
+
     @GetMapping("/task-places")
     @PreAuthorize(Require.CC_TASK_PLACES)
     public ApiResponse<List<Place>> places() {
@@ -182,6 +192,12 @@ class WorkController {
     @PreAuthorize(Require.PLATFORM_ADMIN)
     public ApiResponse<List<Workflow>> workflows() {
         return ApiResponse.ok(work.workflows());
+    }
+
+    @GetMapping("/workflows/permissions")
+    @PreAuthorize(Require.CC_WORKFLOW_MANAGE)
+    public ApiResponse<List<WorkflowPermission>> workflowPermissions() {
+        return ApiResponse.ok(work.workflowPermissions());
     }
 
     @PostMapping("/workflows")

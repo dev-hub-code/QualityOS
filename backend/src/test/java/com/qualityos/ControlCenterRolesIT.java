@@ -299,7 +299,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "GET /dashboard", "GET /escalations", "GET /hr/attendance", "GET /hr/documents/{documentId}",
                 "GET /hr/holidays", "GET /hr/leave", "GET /hr/leave-types", "GET /hr/leave/balances", "GET /hr/me",
                 "GET /hr/records/{employeeId}", "GET /hr/records/{employeeId}/documents", "GET /notifications",
-                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /performance", "GET /performance/departments/{departmentId}",
+                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /performance", "GET /performance/departments/{departmentId}", "GET /performance/departments/{departmentId}/targets",
                 "GET /pipelines/{pipeline}/board",
                 "GET /pipelines/{pipeline}/records/{id}", "GET /pipelines/{pipeline}/stages", "GET /recruitment/candidates",
                 "GET /recruitment/candidates/{id}", "GET /recruitment/candidates/{id}/resume",

@@ -71,3 +71,44 @@ export function splitMeasures<T extends { measure: PerformanceMeasure }>(
     own: lines.filter(({ measure }) => measure.departmentCode !== null),
   };
 }
+
+/** "at least 5", "at most 2.5 hours", or "no target". */
+export function targetText(
+  unit: PerformanceMeasure["unit"],
+  comparison: "AT_LEAST" | "AT_MOST" | "NONE" | null,
+  value: number | null,
+): string {
+  if (!comparison || comparison === "NONE" || value === null)
+    return "no target";
+  return `${comparison === "AT_LEAST" ? "at least" : "at most"} ${formatFigure(unit, value)}`;
+}
+
+/** The months a target can start from: this one and the eleven after it, as "YYYY-MM". */
+export function targetMonths(today: string): string[] {
+  const [year, month] = today.split("-").map(Number);
+  return Array.from({ length: 12 }, (_, index) => {
+    const date = new Date(Date.UTC(year, month - 1 + index, 1));
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
+}
+
+/** The target in force for each measure this month: the latest set from this month or before. */
+export function currentTargets<
+  T extends { measureCode: string; fromMonth: string },
+>(targets: readonly T[], month: string) {
+  const current = new Map<string, T>();
+  for (const target of [...targets].sort((a, b) =>
+    a.fromMonth.localeCompare(b.fromMonth),
+  )) {
+    if (target.fromMonth <= month) current.set(target.measureCode, target);
+  }
+  return current;
+}
+
+/** Targets set to start after this month. */
+export function upcomingTargets<T extends { fromMonth: string }>(
+  targets: readonly T[],
+  month: string,
+) {
+  return targets.filter((target) => target.fromMonth > month);
+}

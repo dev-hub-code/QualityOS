@@ -633,7 +633,13 @@ needs `CC_SALES_MANAGE` for deals and `CC_RECRUIT_SETTINGS` for candidates.
 | Endpoint | Who | Notes |
 |---|---|---|
 | `GET /api/v1/control-center/performance` | Being an operator | `{ units: [{ departmentId, departmentCode, departmentName, teamId, teamName }], measures: [{ code, departmentCode, name, description, unit, better }] }`: the departments (no team) and teams the reader may see, and every measure. `unit` is `COUNT`, `PERCENT`, `HOURS`, `DAYS` or `RUPEES`; `better` is `HIGHER` or `LOWER` |
-| `GET /api/v1/control-center/performance/departments/{departmentId}?teamId=&months=` | Seeing it | `months` 1 to 12, 12 by default. `{ unit, months: ["YYYY-MM", ...], lines: [{ measure, figures: [{ month, soFar, value, basis }] }] }`: every month asked for and this one, so far. A month not recorded has no figure; `value` null is nothing to measure; `basis` is how many records a share or median is of. 404 for a department or team the reader does not see |
+| `GET /api/v1/control-center/performance/departments/{departmentId}?teamId=&months=` | Seeing it | `months` 1 to 12, 12 by default. `{ unit, months: ["YYYY-MM", ...], lines: [{ measure, figures: [{ month, soFar, value, basis }] }] }`: every month asked for and this one, so far. A month not recorded has no figure; `value` null is nothing to measure; `basis` is how many records a share or median is of. 404 for a department or team the reader does not see. Each figure also has `targetComparison` (`AT_LEAST`, `AT_MOST` or null), `targetValue` and `met` (null without a target or a value) |
+| `GET /api/v1/control-center/performance/departments/{departmentId}/targets` | Seeing the department as a whole | Every target set: `[{ measureCode, comparison, value, fromMonth, setBy, setAt, reason }]` |
+| `PUT /api/v1/control-center/performance/departments/{departmentId}/targets` | `CC_PERFORMANCE_MANAGE`, password again | `{ measureCode, comparison: AT_LEAST\|AT_MOST\|NONE, value, fromMonth: "YYYY-MM", reason }`. 422 for someone in the department, a measure not the department's, a share above 100, or a month before this one. Answers with the department's targets |
+
+A department that missed a target last month is told once the month is recorded (`PERFORMANCE_TARGET_MISSED`): its head
+and everyone holding `CC_PERFORMANCE_MANAGE` outside it, or the Super Admins when nobody holding it is outside it. The
+`PERFORMANCE` dataset is opened and read like the others.
 
 ## Control Center promotion codes
 

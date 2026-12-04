@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   basisNote,
+  currentTargets,
   formatFigure,
   monthLabel,
   splitMeasures,
+  targetMonths,
+  targetText,
   unitKey,
   unitLabel,
+  upcomingTargets,
 } from "./performance";
 import type { PerformanceMeasure } from "./types";
 
@@ -48,7 +52,15 @@ describe("department performance", () => {
   });
 
   it("says what a share or a median is of", () => {
-    const figure = { month: "2026-11", soFar: false, value: 50, basis: 4 };
+    const figure = {
+      month: "2026-11",
+      soFar: false,
+      value: 50,
+      basis: 4,
+      targetComparison: null,
+      targetValue: null,
+      met: null,
+    };
     expect(basisNote(figure)).toBe("of 4");
     expect(basisNote({ ...figure, basis: null })).toBeNull();
   });
@@ -65,5 +77,36 @@ describe("department performance", () => {
     expect(own.map(({ measure }) => measure.code)).toEqual([
       "TICKETS_RESOLVED",
     ]);
+  });
+});
+
+describe("department performance targets", () => {
+  it("reads a target", () => {
+    expect(targetText("COUNT", "AT_LEAST", 5)).toBe("at least 5");
+    expect(targetText("HOURS", "AT_MOST", 2.5)).toBe("at most 2.5 hours");
+    expect(targetText("PERCENT", "NONE", null)).toBe("no target");
+    expect(targetText("PERCENT", null, null)).toBe("no target");
+  });
+
+  it("offers this month and the eleven after it, across a year's end", () => {
+    const months = targetMonths("2026-12-04");
+    expect(months).toHaveLength(12);
+    expect(months.slice(0, 2)).toEqual(["2026-12", "2027-01"]);
+    expect(months.at(-1)).toBe("2027-11");
+  });
+
+  it("finds the target in force this month, and those still to come", () => {
+    const targets = [
+      { measureCode: "A", fromMonth: "2026-10", value: 1 },
+      { measureCode: "A", fromMonth: "2026-12", value: 2 },
+      { measureCode: "A", fromMonth: "2027-02", value: 3 },
+      { measureCode: "B", fromMonth: "2027-01", value: 4 },
+    ];
+    const current = currentTargets(targets, "2026-12");
+    expect(current.get("A")?.value).toBe(2);
+    expect(current.has("B")).toBe(false);
+    expect(
+      upcomingTargets(targets, "2026-12").map(({ value }) => value),
+    ).toEqual([3, 4]);
   });
 });

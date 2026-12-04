@@ -2,10 +2,14 @@ package com.qualityos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -156,5 +160,127 @@ class ControlCenterPerformanceIT extends AbstractIntegrationTest {
         assertThat(soFar(later, "TASKS_FINISHED").get("value")).isEqualTo(2);
         assertThat(JsonPath.<List<String>>read(later, "$.data.months")).hasSize(13).last().isEqualTo(
                 LocalDate.now(ZoneId.of("Asia/Kolkata")).toString().substring(0, 7));
+    }
+
+    private String employeeOf(Session session) {
+        return asDatabaseSuperuser().queryForObject(
+                "SELECT id::text FROM control_center.employees WHERE user_id = ?", String.class, session.userId());
+    }
+
+    private ResultActions target(Session by, String department, String measure, String comparison, Object value,
+            String fromMonth) throws Exception {
+        Map<String, Object> request = new HashMap<>(Map.of("measureCode", measure, "comparison", comparison,
+                "fromMonth", fromMonth, "reason", "This quarter's aim"));
+        request.put("value", value);
+        return as(by, put(PERFORMANCE + "/departments/" + department + "/targets")
+                .contentType("application/json").content(new tools.jackson.databind.json.JsonMapper()
+                        .writeValueAsString(request)));
+    }
+
+    @Test
+    void targetsAreSetFromOutsideTheDepartmentAndAMissReachesSomeoneOutsideIt() throws Exception {
+        String department = department();
+        Session administrator = operator("BUSINESS_ADMINISTRATOR");
+        Session insider = operator("BUSINESS_ADMINISTRATOR");
+        placeIn(insider, department, null);
+        asDatabaseSuperuser().update("UPDATE control_center.departments SET head_id = ?::uuid WHERE id = ?::uuid",
+                employeeOf(insider), department);
+        Session manager = operator("SUPPORT_MANAGER");
+        placeIn(manager, department, null);
+        String thisMonth = LocalDate.now(ZoneId.of("Asia/Kolkata")).toString().substring(0, 7);
+        String lastMonth = LocalDate.now(ZoneId.of("Asia/Kolkata")).minusMonths(1).toString().substring(0, 7);
+
+        // Only someone who sets targets, outside the department, for its measures, from this month on.
+        target(manager, department, "TASKS_OVERDUE", "AT_MOST", 0, thisMonth).andExpect(status().isForbidden());
+        target(insider, department, "TASKS_OVERDUE", "AT_MOST", 0, thisMonth).andExpect(status().isUnprocessableContent());
+        target(administrator, department, "TICKETS_RESOLVED", "AT_LEAST", 5, thisMonth)
+                .andExpect(status().isUnprocessableContent());
+        target(administrator, department, "TASKS_ON_TIME", "AT_LEAST", 120, thisMonth)
+                .andExpect(status().isUnprocessableContent());
+        target(administrator, department, "TASKS_OVERDUE", "AT_MOST", 0, lastMonth)
+                .andExpect(status().isUnprocessableContent());
+        target(administrator, department, "TASKS_OVERDUE", "AT_MOST", 0, thisMonth).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].comparison").value("AT_MOST"));
+        as(manager, get(PERFORMANCE + "/departments/" + department + "/targets"))
+                .andExpect(jsonPath("$.data[0].measureCode").value("TASKS_OVERDUE"));
+        String scorecard = body(as(manager, get(PERFORMANCE + "/departments/" + department)));
+        assertThat(soFar(scorecard, "TASKS_OVERDUE")).containsEntry("targetComparison", "AT_MOST")
+                .containsEntry("targetValue", 0).containsEntry("met", true);
+        assertThat(asDatabaseSuperuser().queryForObject("SELECT count(*) FROM control_center.audit_events "
+                + "WHERE action = 'PERFORMANCE_TARGET_SET' AND new_state ->> 'department' = ?", Integer.class,
+                "Performance " + asDatabaseSuperuser().queryForObject(
+                        "SELECT code FROM control_center.departments WHERE id = ?::uuid", String.class, department)))
+                .isEqualTo(1);
+
+        // Last month had a target of five finished tasks, set back then; one was finished. Recording it tells the head
+        // and whoever sets targets outside the department.
+        asDatabaseSuperuser().update("INSERT INTO control_center.performance_targets (department_id, measure_code, "
+                + "from_month, comparison, value, reason, set_by) VALUES (?::uuid, 'TASKS_FINISHED', ?::date, 'AT_LEAST', 5, "
+                + "'Earlier', ?::uuid)", department, lastMonth + "-01", employeeOf(administrator));
+        String moved = finished(operator("SUPPORT_ENGINEER"), department, null, true);
+        asDatabaseSuperuser().update("UPDATE control_center.tasks SET closed_at = ?::date + interval '10 days' "
+                + "WHERE id = ?::uuid", lastMonth + "-01", moved);
+        asDatabaseSuperuser().update("DELETE FROM control_center.performance_figures WHERE month = ?::date", lastMonth + "-01");
+        asDatabaseSuperuser().queryForObject("SELECT control_center.performance_record_due()", Integer.class);
+        Map<String, Object> recorded = figures(body(as(administrator, get(PERFORMANCE + "/departments/" + department))),
+                "TASKS_FINISHED").stream().filter(figure -> figure.get("month").equals(lastMonth)).findFirst().orElseThrow();
+        assertThat(recorded).containsEntry("value", 1).containsEntry("targetValue", 5).containsEntry("met", false);
+        for (Session told : List.of(administrator, insider)) {
+            assertThat(asDatabaseSuperuser().queryForList("SELECT title FROM control_center.notifications n "
+                    + "JOIN control_center.employees e ON e.id = n.employee_id WHERE e.user_id = ? "
+                    + "AND n.type = 'PERFORMANCE_TARGET_MISSED'", String.class, told.userId()))
+                    .anyMatch(title -> title.contains("missed 1 target"));
+        }
+    }
+
+    @Test
+    void withNobodyOutsideWhoSetsTargetsTheSuperAdminsAreTold() throws Exception {
+        String department = department();
+        Session root = operator("SUPER_ADMIN");
+        operator("BUSINESS_ADMINISTRATOR");
+        // Everyone who sets targets in the department, for this check only.
+        try (Connection connection = asDatabaseSuperuser().getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try (PreparedStatement move = connection.prepareStatement("UPDATE control_center.employees SET department_id = "
+                    + "?::uuid WHERE id = ANY (control_center.holders_of('CC_PERFORMANCE_MANAGE'))")) {
+                move.setString(1, department);
+                assertThat(move.executeUpdate()).isPositive();
+            }
+            try (PreparedStatement ask = connection.prepareStatement(
+                    "SELECT r::text FROM unnest(control_center.performance_miss_recipients(?::uuid)) r")) {
+                ask.setString(1, department);
+                List<String> told = new java.util.ArrayList<>();
+                try (ResultSet rows = ask.executeQuery()) {
+                    while (rows.next()) {
+                        told.add(rows.getString(1));
+                    }
+                }
+                assertThat(told).contains(employeeOf(root));
+                try (PreparedStatement inside = connection.prepareStatement("SELECT count(*) FROM control_center.employees "
+                        + "WHERE id::text = ANY (?) AND department_id IS DISTINCT FROM ?::uuid")) {
+                    inside.setArray(1, connection.createArrayOf("text", told.toArray()));
+                    inside.setString(2, department);
+                    try (ResultSet rows = inside.executeQuery()) {
+                        rows.next();
+                        assertThat(rows.getInt(1)).as("told from outside the department").isPositive();
+                    }
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    @Test
+    void theDatasetHasCompleteMonthsAsRecorded() throws Exception {
+        Session root = operator("SUPER_ADMIN");
+        asDatabaseSuperuser().queryForObject("SELECT control_center.performance_record_due()", Integer.class);
+        String preview = body(as(root, postJson(CC + "/analytics/preview", Map.of("datasetCode", "PERFORMANCE",
+                "definition", Map.of()))).andExpect(status().isOk()));
+        assertThat(JsonPath.<List<String>>read(preview, "$.data.columns[*].name")).contains("month", "department",
+                "measure", "value", "target", "targetMet");
+        assertThat(JsonPath.<List<Object>>read(preview, "$.data.rows")).isNotEmpty();
+        as(operator("SUPPORT_MANAGER"), postJson(CC + "/analytics/preview", Map.of("datasetCode", "PERFORMANCE",
+                "definition", Map.of()))).andExpect(status().isForbidden());
     }
 }

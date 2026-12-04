@@ -803,7 +803,9 @@ password again and a `reason`. Rules are refused with 422, a stale `version` or 
 | `GET /employees` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `q`, `departmentId`, `teamId`, `managerId`, `status`, `page`, `size` up to 100. Without a status, everyone who has not left. `ANY` is everyone |
 | `POST /employees` | `CC_EMPLOYEE_MANAGE` | `fullName`, `email`, `designation`, `departmentId`, `teamId`, `managerId`, `status`, `joinedOn` |
 | `GET /employees/{id}` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `roles` is null to someone who may not read roles |
-| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version` |
+| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version`. Leaving (`EXITED`) is refused (422) while any open work is still theirs |
+| `GET /employees/{id}/open-work` | `CC_EMPLOYEE_MANAGE`, reaching them | `[{ kind, id, number, title, link, since }]`, `kind` one of `TASK`, `TICKET`, `LEAD`, `DEAL`, `VULNERABILITY`, `INCIDENT`, `OPENING`, `INTERVIEW`, `ESCALATION` |
+| `POST /employees/{id}/hand-over` | `CC_EMPLOYEE_MANAGE`, reaching them, password again | `{ kind, toEmployeeId, reason }`: every open item of the kind to one person able to do it (422 otherwise). Answers with what is still theirs |
 | `GET /employees/{id}/history` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everything as it was after each change, latest first |
 | `GET /hierarchy` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everyone here now, with their manager |
 

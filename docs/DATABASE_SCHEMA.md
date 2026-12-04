@@ -301,6 +301,10 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V42** adds handing over a leaver's work: the functions `employee_open_work`, `employee_work_of`, `may_take_over` and
+`employee_hand_over`, the notification type `WORK_HANDED_OVER`, and `employee_change` refusing an exit with
+`HAS_OPEN_WORK` while anything open is still the employee's. No table changes.
+
 **V41** adds targets: `performance_targets` (a department's target for a measure from a month on, `AT_LEAST`, `AT_MOST`
 or `NONE`, with who set it and why, unique by department, measure and month); `performance_figures` gains
 `target_comparison`, `target_value` and `met`, as recorded; the notification type `PERFORMANCE_TARGET_MISSED`; the

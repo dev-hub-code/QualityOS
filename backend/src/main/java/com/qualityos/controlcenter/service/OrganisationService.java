@@ -15,7 +15,9 @@ import com.qualityos.controlcenter.dto.OrganisationDtos.Department;
 import com.qualityos.controlcenter.dto.OrganisationDtos.Employee;
 import com.qualityos.controlcenter.dto.OrganisationDtos.EmployeeEntry;
 import com.qualityos.controlcenter.dto.OrganisationDtos.HierarchyEntry;
+import com.qualityos.controlcenter.dto.OrganisationDtos.HandOverRequest;
 import com.qualityos.controlcenter.dto.OrganisationDtos.HistoryEntry;
+import com.qualityos.controlcenter.dto.OrganisationDtos.OpenWork;
 import com.qualityos.controlcenter.dto.OrganisationDtos.Team;
 import com.qualityos.subscription.service.PlatformStepUp;
 import java.sql.Array;
@@ -121,6 +123,37 @@ public class OrganisationService {
         }, id)).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Employee", id.toString()));
     }
 
+    /** What is still with an employee, for whoever manages them. */
+    public List<OpenWork> openWork(UUID id) {
+        employee(id);
+        return tx.execute(status -> jdbc.query("SELECT * FROM control_center.employee_work_of(?)", (rows, row) ->
+                new OpenWork(rows.getString("kind"), rows.getObject("id", UUID.class), rows.getString("number"),
+                        rows.getString("title"), rows.getString("link"), rows.getTimestamp("since").toInstant()), id));
+    }
+
+    /** Hands every open item of one kind to someone else. Answers with what is still with them. */
+    public List<OpenWork> handOver(UUID id, HandOverRequest request, String address) {
+        stepUp.require();
+        String outcome = tx.execute(status -> jdbc.queryForObject(
+                "SELECT control_center.employee_hand_over(?, ?, ?, ?, ?, ?)", String.class, id, request.kind(),
+                request.toEmployeeId(), request.reason(), address, correlation()));
+        RuntimeException refusal = switch (String.valueOf(outcome)) {
+            case "OK" -> null;
+            case "NOT_FOUND" -> new ResourceNotFoundException("Employee", id.toString());
+            case "SAME" -> new BusinessRuleException("Choose someone else to hand it to.");
+            case "RECIPIENT" -> new BusinessRuleException(
+                    "Choose someone who can sign in and works on this: support for tickets, sales for leads and deals, "
+                            + "security for vulnerabilities and incidents.");
+            case "NOTHING" -> new BusinessRuleException("They have none of this left.");
+            case "REASON" -> new BusinessRuleException("Say why, in up to 500 characters.");
+            default -> new IllegalStateException("Unexpected outcome " + outcome);
+        };
+        if (refusal != null) {
+            throw refusal;
+        }
+        return openWork(id);
+    }
+
     /** Everyone has joined, so no history means there is nobody there to be seen. */
     public List<HistoryEntry> history(UUID id) {
         List<HistoryEntry> history = tx.execute(status -> jdbc.query(
@@ -188,6 +221,8 @@ public class OrganisationService {
             case "LEADS" -> new BusinessRuleException("They head the department or lead the team. Choose someone else for that first.");
             case "HAS_ACCESS" -> new BusinessRuleException("They can still sign in to the Control Center. Deactivate them under Operators first.");
             case "HAS_REPORTS" -> new BusinessRuleException("People still report to them. Give those another manager first.");
+            case "HAS_OPEN_WORK" -> new BusinessRuleException(
+                    "Work is still theirs. Hand it over to someone else, under Open work on their page, first.");
             default -> null;
         };
         if (refusal != null) {

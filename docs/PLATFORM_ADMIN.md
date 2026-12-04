@@ -202,6 +202,12 @@ when they are moved. To record that an operator has left, deactivate them first.
 
 A role with few permissions may be listed in a menu whose pages also call for others. The page then says so.
 
+**When someone leaves**, their page shows **Open work** to whoever manages them: tasks, tickets, leads, deals,
+vulnerabilities, incidents, openings they hire for, interviews and escalations still theirs. Hand each kind to someone
+else (tickets to support, leads and deals to sales, vulnerabilities and incidents to security) with a reason; they are
+told. Deactivate their Control Center access, give their reports another manager, hand over their work, then mark them
+as left. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-5a).
+
 ### Work
 
 **My work** lists each operator's unfinished tasks: those with them and those they started. **Tasks** lists every task the reader can

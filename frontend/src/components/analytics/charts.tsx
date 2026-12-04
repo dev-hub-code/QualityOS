@@ -329,3 +329,143 @@ export function ForecastLine({
     </div>
   );
 }
+
+export interface SplitGroup {
+  label: string;
+  /** One figure for each series, null where the group has none. */
+  values: (number | null)[];
+}
+
+/**
+ * A figure for each group, split by a second column: bars side by side, or one line for each value over time. Each
+ * series keeps its slot's hue in a fixed order, at most eight, and is named in the legend; the table carries every value.
+ */
+export function SplitChart({
+  groups,
+  series,
+  line,
+  headings,
+  format,
+}: {
+  groups: SplitGroup[];
+  series: string[];
+  line: boolean;
+  headings: [string, string];
+  format: (value: number | null) => string;
+}) {
+  if (groups.length === 0 || series.length === 0) return <p className="text-sm text-muted-foreground">{EMPTY}</p>;
+  const colour = (index: number) => `var(--viz-${Math.min(index, 7) + 1})`;
+  const values = groups.flatMap(({ values }) => values.filter((value): value is number => value !== null));
+  const top = Math.max(0, ...values);
+  const bottom = Math.min(0, ...values);
+  const span = top - bottom || 1;
+  const describe = (group: SplitGroup) =>
+    `${group.label}: ${series.map((name, index) => `${name} ${format(group.values[index])}`).join(", ")}`;
+  return (
+    <div className="viz-root">
+      <ul className="mb-2 flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Legend">
+        {series.map((name, index) => (
+          <li key={`${index}-${name}`} className="flex items-center gap-1">
+            <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: colour(index) }} />
+            {name}
+          </li>
+        ))}
+      </ul>
+      {line ? (
+        <SplitLines groups={groups} series={series} colour={colour} y={(value) => 36 - ((value - bottom) / span) * 32} headings={headings} format={format} />
+      ) : (
+        <div className="overflow-x-auto">
+          <div className="flex h-40 items-end gap-3 border-b pt-6" style={{ minWidth: `${groups.length * (series.length * 6 + 12)}px` }}>
+            {groups.map((group) => (
+              <div
+                key={group.label}
+                tabIndex={0}
+                role="img"
+                aria-label={describe(group)}
+                className="group relative flex h-full min-w-0 flex-1 items-end gap-0.5 outline-none focus-visible:ring-2"
+              >
+                <Tip>{describe(group)}</Tip>
+                {group.values.map((value, index) => (
+                  <div
+                    key={index}
+                    className="min-w-1 flex-1 rounded-t"
+                    style={{ height: `${(Math.max(0, value ?? 0) / (top || 1)) * 100}%`, background: colour(index) }}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="mt-1 flex gap-3 text-xs text-muted-foreground" style={{ minWidth: `${groups.length * (series.length * 6 + 12)}px` }}>
+            {groups.map((group) => (
+              <span key={group.label} className="min-w-0 flex-1 truncate text-center" title={group.label}>
+                {group.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <ChartTable
+        headings={[headings[0], ...series]}
+        rows={groups.map((group) => [group.label, ...group.values.map(format)])}
+      />
+    </div>
+  );
+}
+
+function SplitLines({
+  groups,
+  series,
+  colour,
+  y,
+  headings,
+  format,
+}: {
+  groups: SplitGroup[];
+  series: string[];
+  colour: (index: number) => string;
+  y: (value: number) => number;
+  headings: [string, string];
+  format: (value: number | null) => string;
+}) {
+  const x = (index: number) => (groups.length === 1 ? 50 : 4 + (index / (groups.length - 1)) * 92);
+  return (
+    <>
+      <svg
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className="h-40 w-full border-b"
+        role="img"
+        aria-label={`${headings[1]} by ${headings[0].toLowerCase()}, one line for each of ${series.length} values, from ${groups[0].label} to ${groups[groups.length - 1].label}`}
+      >
+        {series.map((name, index) => {
+          const marks = groups.flatMap((group, at) => {
+            const value = group.values[index];
+            return value === null ? [] : [{ at, value, label: group.label }];
+          });
+          return (
+            <g key={`${index}-${name}`}>
+              {marks.length > 1 && (
+                <polyline
+                  points={marks.map(({ at, value }) => `${x(at)},${y(value)}`).join(" ")}
+                  fill="none"
+                  stroke={colour(index)}
+                  strokeWidth={2}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+              {marks.map(({ at, value, label }) => (
+                <circle key={label} cx={x(at)} cy={y(value)} r={1.2} fill={colour(index)}>
+                  <title>{`${label}, ${name}: ${format(value)}`}</title>
+                </circle>
+              ))}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+        <span>{groups[0].label}</span>
+        {groups.length > 1 && <span>{groups[groups.length - 1].label}</span>}
+      </div>
+    </>
+  );
+}

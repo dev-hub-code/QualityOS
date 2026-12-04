@@ -32,6 +32,9 @@ import com.qualityos.controlcenter.dto.AnalyticsDtos.Report;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportChange;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportRequest;
 import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportResult;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.ReportSchedule;
+import com.qualityos.controlcenter.dto.AnalyticsDtos.ScheduleRequest;
+import com.qualityos.common.tenant.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -49,6 +52,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -64,11 +70,15 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class DatasetService {
 
+    private static final Logger log = LoggerFactory.getLogger(DatasetService.class);
+
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     /** Figures span whole months, at most two years at a time. */
     private static final int MAX_MONTHS = 24;
     /** Rows returned to the page. An export carries them all. */
     static final int SHOWN = 1000;
+    /** Schedules run in one pass of the job; the rest wait for the next. */
+    private static final int DUE_AT_ONCE = 50;
     private static final String NOT_READABLE =
             "This dataset is not open to any of your roles. Ask for it on the Datasets page.";
 
@@ -194,7 +204,7 @@ public class DatasetService {
         boolean truncated = cut && table.rows().size() > SHOWN;
         return new ReportResult(dataset.code(), period[0], period[1], table.grouped(), table.chart(), table.columns(),
                 truncated ? table.rows().subList(0, SHOWN) : table.rows(), table.sourceRows(), truncated,
-                forecast(definition, table, period));
+                forecast(definition, table, period), table.series(), table.chartRows());
     }
 
     /** The forecast a definition asks for, from its own figures. */
@@ -268,23 +278,126 @@ public class DatasetService {
     }
 
     public AnalyticsExport export(UUID id, ExportRequest request) {
-        Report report = report(id);
+        UUID created = export(report(id), period(request.from(), request.to()), request.reason(),
+                Boolean.TRUE.equals(request.includeForecast()));
+        return exports().stream().filter(entry -> entry.id().equals(created)).findFirst().orElseThrow();
+    }
+
+    /** Exports every row of a report over a period, as the caller, and keeps the file for seven days. */
+    private UUID export(Report report, LocalDate[] period, String reason, boolean includeForecast) {
         Dataset dataset = dataset(report.datasetCode());
-        LocalDate[] period = period(request.from(), request.to());
         Definition definition = ReportEngine.check(report.definition(), dataset.columns());
         ReportEngine.Table table = table(dataset, definition, period);
         Forecast forecast = forecast(definition, table, period);
-        if (Boolean.TRUE.equals(request.includeForecast()) && forecast != null && !forecast.points().isEmpty()) {
+        if (includeForecast && forecast != null && !forecast.points().isEmpty()) {
             table = withForecast(table, forecast);
         }
         String file = report.number().toLowerCase() + "-" + period[0].toString().substring(0, 7) + "-to-"
                 + period[1].toString().substring(0, 7) + ".csv";
         ReportEngine.Table exported = table;
-        String outcome = call("SELECT control_center.analytics_export_record(?, ?, ?, ?, ?, ?, ?, ?)", id, dataset.code(),
-                period[0], period[1], request.reason().trim(), exported.rows().size(), file,
+        String outcome = call("SELECT control_center.analytics_export_record(?, ?, ?, ?, ?, ?, ?, ?)", report.id(),
+                dataset.code(), period[0], period[1], reason.trim(), exported.rows().size(), file,
                 ReportEngine.csv(exported).getBytes(StandardCharsets.UTF_8));
-        UUID created = UUID.fromString(outcome.substring(3));
-        return exports().stream().filter(entry -> entry.id().equals(created)).findFirst().orElseThrow();
+        return UUID.fromString(outcome.substring(3));
+    }
+
+    // Schedules
+
+    public List<ReportSchedule> schedules() {
+        return tx.execute(state -> jdbc.query("SELECT * FROM control_center.report_schedule_list()",
+                (rows, row) -> new ReportSchedule(rows.getObject("id", UUID.class),
+                        rows.getObject("report_id", UUID.class), rows.getString("report_number"),
+                        rows.getString("report_name"), rows.getString("dataset_code"), rows.getString("dataset_name"),
+                        rows.getString("subscriber"), rows.getBoolean("mine"), rows.getString("frequency"),
+                        rows.getInt("months"), rows.getString("reason"), rows.getString("status"),
+                        rows.getString("paused_reason"), instant(rows, "paused_at"), instant(rows, "next_run_at"),
+                        instant(rows, "last_run_at"), rows.getObject("last_export_id", UUID.class),
+                        instant(rows, "created_at"), rows.getLong("version"))));
+    }
+
+    /** Subscribes the caller to a report, or changes and resumes their schedule for it. */
+    public ReportSchedule schedule(UUID reportId, ScheduleRequest request) {
+        int months = "WEEKLY".equals(request.frequency()) || request.months() == null ? 1 : request.months();
+        String outcome = call("SELECT control_center.report_schedule_save(?, ?, ?, ?, ?)", reportId, request.version(),
+                request.frequency(), months, request.reason());
+        UUID id = UUID.fromString(outcome.substring(3));
+        return schedules().stream().filter(schedule -> schedule.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    public void stopSchedule(UUID id, long version) {
+        call("SELECT control_center.report_schedule_delete(?, ?)", id, version);
+    }
+
+    /** A schedule due to run, and whom to run it as. */
+    private record Due(UUID id, UUID reportId, String datasetCode, UUID userId, int months, String reason, Instant dueAt,
+            long version) {
+    }
+
+    /**
+     * Runs the schedules that are due, each as its subscriber: their access is checked again, as for an export they
+     * made themselves. One that can no longer run for them is paused, and they are told why.
+     */
+    public int runDueSchedules() {
+        List<Due> due = tx.execute(state -> jdbc.query("SELECT * FROM control_center.report_schedules_due(?)",
+                (rows, row) -> new Due(rows.getObject("id", UUID.class), rows.getObject("report_id", UUID.class),
+                        rows.getString("dataset_code"), rows.getObject("user_id", UUID.class), rows.getInt("months"), rows.getString("reason"),
+                        instant(rows, "due_at"), rows.getLong("version")), DUE_AT_ONCE));
+        int ran = 0;
+        for (Due schedule : due) {
+            try {
+                TenantContext.runAs(null, schedule.userId(), () -> run(schedule));
+                ran++;
+            } catch (RuntimeException failure) {
+                // One schedule's failure does not hold up the others; it stays due and is tried again next time.
+                log.warn("Report schedule {} could not run; it is tried again on the next pass", schedule.id(), failure);
+            }
+        }
+        return ran;
+    }
+
+    private void run(Due schedule) {
+        String problem;
+        try {
+            // A shared report drops out of the list of someone its dataset is closed to: say which it is.
+            Dataset dataset = dataset(schedule.datasetCode());
+            Report report = reports().stream().filter(candidate -> candidate.id().equals(schedule.reportId()))
+                    .findFirst().orElse(null);
+            if (!dataset.readable()) {
+                problem = "Its dataset, " + dataset.name() + ", is no longer open to any of your roles.";
+            } else if (report == null) {
+                problem = "The report was deleted, or is no longer shared.";
+            } else {
+                UUID export = export(report, scheduledPeriod(schedule.months(), schedule.dueAt()), schedule.reason(),
+                        false);
+                call("SELECT control_center.report_schedule_ran(?, ?, ?)", schedule.id(), schedule.version(), export);
+                return;
+            }
+        } catch (QualityOsException refused) {
+            problem = refused.getMessage();
+        } catch (DataAccessException failure) {
+            if (!permissionDenied(failure)) {
+                throw failure;
+            }
+            problem = "You no longer may export reports, or your Control Center account is not active.";
+        }
+        String reason = problem;
+        tx.execute(state -> jdbc.queryForObject("SELECT control_center.report_schedule_pause(?, ?, ?)", String.class,
+                schedule.id(), schedule.version(), reason));
+    }
+
+    /** The whole months a run covers: the last {@code months} complete ones before the day it is due, in India. */
+    static LocalDate[] scheduledPeriod(int months, Instant dueAt) {
+        YearMonth last = YearMonth.from(dueAt.atZone(ZONE)).minusMonths(1);
+        return period(last.minusMonths(months - 1L).atDay(1), last.atDay(1));
+    }
+
+    private static boolean permissionDenied(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && "42501".equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The figures, each marked actual, then the forecast's months with their ranges. */
@@ -453,6 +566,10 @@ public class DatasetService {
             case "REASON" -> new BusinessRuleException("Give a reason.");
             case "NAME" -> new BusinessRuleException("Give it a name.");
             case "CONDITIONS" -> new BusinessRuleException("Give the segment at least one condition.");
+            case "FREQUENCY" -> new BusinessRuleException("Choose weekly or monthly.");
+            case "MONTHS" -> new BusinessRuleException("Cover 1 to 12 months.");
+            case "SUBSCRIBED" -> new ConflictException(
+                    "You already have a schedule for this report. Change it instead.");
             case "DECISION" -> new BusinessRuleException("Open or refuse it.");
             default -> new IllegalStateException("Unexpected outcome " + outcome);
         };

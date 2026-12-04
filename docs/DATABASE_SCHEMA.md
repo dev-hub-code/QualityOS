@@ -301,6 +301,15 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V37** completes the report builder: `subscription_history` (each subscription's plan, billing cycle, status and
+cancellation from a moment on, kept by a trigger on `subscriptions` whoever changes it, and started with every
+subscription's state when it was applied); `subscription_as_of` and `plan_as_of`, which the Customers and Usage datasets
+use to show plans and limits as they stood at each month's end, rebuilt from paid invoices before the history began, with
+a new `planAsOf` column; `report_schedules` (a person's weekly or monthly subscription to a report, one per report and
+person, `ACTIVE` or `PAUSED` with the reason), run by the `report-schedules` job as each subscriber through
+`report_schedules_due`, `report_schedule_ran` and `report_schedule_pause`; and the notification types `REPORT_DELIVERED`
+and `REPORT_SCHEDULE_PAUSED`. A report's second grouping column is worked out by the application and adds nothing here.
+
 **V36** adds forecasts and segments: `sales_stage_weights` (each open stage's weight, a later stage never below an
 earlier one, changed by `CC_SALES_MANAGE` with a reason and audited); the Sales dataset gains `organisation` and
 `weightedValue` (in full once won, nothing once lost); every `ds_*` row carries its organisation's key as `_org`, which is

@@ -572,6 +572,12 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: "Reports", href: "/platform/reports", icon: FileChartColumn, anyPermission: ["PLATFORM_ANALYTICS_VIEW"] },
       { label: "Segments", href: "/platform/segments", icon: Shapes, anyPermission: ["PLATFORM_ANALYTICS_VIEW"] },
       {
+        label: "Report schedules",
+        href: "/platform/report-schedules",
+        icon: CalendarClock,
+        anyPermission: ["PLATFORM_ANALYTICS_VIEW"],
+      },
+      {
         label: "Datasets",
         href: "/platform/datasets",
         icon: Database,

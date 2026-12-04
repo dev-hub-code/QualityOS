@@ -171,6 +171,9 @@ qualityos:
     analytics-export-retention:
       initial-delay: PT16M
       interval: PT24H
+    report-schedules:
+      initial-delay: PT3M
+      interval: PT15M
     monitor:
       interval: PT15M
   storage:

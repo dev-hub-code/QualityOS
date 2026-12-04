@@ -1,12 +1,13 @@
 "use client";
 
-import { ForecastLine, RankBars, TrendLine } from "@/components/analytics/charts";
+import { ForecastLine, RankBars, SplitChart, TrendLine } from "@/components/analytics/charts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { backtestText, forecastMarks, formatCell, points } from "@/lib/datasets";
+import { backtestText, forecastMarks, formatCell, pivot, points, seriesLabel, splitGroups } from "@/lib/datasets";
 import type { DatasetReportResult } from "@/lib/types";
 
 /** A report's figures: a chart when it groups and asks for one, and always the table. */
 export function ReportResultView({ result }: { result: DatasetReportResult }) {
+  if (result.series) return <SplitResultView result={result} />;
   const [group, measure] = result.columns;
   const forecast = result.forecast;
   const ahead = forecast && forecast.points.length > 0 ? forecast.points : [];
@@ -73,6 +74,85 @@ export function ReportResultView({ result }: { result: DatasetReportResult }) {
               ))}
             </TableBody>
           </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A split report: one bar or line for each of its largest split values, and the table across, a column for each split
+ * value, when there are at most eight; otherwise a row for each pair.
+ */
+function SplitResultView({ result }: { result: DatasetReportResult }) {
+  const [group, split, measure] = result.columns;
+  const series = (result.series ?? []).map((entry) => seriesLabel(entry, split.type));
+  const across = pivot(result.rows);
+  const format = (value: number | null) => formatCell(value, "NUMBER");
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {result.sourceRows.toLocaleString("en-IN")} rows of the dataset from {result.from.slice(0, 7)} to{" "}
+        {result.to.slice(0, 7)}, split by {split.label.toLowerCase()}
+        {result.series?.some((entry) => entry.other) && `. The chart shows the ${series.length - 1} largest values and the rest together; the table lists every one`}
+        {result.truncated && `. The first ${result.rows.length.toLocaleString("en-IN")} rows are shown; an export carries them all`}.
+      </p>
+      {result.chart !== "NONE" && result.rows.length > 0 && (
+        <SplitChart
+          groups={splitGroups(result).map(({ group: value, values }) => ({
+            label: value === null || value === "" ? "(empty)" : formatCell(value, group.type),
+            values,
+          }))}
+          series={series}
+          line={result.chart === "LINE"}
+          headings={[group.label, measure.label]}
+          format={format}
+        />
+      )}
+      {result.rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing matches for this period.</p>
+      ) : (
+        <div className="max-h-[32rem] overflow-auto">
+          <Table aria-label="Report figures">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{group.label}</TableHead>
+                {across ? (
+                  across.splits.map((value, index) => (
+                    <TableHead key={index} className="text-right">
+                      {seriesLabel({ value, other: false }, split.type)}
+                    </TableHead>
+                  ))
+                ) : (
+                  <>
+                    <TableHead>{split.label}</TableHead>
+                    <TableHead className="text-right">{measure.label}</TableHead>
+                  </>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {across
+                ? across.rows.map((row, index) => (
+                    <TableRow key={index}>
+                      <TableCell>{formatCell(row.group, group.type)}</TableCell>
+                      {row.values.map((value, column) => (
+                        <TableCell key={column} className="text-right tabular-nums">
+                          {formatCell(value, "NUMBER")}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                : result.rows.map((row, index) => (
+                    <TableRow key={index}>
+                      <TableCell>{formatCell(row[0], group.type)}</TableCell>
+                      <TableCell>{formatCell(row[1], split.type)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCell(row[2], "NUMBER")}</TableCell>
+                    </TableRow>
+                  ))}
+            </TableBody>
+          </Table>
+          {across && <p className="mt-1 text-xs text-muted-foreground">Each column is a value of {split.label.toLowerCase()}; the figures are {measure.label.toLowerCase()}.</p>}
         </div>
       )}
     </div>

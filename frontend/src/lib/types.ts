@@ -4315,6 +4315,8 @@ export interface ReportDefinition {
   chart?: ReportChart | null;
   /** Months to forecast after the line of the dataset's months, 1 to 12. */
   forecastMonths?: number | null;
+  /** A second column: each group's figure for each of its values. */
+  splitBy?: string | null;
 }
 
 export interface SavedReport {
@@ -4350,6 +4352,15 @@ export interface DatasetReportResult {
   /** Only the first rows are shown; an export carries them all. */
   truncated: boolean;
   forecast: ReportForecast | null;
+  /** A split report's chart: at most eight series, the last perhaps all the other values together. */
+  series: ReportSeries[] | null;
+  /** For the chart: a group, the index of its series, and the figure. */
+  chartRows: [ReportCell, number, ReportCell][] | null;
+}
+
+export interface ReportSeries {
+  value: ReportCell;
+  other: boolean;
 }
 
 export interface ForecastPoint {
@@ -4427,4 +4438,30 @@ export interface AnalyticsExport {
   /** Whether its file can still be downloaded: for seven days. */
   available: boolean;
   mine: boolean;
+}
+
+export type ScheduleFrequency = "WEEKLY" | "MONTHLY";
+
+/** A person's subscription to a report. Each run is an export of theirs. */
+export interface ReportSchedule {
+  id: string;
+  reportId: string;
+  reportNumber: string;
+  reportName: string;
+  datasetCode: string;
+  datasetName: string;
+  subscriber: string;
+  mine: boolean;
+  frequency: ScheduleFrequency;
+  /** Complete months each run covers; one for a weekly run. */
+  months: number;
+  reason: string;
+  status: "ACTIVE" | "PAUSED";
+  pausedReason: string | null;
+  pausedAt: string | null;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  lastExportId: string | null;
+  createdAt: string;
+  version: number;
 }

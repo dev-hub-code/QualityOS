@@ -7,7 +7,7 @@ const TEAMS: [team: string, role: string, start: RegExp, menu: string[], closed:
   ["Sales", "SALES_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Organisations", "Subscriptions", "Trials", "Usage", "Pipeline", "Leads", "Promotion codes", "Sales settings", "Plans", "Datasets", "Features", "Incidents"], "/platform/payments"],
   ["Finance", "BILLING_ADMIN", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Organisations", "Subscriptions", "Trials", "Promotion codes", "Plans", "Invoices", "Payments", "Datasets", "Features", "Notifications", "Incidents"], "/platform/usage"],
   ["Security", "SECURITY_MANAGER", /\/platform\/overview$/, ["Overview", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Incidents", "Vulnerabilities", "Sign-ins", "Access reviews", "Operators", "Roles", "Audit log"], "/platform/organisations"],
-  ["Data analytics", "SENIOR_DATA_SCIENTIST", /\/platform\/overview$/, ["Overview", "Dashboard", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Analytics", "Reports", "Segments", "Datasets", "Incidents"], "/platform/usage"],
+  ["Data analytics", "SENIOR_DATA_SCIENTIST", /\/platform\/overview$/, ["Overview", "Dashboard", "My work", "Tasks", "Approvals", "Escalations", "My leave", "Attendance", "My interviews", "Analytics", "Reports", "Segments", "Report schedules", "Datasets", "Incidents"], "/platform/usage"],
 ];
 
 for (const [team, role, start, menu, closed] of TEAMS) {

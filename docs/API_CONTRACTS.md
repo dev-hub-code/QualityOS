@@ -617,7 +617,7 @@ openings' candidates, an interviewer the candidates they interview. Anyone else 
 | `POST /api/v1/control-center/promotions/{id}/decision` | `PLATFORM_BILLING_MANAGE`, not the writer | `{ version, decision: APPROVE\|RETURN, note }`; returning needs a note |
 | `POST /api/v1/control-center/promotions/{id}/state` | `CC_PROMOTION_MANAGE` or `PLATFORM_BILLING_MANAGE` | `{ version, action: PAUSE\|RESUME\|END, note }`; ending needs a note |
 
-## Control Center datasets, reports, segments, forecasts and exports
+## Control Center datasets, reports, segments, forecasts, schedules and exports
 
 A dataset is read only by a Super Admin, or by someone holding `PLATFORM_ANALYTICS_VIEW` and a role it is open to (403
 otherwise). The team that owns it opens it: Customers and revenue `PLATFORM_BILLING_MANAGE`, Usage
@@ -635,12 +635,15 @@ time, a year to this month by default.
 | `POST /api/v1/control-center/analytics/preview` | `PLATFORM_ANALYTICS_VIEW` | `{ datasetCode, definition, from, to }`; runs a definition without saving it |
 | `GET` / `POST /api/v1/control-center/analytics/reports` | `PLATFORM_ANALYTICS_VIEW` | One's own reports and those shared over a dataset one reads; `{ name, description, datasetCode, definition, shared }` |
 | `GET` / `PUT` / `DELETE /api/v1/control-center/analytics/reports/{id}` | `PLATFORM_ANALYTICS_VIEW` | Only its maker changes or deletes it (`version`) |
-| `GET /api/v1/control-center/analytics/reports/{id}/result?from=&to=` | `PLATFORM_ANALYTICS_VIEW` | `{ grouped, chart, columns, rows, sourceRows, truncated, forecast }`; the first 1,000 rows |
+| `GET /api/v1/control-center/analytics/reports/{id}/result?from=&to=` | `PLATFORM_ANALYTICS_VIEW` | `{ grouped, chart, columns, rows, sourceRows, truncated, forecast, series, chartRows }`; the first 1,000 rows |
 | `POST /api/v1/control-center/analytics/reports/{id}/exports` | `PLATFORM_ANALYTICS_EXPORT` | `{ from, to, reason, includeForecast }`; every row as CSV, audited as `ANALYTICS_EXPORTED` with its row count. With `includeForecast`, the columns `Kind` (Actual or Forecast), `Low (80%)` and `High (80%)` follow |
 | `GET` / `POST /api/v1/control-center/analytics/segments` | `PLATFORM_ANALYTICS_VIEW` | One's own segments and those shared over a dataset one reads; `{ name, description, datasetCode, conditions, shared }`, 1 to 20 conditions. Numbered `SG-000001` |
 | `POST /api/v1/control-center/analytics/segments/preview` | `PLATFORM_ANALYTICS_VIEW` | `{ datasetCode, conditions, from, to, month }`; who would be in it, without saving |
 | `GET` / `PUT` / `DELETE /api/v1/control-center/analytics/segments/{id}` | `PLATFORM_ANALYTICS_VIEW` | Only its maker changes or deletes it (`version`); 422 when it would stop being shared under a shared report. Audited as `SEGMENT_CREATED`, `SEGMENT_CHANGED`, `SEGMENT_DELETED` |
 | `GET /api/v1/control-center/analytics/segments/{id}/result?from=&to=&month=` | `PLATFORM_ANALYTICS_VIEW` | `{ month, sizes: [{ month, organisations }], members: [{ organisation, rows }] }`: members of `month`, by default the period's last month up to this one |
+| `GET /api/v1/control-center/analytics/report-schedules` | `PLATFORM_ANALYTICS_VIEW` | One's own schedules (a Super Admin sees all): `{ reportId, reportNumber, frequency, months, reason, status, pausedReason, nextRunAt, lastRunAt, lastExportId, mine, version }` |
+| `PUT /api/v1/control-center/analytics/reports/{id}/schedule` | `PLATFORM_ANALYTICS_EXPORT` | `{ version, frequency: WEEKLY\|MONTHLY, months, reason }`: subscribes oneself (no `version`; 409 when already subscribed) or changes and resumes one's schedule. Only to a report one sees, over a dataset open to one (403). Audited as `REPORT_SCHEDULED`, `REPORT_SCHEDULE_CHANGED` |
+| `DELETE /api/v1/control-center/analytics/report-schedules/{id}?version=` | `PLATFORM_ANALYTICS_VIEW` | Only its subscriber stops it (403). Audited as `REPORT_SCHEDULE_STOPPED` |
 | `GET /api/v1/control-center/analytics/exports` | `PLATFORM_ANALYTICS_EXPORT` | One's own exports (a Super Admin sees all), with `available` |
 | `GET /api/v1/control-center/analytics/exports/{id}/file` | `PLATFORM_ANALYTICS_EXPORT` | The CSV, for its maker, for seven days, while the dataset is still open to them |
 
@@ -659,6 +662,22 @@ out otherwise), with an 80% prediction interval; counts and totals never go belo
 `partialMonth`, shown but not used. With fewer than six complete months, `points` is empty and `note` says why.
 `backtestError` is the line fitted without the last three complete months, its misses on them as a percentage of their
 total; empty when they were all 0.
+
+`splitBy`, a second column other than `groupBy`, splits each group's figure by its values. `rows` are then `[group,
+split value, figure]` for every pair, `series` (at most eight) is what the chart draws: the seven largest values by their
+figure over the period and, when there are more, `{ other: true }` for the rest together, worked out from their rows.
+`chartRows` are `[group, series index, figure]`. A split report has no forecast (422), and its export lists every pair.
+
+A schedule runs weekly (Mondays, covering the last complete month) or monthly (the 1st, covering the last `months`, 1 to
+12) at 09:00 India time. Each run is an ordinary export, made as the subscriber with their reason, and tells them by
+notification (`REPORT_DELIVERED`, emailed with a link and no figures). When it cannot run for them (the report is deleted
+or no longer shared, its dataset is closed to them, or they may no longer export), it is paused with the reason,
+audited as `REPORT_SCHEDULE_PAUSED`, and they are told (`REPORT_SCHEDULE_PAUSED`).
+
+The Customers and Usage datasets show each organisation's plan, billing cycle and status as they stood at the month's end
+(now, for the month under way), with `planAsOf`: `Recorded`, from the subscription history; `From invoices`, before the
+history began, from the latest invoice paid by then; or `Current`, on trial before any invoice, on the first plan known.
+Usage's limits are the plan's as it stood.
 
 Each dataset row also carries its organisation's key, `_org`, so that segments match organisations exactly. It is not a
 column: it cannot be shown, filtered, grouped or exported, and no response carries it.

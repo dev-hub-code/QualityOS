@@ -1,7 +1,7 @@
 # Control Center: assessment and plan
 
-Status: **slices 1a to 3e and 4a (V19 to V35) and 4b (V36) are built; the rest of slice 4 (configurable workflows beyond
-tasks, the report builder's remaining parts and department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36) and 4c (V37) are built; the rest of slice 4 (configurable
+workflows beyond tasks and department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -436,6 +436,29 @@ is separate and protected.
   details, resume, notes, scorecard notes and history. Their number, stage and dates remain for counts.
 - Not built: a careers page for applicants, sending offer letters, and interview calendars.
 
+## As built in 4c
+
+- **A second grouping column** (owner's decision of 4 December 2026): a report grouped by one column may be split by
+  another. The table has every pair, across (a column for each split value) when there are at most eight, otherwise a
+  row for each; the export lists every pair. A chart draws at most eight series, in the fixed order of the validated
+  categorical palette: the seven largest by their figure over the period, and the rest together as "All others", whose
+  figure is worked out from their rows, so an average of them is a true average. Bars sit side by side; a line over time
+  draws one line for each. A split report has no forecast.
+- **Scheduled reports** (owner's decision): each person subscribes themselves, to a report they see and may export,
+  weekly (Mondays, the last complete month) or monthly (the 1st, the last 1 to 12 complete months), at 09:00 India time,
+  with a reason. A job runs each as its subscriber: their access is checked again, and the run is an ordinary export
+  of theirs, audited, with their reason, kept for seven days. They are told by notification and email, with a link and
+  never the figures. When it cannot run for them (the report deleted or no longer shared, its dataset closed to them, or
+  their export permission gone) it pauses, says why, and tells them; changing it resumes it. Only the subscriber changes
+  or stops their schedule; a Super Admin sees everyone's.
+- **Figures as they stood** (owner's decision): a trigger on `subscriptions` keeps `subscription_history`, whoever makes
+  the change. Customers and Usage show each organisation's plan, billing cycle and status at each month's end, and Usage
+  its plan's limits as the plan stood then. Before the history began they are rebuilt from the latest invoice paid by
+  then; with none, the organisation was on trial, on the first plan known. A `planAsOf` column says which:
+  Recorded, From invoices or Current.
+- Not built: Support and Sales as they stood (each ticket's and deal's status is as it is now; each would need its own
+  history), schedules sent to other people, and files attached to emails.
+
 ## As built in 4b
 
 - **Scope** (owner's decision of 4 December 2026): forecasts on reports, segments of organisations, and stage weights for
@@ -467,8 +490,8 @@ is separate and protected.
   open to its reader is refused without naming the segment. A shared report uses only shared segments, and a segment
   under a shared report stays shared. A segment cannot name another segment.
 - Not built: seasonal forecasts (they need two years of history), forecasts grouped by anything but the dataset's month,
-  saving forecasts to measure them later, acting on a segment (an announcement or promotion to its members), scheduled
-  reports, a second grouping column and figures as they stood in a past month.
+  saving forecasts to measure them later, and acting on a segment (an announcement or promotion to its members). Scheduled
+  reports, a second grouping column and figures as they stood in a past month came in 4c.
 
 ## As built in 4a
 
@@ -516,8 +539,8 @@ is separate and protected.
 - **Exports** (owner's decision): CSV of every row of a report, for `PLATFORM_ANALYTICS_EXPORT` holders the dataset is
   open to, with a reason. Each is kept on record with its row count and audited; its file is downloadable by its maker
   for seven days, then a daily job erases it.
-- Not built: a second grouping column, scheduled reports, and figures as they stood in a past month (history of plans and
-  statuses). Forecasts and segments came in 4b.
+- Not built here: a second grouping column, scheduled reports, and figures as they stood in a past month (history of
+  plans and statuses), which came in 4c. Forecasts and segments came in 4b.
 
 ## As built in 3d-2
 

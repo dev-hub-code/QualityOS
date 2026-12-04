@@ -10,7 +10,11 @@ import {
   lastTwelveMonths,
   opsFor,
   opsForColumn,
+  pivot,
   points,
+  scheduleText,
+  seriesLabel,
+  splitGroups,
 } from "./datasets";
 import type { DatasetColumn } from "./types";
 
@@ -126,5 +130,65 @@ describe("forecasts", () => {
     expect(forecastMarks(forecast)).toEqual([{ label: "2026-09", value: 26, low: 20.5, high: 31.5, display: "26 (20.5 to 31.5)" }]);
     expect(backtestText(forecast)).toContain("off by 12.5%");
     expect(backtestText({ ...forecast, backtestError: null })).toContain("cannot be measured");
+  });
+});
+
+describe("splits", () => {
+  it("sends a split only when it is another column, and then offers no forecast", () => {
+    const draft = { ...draftOf(undefined, COLUMNS), mode: "GROUPED" as const, chart: "LINE" as const, forecastMonths: 3 };
+    expect(definitionOf({ ...draft, splitBy: "organisation" }, COLUMNS)).toMatchObject({ splitBy: "organisation" });
+    expect(definitionOf({ ...draft, splitBy: "organisation" }, COLUMNS).forecastMonths).toBeUndefined();
+    expect(definitionOf({ ...draft, splitBy: "month" }, COLUMNS).splitBy).toBeUndefined();
+    expect(definitionOf({ ...draft, splitBy: "gone" }, COLUMNS).splitBy).toBeUndefined();
+    expect(canForecast({ ...draft, splitBy: "organisation" }, COLUMNS)).toBe(false);
+    expect(definitionOf({ ...draft, splitBy: "" }, COLUMNS).forecastMonths).toBe(3);
+  });
+
+  it("names the rest and empty values, and lays out the chart's groups", () => {
+    expect(seriesLabel({ value: null, other: true }, "TEXT")).toBe("All others");
+    expect(seriesLabel({ value: null, other: false }, "TEXT")).toBe("(empty)");
+    expect(
+      splitGroups({
+        series: [
+          { value: "A", other: false },
+          { value: "B", other: false },
+        ],
+        chartRows: [
+          ["2026-01", 0, 5],
+          ["2026-01", 1, null],
+          ["2026-02", 1, "7.5"],
+        ],
+      }),
+    ).toEqual([
+      { group: "2026-01", values: [5, null] },
+      { group: "2026-02", values: [null, 7.5] },
+    ]);
+  });
+
+  it("puts split values across when there are at most eight", () => {
+    const rows = [
+      ["2026-01", "A", 1],
+      ["2026-01", "B", 2],
+      ["2026-02", "B", 3],
+    ];
+    expect(pivot(rows)).toEqual({
+      splits: ["A", "B"],
+      rows: [
+        { group: "2026-01", values: [1, 2] },
+        { group: "2026-02", values: [null, 3] },
+      ],
+    });
+    expect(pivot(Array.from({ length: 9 }, (_, index) => ["2026-01", `S${index}`, index]))).toBeNull();
+  });
+});
+
+describe("schedules", () => {
+  it("says when a schedule runs and what it covers", () => {
+    expect(scheduleText({ frequency: "WEEKLY", months: 1 })).toBe(
+      "Weekly, on Mondays at 9:00 am India time, covering the last complete month",
+    );
+    expect(scheduleText({ frequency: "MONTHLY", months: 3 })).toBe(
+      "Monthly, on the 1st at 9:00 am India time, covering the last 3 complete months",
+    );
   });
 });

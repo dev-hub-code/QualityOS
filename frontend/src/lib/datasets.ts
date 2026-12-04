@@ -9,6 +9,9 @@ import type {
   ReportDefinition,
   ReportFilter,
   ReportForecast,
+  ReportSchedule,
+  ReportSeries,
+  DatasetReportResult,
 } from "@/lib/types";
 
 export const ANALYTICS = "/control-center/analytics";
@@ -75,6 +78,8 @@ export interface Draft {
   chart: ReportChart;
   /** Months to forecast; 0 for none. */
   forecastMonths: number;
+  /** A second column to split each figure by; empty for none. */
+  splitBy: string;
 }
 
 export function draftOf(definition: ReportDefinition | undefined, columns: readonly DatasetColumn[]): Draft {
@@ -88,6 +93,7 @@ export function draftOf(definition: ReportDefinition | undefined, columns: reado
     measureColumn: definition?.measure?.column ?? "",
     chart: definition?.chart ?? (grouped ? "BAR" : "NONE"),
     forecastMonths: definition?.forecastMonths ?? 0,
+    splitBy: definition?.splitBy ?? "",
   };
 }
 
@@ -100,12 +106,14 @@ export function definitionOf(draft: Draft, columns: readonly DatasetColumn[]): R
   const column = draft.fn === "COUNT" ? null : draft.measureColumn || null;
   const type = columns.find(({ name }) => name === draft.groupBy)?.type;
   const chart = draft.chart === "LINE" && type !== "MONTH" && type !== "DATE" ? "BAR" : draft.chart;
+  const splitBy = splitOf(draft, columns);
   const forecast = canForecast({ ...draft, chart }, columns) && draft.forecastMonths > 0;
   return {
     filters,
     groupBy: draft.groupBy,
     measure: { fn: draft.fn, column },
     chart,
+    ...(splitBy ? { splitBy } : {}),
     ...(forecast ? { forecastMonths: Math.min(12, Math.round(draft.forecastMonths)) } : {}),
   };
 }
@@ -118,10 +126,21 @@ export function completeFilters(filters: readonly ReportFilter[], columns: reado
     .map(({ column, op, value }) => (needsValue(op) ? { column, op, value: (value ?? "").trim() } : { column, op }));
 }
 
-/** A forecast carries on a line of the dataset's own months. */
-export function canForecast(draft: Pick<Draft, "mode" | "groupBy" | "chart">, columns: readonly DatasetColumn[]): boolean {
+/** The split column, when there is one: a column of the dataset other than the one grouped by. */
+function splitOf(draft: Pick<Draft, "groupBy" | "splitBy">, columns: readonly DatasetColumn[]): string | null {
+  return draft.splitBy && draft.splitBy !== draft.groupBy && columns.some(({ name }) => name === draft.splitBy)
+    ? draft.splitBy
+    : null;
+}
+
+/** A forecast carries on one line of the dataset's own months, not split. */
+export function canForecast(
+  draft: Pick<Draft, "mode" | "groupBy" | "chart"> & Partial<Pick<Draft, "splitBy">>,
+  columns: readonly DatasetColumn[],
+): boolean {
   return (
     draft.mode === "GROUPED" &&
+    !splitOf({ groupBy: draft.groupBy, splitBy: draft.splitBy ?? "" }, columns) &&
     draft.chart === "LINE" &&
     draft.groupBy === MONTH &&
     columns.some(({ name, type }) => name === MONTH && type === "MONTH")
@@ -167,4 +186,53 @@ export function points(rows: readonly ReportCell[][], type: DatasetColumnType): 
     value: value === null ? 0 : Number(value),
     display: formatCell(value, "NUMBER"),
   }));
+}
+
+/** A split value as shown: the rest together, or an empty value, are named. */
+export function seriesLabel(series: ReportSeries, type: DatasetColumnType): string {
+  if (series.other) return "All others";
+  return series.value === null || series.value === "" ? "(empty)" : formatCell(series.value, type);
+}
+
+/** A split chart's groups, in the result's order, each with its figure for every series; a missing figure is null. */
+export function splitGroups(result: Pick<DatasetReportResult, "chartRows" | "series">): { group: ReportCell; values: (number | null)[] }[] {
+  const count = result.series?.length ?? 0;
+  const groups = new Map<string, { group: ReportCell; values: (number | null)[] }>();
+  for (const [group, index, value] of result.chartRows ?? []) {
+    const key = String(group ?? "");
+    if (!groups.has(key)) groups.set(key, { group, values: Array<number | null>(count).fill(null) });
+    groups.get(key)!.values[index] = value === null ? null : Number(value);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * A split table, across: one row for each group and a column for each split value, when there are at most eight;
+ * otherwise null, and the table lists each pair on its own row.
+ */
+export function pivot(rows: readonly ReportCell[][]): { splits: ReportCell[]; rows: { group: ReportCell; values: ReportCell[] }[] } | null {
+  const splits: ReportCell[] = [];
+  const keys: string[] = [];
+  for (const [, split] of rows) {
+    const key = String(split ?? "");
+    if (!keys.includes(key)) {
+      keys.push(key);
+      splits.push(split);
+    }
+  }
+  if (keys.length > 8) return null;
+  const groups = new Map<string, { group: ReportCell; values: ReportCell[] }>();
+  for (const [group, split, value] of rows) {
+    const key = String(group ?? "");
+    if (!groups.has(key)) groups.set(key, { group, values: Array<ReportCell>(keys.length).fill(null) });
+    groups.get(key)!.values[keys.indexOf(String(split ?? ""))] = value;
+  }
+  return { splits, rows: [...groups.values()] };
+}
+
+/** When a schedule runs and what each run covers, in words. */
+export function scheduleText(schedule: Pick<ReportSchedule, "frequency" | "months">): string {
+  if (schedule.frequency === "WEEKLY") return "Weekly, on Mondays at 9:00 am India time, covering the last complete month";
+  const months = schedule.months === 1 ? "the last complete month" : `the last ${schedule.months} complete months`;
+  return `Monthly, on the 1st at 9:00 am India time, covering ${months}`;
 }

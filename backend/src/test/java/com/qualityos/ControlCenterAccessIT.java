@@ -310,7 +310,8 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 "notification_page", "notification_preference_set", "notification_preferences", "notification_read",
                 "notification_unread", "offer_make", "offer_settle", "offers_of", "opening_cancel", "opening_get",
                 "opening_page", "opening_raise", "opportunity_change", "opportunity_create", "opportunity_get",
-                "opportunity_page", "overview", "permission_list", "pipeline_board", "pipeline_place", "pipeline_record", "pipeline_stage_delete",
+                "opportunity_page", "overview", "performance_measure_list", "performance_record_due", "performance_scorecard", "performance_units",
+                "permission_list", "pipeline_board", "pipeline_place", "pipeline_record", "pipeline_stage_delete",
                 "pipeline_stage_list", "pipeline_stage_save", "promotion_check", "promotion_create",
                 "promotion_decide", "promotion_get", "promotion_page", "promotion_redeem", "promotion_redemptions_of",
                 "promotion_save", "promotion_state", "promotion_submit", "proposal_approvals_of", "proposal_save",
@@ -441,6 +442,14 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 while (matcher.find()) {
                     asked.add(matcher.group(1));
                 }
+            }
+        }
+        // Some functions ask only whether one is held anywhere.
+        for (String source : asDatabaseSuperuser().queryForList(
+                "SELECT prosrc FROM pg_proc WHERE prosrc LIKE '%control_center.allowed(''%'", String.class)) {
+            Matcher matcher = Pattern.compile("control_center\\.allowed\\('([A-Z_]+)'\\)").matcher(source);
+            while (matcher.find()) {
+                asked.add(matcher.group(1));
             }
         }
         // An approval rule names the permission that decides it.

@@ -243,6 +243,14 @@ are under **Discount limits**. The Sales Manager may add steps of your own withi
 settings**, and the Pipeline can be shown as a board. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-3b) and
 [steps within a stage](CONTROL_CENTER_PLAN.md#as-built-in-4d-2).
 
+### Department performance
+
+**Performance**, under Organization, shows a department's or team's figures month by month: work and decisions for
+every department, and each department's own (tickets, deals, hires, vulnerabilities, dataset requests). Last month and
+those before are as recorded early the next month; this month is so far. The Support, Sales, HR and Security Managers
+read their own department, a Department Lead what their role is given over, and the Business Administrator every
+department. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-4e-1).
+
 ### Leave, attendance and HR
 
 Everyone in the Control Center has **My leave** and **Attendance**. Ask for leave there; your manager decides it, or HR if

@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Every day, erases analytics export files older than seven days. The record of each export stays. */
+/** Every day, erases analytics and audit log export files older than seven days. The record of each export stays. */
 @Component
 @ConditionalOnProperty(name = "qualityos.jobs.enabled", havingValue = "true")
 class AnalyticsExportRetentionJob {
@@ -15,12 +15,14 @@ class AnalyticsExportRetentionJob {
     private static final Duration LEASE = Duration.ofMinutes(10);
 
     private final DatasetService analytics;
+    private final AccessService access;
     private final JobRunner jobs;
     private final Duration interval;
 
-    AnalyticsExportRetentionJob(DatasetService analytics, JobRunner jobs,
+    AnalyticsExportRetentionJob(DatasetService analytics, AccessService access, JobRunner jobs,
             @Value("${qualityos.jobs.analytics-export-retention.interval}") Duration interval) {
         this.analytics = analytics;
+        this.access = access;
         this.jobs = jobs;
         this.interval = interval;
     }
@@ -29,6 +31,7 @@ class AnalyticsExportRetentionJob {
             initialDelayString = "${qualityos.jobs.analytics-export-retention.initial-delay}",
             fixedDelayString = "${qualityos.jobs.analytics-export-retention.interval}")
     void erase() {
-        jobs.run("analytics-export-retention", LEASE, interval, context -> context.processed(analytics.eraseDue()));
+        jobs.run("analytics-export-retention", LEASE, interval, context -> context.processed(
+                analytics.eraseDue() + access.eraseDueExports()));
     }
 }

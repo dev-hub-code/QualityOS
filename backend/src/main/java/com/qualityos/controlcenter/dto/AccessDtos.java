@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -72,6 +73,26 @@ public final class AccessDtos {
             @NotNull Boolean active,
             @NotNull @Size(max = 500) List<@NotBlank String> permissions,
             @NotBlank @Size(max = 500) String reason) {
+    }
+
+    /** What narrows the audit log; every part may be left out. */
+    public record AuditQuery(String actor, String action, String entityType, String entityId, UUID departmentId,
+            LocalDate from, LocalDate to) {
+    }
+
+    public record AuditExportRequest(
+            @Size(max = 200) String actor, @Size(max = 100) String action, @Size(max = 100) String entityType,
+            @Size(max = 200) String entityId, UUID departmentId, LocalDate from, LocalDate to,
+            @NotBlank @Size(max = 500) String reason) {
+
+        public AuditQuery query() {
+            return new AuditQuery(actor, action, entityType, entityId, departmentId, from, to);
+        }
+    }
+
+    /** An export of the audit log. Its file is kept for seven days, for whoever made it. */
+    public record AuditExport(UUID id, Map<String, Object> filters, String exportedBy, String reason, int rowCount,
+            String fileName, Instant createdAt, Instant expiresAt, boolean available, boolean mine) {
     }
 
     public record AuditEvent(UUID id, Instant occurredAt, String actor, String action, String department,

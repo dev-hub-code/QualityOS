@@ -4726,3 +4726,33 @@ export interface PrivilegedRoleItem {
   waitingApprovalId: string | null;
   waitingApproval: string | null;
 }
+
+/** An entry of the Control Center's own audit log. {@code actor} is "System" for what a job did. */
+export interface ControlCenterAuditEntry {
+  id: string;
+  occurredAt: string;
+  actor: string | null;
+  action: string;
+  department: string | null;
+  entityType: string;
+  entityId: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string;
+  ipAddress: string | null;
+  correlationId: string | null;
+}
+
+/** An export of the Control Center audit log; its file is kept for seven days. */
+export interface AuditExport {
+  id: string;
+  filters: Record<string, string>;
+  exportedBy: string;
+  reason: string;
+  rowCount: number;
+  fileName: string;
+  createdAt: string;
+  expiresAt: string;
+  available: boolean;
+  mine: boolean;
+}

@@ -632,6 +632,12 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       { label: "Teams", href: "/platform/teams", icon: Boxes, anyPermission: ["CC_ORG_VIEW", "CC_ORG_MANAGE", "CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
       { label: "Employees", href: "/platform/employees", icon: HardHat, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
       { label: "Hierarchy", href: "/platform/hierarchy", icon: GitBranch, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      {
+        label: "Performance",
+        href: "/platform/performance",
+        icon: Gauge,
+        anyPermission: ["CC_PERFORMANCE_VIEW", "CC_PERFORMANCE_OWN", "CC_PERFORMANCE_MANAGE"],
+      },
       { label: "HR settings", href: "/platform/hr-settings", icon: CalendarDays, anyPermission: ["CC_LEAVE_MANAGE"] },
       {
         label: "Openings",

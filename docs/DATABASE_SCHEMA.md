@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V40** adds department performance: `performance_measures` (each measure, its unit and whether higher or lower is
+better; with a department code, only that department's), `performance_figures` (each complete month's figure for each
+department and team and measure, with how many records a share or median is of, recorded once by a job and unique by
+month, department, team and measure); the permissions `CC_PERFORMANCE_VIEW` (scopable), `CC_PERFORMANCE_OWN` and
+`CC_PERFORMANCE_MANAGE`; and the functions `performance_compute`, `performance_record_due`, `performance_units`,
+`performance_measure_list`, `performance_scorecard` and `working_day_after`.
+
 **V39** adds steps within a stage: `pipeline_stages` (a named step of `OPPORTUNITY` or `CANDIDATE`, within one of its
 open statuses, ordered, at most ten active in each, unique by name in its status); `opportunities` and `candidates` gain
 `stage_pipeline` and `sub_stage_id`, a foreign key to a step of the same pipeline and status, kept by a trigger that

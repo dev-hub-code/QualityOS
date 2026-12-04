@@ -1,7 +1,7 @@
 # Control Center: assessment and plan
 
-Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d-1 (V38) and 4d-2 (V39) are built; the rest
-of slice 4 (department performance) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d-1 (V38), 4d-2 (V39) and 4e-1 (V40) are
+built; the rest of slice 4 (targets on department performance, 4e-2) is proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -449,6 +449,26 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 4e-1
+
+- **Department performance** (owner's decision of 4 December 2026): a fixed set of measures for each department, month by
+  month, under Organization, **Performance**. Every department and team: tasks finished, the share finished by their due
+  date, tasks overdue at month end, approvals decided, the median hours to decide one, and escalations. Each department's
+  own, chosen by its code: Support (tickets resolved, first responses and resolutions within their targets), Sales (deals
+  won and their value, win rate, median days to win, open pipeline at month end), HR (hires, median days to hire,
+  openings filled, leave decided within two working days), Security (vulnerabilities fixed by their due date and overdue
+  at month end, incidents closed, access reviews closed on time) and Business analytics (dataset requests decided and
+  the median days to decide). A new department has the measures every department has. A share or a median says how many
+  records it is of; with none, it reads as nothing to measure.
+- **As recorded:** a job records each complete month once, early in the next month (and, the first time, the twelve
+  months before), from the records as they were then; a record changed later does not change it. The current month is
+  worked out when read, and shown as so far. Months are India time. The scorecard shows 6 or 12 months.
+- **Who reads it:** figures are for departments and teams, never a person. `CC_PERFORMANCE_VIEW` reaches as a role is
+  given: everywhere, a department (and its teams) or a team alone (Department Lead, Audit). `CC_PERFORMANCE_OWN` reads
+  one's own department (the Support, Sales, HR and Security Managers). `CC_PERFORMANCE_MANAGE` reads every department
+  (Business Administrator), and will set targets in 4e-2. A Super Admin reads all.
+- Coming in 4e-2: targets, notices when one is missed, and a Department performance dataset.
 
 ## As built in 4d-2
 

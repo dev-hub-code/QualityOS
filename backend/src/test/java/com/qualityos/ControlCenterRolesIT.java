@@ -126,10 +126,10 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         // The four that were renamed allow what they did before, since V22 and V23 starting tasks and asking for approvals,
         // and since V25 running the support desk.
         assertThat(allows.get("SUPPORT_MANAGER")).containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_KB_PUBLISH",
-                "CC_SLA_MANAGE", "CC_TASK_CREATE", "CC_TICKET_ASSIGN", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
+                "CC_PERFORMANCE_OWN", "CC_SLA_MANAGE", "CC_TASK_CREATE", "CC_TICKET_ASSIGN", "PLATFORM_CUSTOMER_MANAGE", "PLATFORM_CUSTOMER_VIEW",
                 "PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "PLATFORM_USAGE_VIEW");
         assertThat(allows.get("SALES_MANAGER"))
-                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_DISCOUNT_APPROVE", "CC_PROMOTION_MANAGE",
+                .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_DISCOUNT_APPROVE", "CC_PERFORMANCE_OWN", "CC_PROMOTION_MANAGE",
                         "CC_SALES_MANAGE", "CC_SALES_VIEW_ALL", "CC_SALES_WORK", "CC_TASK_CREATE", "PLATFORM_CUSTOMER_VIEW", "PLATFORM_PLAN_VIEW",
                         "PLATFORM_USAGE_VIEW");
         // Since V26 the sales desk: executives their own, seniors read everyone's.
@@ -139,7 +139,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 .doesNotContain("CC_SALES_MANAGE", "CC_DISCOUNT_APPROVE", "CC_PROMOTION_MANAGE");
         assertThat(allows.get("SECURITY_MANAGER"))
                 .containsExactly("CC_ACCESS_REVIEW", "CC_ACCESS_REVIEW_MANAGE", "CC_ACCOUNT_SIGN_OUT", "CC_APPROVAL_REQUEST",
-                        "CC_APPROVE",
+                        "CC_APPROVE", "CC_PERFORMANCE_OWN",
                         "CC_RISK_ACCEPT", "CC_ROLE_VIEW", "CC_SECURITY_MANAGE", "CC_SECURITY_POLICY_MANAGE",
                         "CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_TASK_CREATE", "PLATFORM_AUDIT_VIEW",
                         "PLATFORM_SECOND_FACTOR_RESET");
@@ -161,7 +161,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         assertThat(allows.get("HR_MANAGER"))
                 .containsExactly("CC_APPROVAL_REQUEST", "CC_APPROVE", "CC_ATTENDANCE_MANAGE", "CC_EMPLOYEE_MANAGE",
                         "CC_EMPLOYEE_VIEW", "CC_HIRING_APPROVE", "CC_HR_PAY_MANAGE", "CC_HR_RECORD_MANAGE",
-                        "CC_HR_RECORD_VIEW", "CC_HR_ROLE_ASSIGN", "CC_LEAVE_MANAGE", "CC_ORG_MANAGE", "CC_ORG_VIEW",
+                        "CC_HR_RECORD_VIEW", "CC_HR_ROLE_ASSIGN", "CC_LEAVE_MANAGE", "CC_ORG_MANAGE", "CC_ORG_VIEW", "CC_PERFORMANCE_OWN",
                         "CC_RECRUIT_MANAGE", "CC_RECRUIT_SETTINGS", "CC_RECRUIT_WORK", "CC_TASK_CREATE");
         // Since V27 HR's own data: Senior HR keeps records, leave and attendance; pay and HR roles stay with the manager.
         assertThat(allows.get("SENIOR_HR")).contains("CC_HR_RECORD_VIEW", "CC_HR_RECORD_MANAGE", "CC_LEAVE_MANAGE",
@@ -299,7 +299,8 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                 "GET /dashboard", "GET /escalations", "GET /hr/attendance", "GET /hr/documents/{documentId}",
                 "GET /hr/holidays", "GET /hr/leave", "GET /hr/leave-types", "GET /hr/leave/balances", "GET /hr/me",
                 "GET /hr/records/{employeeId}", "GET /hr/records/{employeeId}/documents", "GET /notifications",
-                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /pipelines/{pipeline}/board",
+                "GET /notifications/preferences", "GET /notifications/unread-count", "GET /performance", "GET /performance/departments/{departmentId}",
+                "GET /pipelines/{pipeline}/board",
                 "GET /pipelines/{pipeline}/records/{id}", "GET /pipelines/{pipeline}/stages", "GET /recruitment/candidates",
                 "GET /recruitment/candidates/{id}", "GET /recruitment/candidates/{id}/resume",
                 "GET /recruitment/interviews/mine", "GET /recruitment/openings", "GET /recruitment/openings/{id}",
@@ -329,7 +330,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
         assertThat(reads).hasSizeGreaterThan(5);
         // Open to every operator, answering only with what is theirs: lists of nothing, and records that are not there.
         Set<String> ownOnly = Set.of(CC + "/dashboard", CC + "/tasks", CC + "/tasks/board", CC + "/workflows", CC + "/approvals",
-                CC + "/approval-rules", CC + "/escalations", CC + "/notifications", CC + "/notifications/preferences",
+                CC + "/approval-rules", CC + "/performance", CC + "/escalations", CC + "/notifications", CC + "/notifications/preferences",
                 CC + "/notifications/unread-count", CC + "/hr/attendance", CC + "/hr/holidays", CC + "/hr/leave",
                 CC + "/hr/leave-types", CC + "/hr/leave/balances", CC + "/hr/me", CC + "/security/incidents",
                 CC + "/recruitment/openings", CC + "/recruitment/candidates", CC + "/recruitment/interviews/mine");
@@ -342,7 +343,7 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
                     || path.startsWith(CC + "/approvals/") || path.startsWith(CC + "/hr/records/")
                     || path.startsWith(CC + "/hr/documents/") || path.startsWith(CC + "/security/incidents/")
                     || path.startsWith(CC + "/recruitment/openings/") || path.startsWith(CC + "/recruitment/candidates/")
-                    || path.startsWith(CC + "/pipelines/")) {
+                    || path.startsWith(CC + "/pipelines/") || path.startsWith(CC + "/performance/")) {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(404);
             } else {
                 assertThat(answer).as("an operator with no permission reading %s", path).isEqualTo(403);

@@ -4648,3 +4648,41 @@ export interface PipelineBoardData {
   cards: PipelineCard[];
   truncated: boolean;
 }
+
+/** A fixed measure of department performance. No department code: measured for every department and team. */
+export interface PerformanceMeasure {
+  code: string;
+  departmentCode: string | null;
+  name: string;
+  description: string;
+  unit: "COUNT" | "PERCENT" | "HOURS" | "DAYS" | "RUPEES";
+  better: "HIGHER" | "LOWER";
+}
+
+/** A department as a whole (no team), or one of its teams, that the reader may see. */
+export interface PerformanceUnit {
+  departmentId: string;
+  departmentCode: string;
+  departmentName: string;
+  teamId: string | null;
+  teamName: string | null;
+}
+
+export interface PerformanceOverview {
+  units: PerformanceUnit[];
+  measures: PerformanceMeasure[];
+}
+
+/** One measure's figure for a month, "YYYY-MM". No value: nothing to measure. */
+export interface PerformanceFigure {
+  month: string;
+  soFar: boolean;
+  value: number | null;
+  basis: number | null;
+}
+
+export interface PerformanceScorecard {
+  unit: PerformanceUnit;
+  months: string[];
+  lines: { measure: PerformanceMeasure; figures: PerformanceFigure[] }[];
+}

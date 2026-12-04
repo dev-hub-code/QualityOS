@@ -628,6 +628,13 @@ needs `CC_SALES_MANAGE` for deals and `CC_RECRUIT_SETTINGS` for candidates.
 | `PUT /api/v1/control-center/pipelines/{pipeline}/records/{id}` | Working on the record | `{ version, status, stageId? }`. Another status follows the record's own rules: no winning a deal here, no offer for a candidate (422) |
 | `GET /api/v1/control-center/pipelines/{pipeline}/board?view=&openingId=` | Reading deals or candidates | Open records the reader sees, at most 300: `{ pipeline, stages, cards: [{ id, number, title, detail, status, stageId, value, ownerName, since, version }], truncated }` |
 
+## Control Center department performance
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/v1/control-center/performance` | Being an operator | `{ units: [{ departmentId, departmentCode, departmentName, teamId, teamName }], measures: [{ code, departmentCode, name, description, unit, better }] }`: the departments (no team) and teams the reader may see, and every measure. `unit` is `COUNT`, `PERCENT`, `HOURS`, `DAYS` or `RUPEES`; `better` is `HIGHER` or `LOWER` |
+| `GET /api/v1/control-center/performance/departments/{departmentId}?teamId=&months=` | Seeing it | `months` 1 to 12, 12 by default. `{ unit, months: ["YYYY-MM", ...], lines: [{ measure, figures: [{ month, soFar, value, basis }] }] }`: every month asked for and this one, so far. A month not recorded has no figure; `value` null is nothing to measure; `basis` is how many records a share or median is of. 404 for a department or team the reader does not see |
+
 ## Control Center promotion codes
 
 | Method and path | Needs | Purpose |

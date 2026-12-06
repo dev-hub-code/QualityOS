@@ -88,14 +88,14 @@ fields are allow-listed per endpoint. `data` is a `PageResponse`:
 | `POST /public/webhooks/razorpay` | Razorpay only, checked by the `X-Razorpay-Signature` HMAC of the raw body with `RAZORPAY_WEBHOOK_SECRET`; `404` when no secret is set. Reach it through the web app at `/api/webhooks/razorpay`. A payment or order event makes ProductionOS ask Razorpay about that order; a refund event, which names our order in its notes and our refund in its receipt, makes it ask where that refund stands |
 | `GET /subscription/credit-notes` | The organisation's credit notes, newest first, each with its refund |
 | `GET /subscription/credit-notes/{id}/pdf` | The credit note as a PDF |
-| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Razorpay, or ending a period that is not the current one; `409` for a bank reference already used |
+| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Razorpay, or ending a period that is not the current one; `409` for a bank reference already used. Above the refund limit it waits for a second person: `202` with `heldActionId`, `approvalId`, `approval` and `summary`; `409` when one already waits for the invoice |
 | `GET /platform/organisations/{tenantId}/credit-notes`, `GET .../credit-notes/{id}/pdf` | The same, for an organisation |
 | `POST /platform/organisations/{tenantId}/refunds/{refundId}/refresh` | Asks Razorpay where a pending refund stands. If Razorpay never received it, it is sent again under the same reference |
 | `POST /platform/organisations/{tenantId}/refunds/{refundId}/retry` | Billing operators, with step-up. Takes `reason`, `refundBy` (`GATEWAY` or `BANK`), and `reference` and `refundedOn` for a bank refund. Makes a credit note's failed refund again; the failed one is kept |
 | `GET /platform/organisations/{tenantId}/invoices/{invoiceId}/creditable` | What is left of a paid invoice to credit, before GST |
 | `GET /platform/organisations/{tenantId}/invoice-preview` | Billing operators. `planId`, `cycle`, optional `amount`. What raising an invoice would bill: `listPrice`, `credit`, `creditNote`, `extraDays`, `amount`, `taxAmount`, `total` and the invoice it `replaces`. Changes nothing |
 | `GET /platform/unapplied-payments` | Gateway orders in `NEEDS_REVIEW` or `REFUND_PENDING`, across organisations, each with `status`, and `refundStatus` and `refundFailure` for its latest refund |
-| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Razorpay is asked. It becomes `REFUNDED` only when Razorpay says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Razorpay, the refund stays `PENDING` and the answer is `200` |
+| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Razorpay is asked. It becomes `REFUNDED` only when Razorpay says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Razorpay, the refund stays `PENDING` and the answer is `200`. Above the refund limit, `202` with the approval it waits for |
 | `GET /auth/me` | User, current organisation, whether it has a subscription, permissions and memberships. An addition to the brief |
 
 Access token: RS256, 15 minutes, with claims `sub` and `tid` (tenant). Membership and permissions are
@@ -376,7 +376,9 @@ choice of organisation, and the work runs under that organisation's tenant conte
 
 | Method | Path | Result |
 |---|---|---|
-| GET, PUT | `/api/v1/platform/plans`, `/plans/{id}` | Prices, limits, features, trial and grace days. A plan with subscribers needs `reason` |
+| GET, PUT | `/api/v1/platform/plans`, `/plans/{id}` | Prices, limits, features, trial and grace days. A plan with subscribers needs `reason`, and its change waits for a second person: `202` with `heldActionId`, `approvalId`, `approval` and `summary` |
+| GET | `/api/v1/platform/held-actions` | `PLATFORM_BILLING_VIEW`. With `tenantId`, an organisation's held refunds and credit notes; without, held plan changes. Newest first: `summary`, `requestedBy`, `status` (`WAITING`, `DONE`, `FAILED`, `REFUSED`, `WITHDRAWN`), `result`, `approval` |
+| GET, PUT | `/api/v1/platform/refund-limit` | `amount` and `version`. Changing it takes `version`, `amount` and `reason`, Super Admin only (`403` otherwise), `409` when stale |
 | POST | `/api/v1/platform/plans` | New plan from `code` and `name`, out of sale |
 | POST | `/api/v1/platform/plans/{id}/duplicate` | Copy of a plan's terms, out of sale |
 | POST | `/api/v1/platform/plans/{id}/active` | Offers or withdraws a plan. Needs `version` and `reason` |

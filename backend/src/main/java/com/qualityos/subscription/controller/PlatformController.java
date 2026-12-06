@@ -50,6 +50,7 @@ import com.qualityos.subscription.service.InvoicePdfRenderer;
 import com.qualityos.subscription.service.PlatformUsage;
 import com.qualityos.subscription.service.PlanCatalogue;
 import com.qualityos.subscription.service.PlatformInsights;
+import com.qualityos.subscription.service.Held;
 import com.qualityos.subscription.service.PlatformService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -118,8 +119,9 @@ public class PlatformController {
 
     @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
     @PutMapping("/plans/{id}")
-    public ApiResponse<PlanResponse> savePlan(@PathVariable UUID id, @Valid @RequestBody SavePlanRequest request) {
-        return ApiResponse.ok(platform.savePlan(id, request));
+    public ResponseEntity<ApiResponse<Object>> savePlan(@PathVariable UUID id,
+            @Valid @RequestBody SavePlanRequest request) {
+        return answer(platform.savePlan(id, request), HttpStatus.OK);
     }
 
     @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
@@ -384,10 +386,9 @@ public class PlatformController {
 
     @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
     @PostMapping("/organisations/{tenantId}/invoices/{invoiceId}/credit-notes")
-    @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<CreditNoteResponse> issueCreditNote(
+    public ResponseEntity<ApiResponse<Object>> issueCreditNote(
             @PathVariable UUID tenantId, @PathVariable UUID invoiceId, @Valid @RequestBody CreditNoteRequest request) {
-        return ApiResponse.ok(platform.issueCreditNote(tenantId, invoiceId, request));
+        return answer(platform.issueCreditNote(tenantId, invoiceId, request), HttpStatus.CREATED);
     }
 
     @GetMapping("/organisations/{tenantId}/credit-notes")
@@ -442,9 +443,9 @@ public class PlatformController {
 
     @PreAuthorize(Require.PLATFORM_BILLING_MANAGE)
     @PostMapping("/organisations/{tenantId}/gateway-orders/{orderId}/refund")
-    public ApiResponse<RefundView> refundUnapplied(
+    public ResponseEntity<ApiResponse<Object>> refundUnapplied(
             @PathVariable UUID tenantId, @PathVariable UUID orderId, @Valid @RequestBody RefundRequest request) {
-        return ApiResponse.ok(platform.refundUnapplied(tenantId, orderId, request));
+        return answer(platform.refundUnapplied(tenantId, orderId, request), HttpStatus.OK);
     }
 
     @PreAuthorize(Require.PLATFORM_EXTEND)
@@ -562,5 +563,12 @@ public class PlatformController {
     @PreAuthorize(Require.PLATFORM_CUSTOMER_VIEW)
     public ApiResponse<TrialSummary> trialSummary() {
         return ApiResponse.ok(insights.trialSummary());
+    }
+
+    /** Done: as before. Waiting for a second person: 202, with the approval request to look at. */
+    private static ResponseEntity<ApiResponse<Object>> answer(Held<?> held, HttpStatus done) {
+        return held.isWaiting()
+                ? ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.ok(held.waiting()))
+                : ResponseEntity.status(done).body(ApiResponse.ok(held.done()));
     }
 }

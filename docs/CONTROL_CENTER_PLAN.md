@@ -2,9 +2,9 @@
 
 Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d (V38 and V39) and 4e (V40 and V41) are
 built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (V42, a leaver's open work handed over)
-5b (V43, privileged roles approved by a second Super Admin and held for 90 days) and 5c (V44, the Control Center
-audit log searched and exported) are built; 5d (approvals for
-refunds, plan changes and role grants) are proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+5b (V43, privileged roles approved by a second Super Admin and held for 90 days), 5c (V44, the Control Center
+audit log searched and exported) and 5d (V45, refunds above a limit and changes to plans in use approved by a second
+person) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -284,8 +284,8 @@ is separate and protected.
   first assignee, else whoever started it), otherwise to the department's head, never to the person themselves. With neither,
   it is still recorded, to nobody. Whoever it goes to may read the request or task, and marks it seen. Seeded: approvals after
   48 hours, tasks 24 hours late.
-- Not built here: escalating again to the next level, which came in 4a, and approvals that gate existing actions
-  (proposed as 5d).
+- Not built here: escalating again to the next level, which came in 4a, and approvals that gate existing actions,
+  which came in 5d.
 
 ## As built in 2c
 
@@ -454,6 +454,21 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 5d
+
+- **Refunds above a limit wait** (owner's decision of 4 December 2026). A credit note, or a refund of a payment that
+  matched no invoice, above ₹25,000 waits for a second Billing Admin or a Super Admin; never whoever asked. A Super
+  Admin changes the limit, with a reason (`REFUND_LIMIT_SET`). Within it, nothing changes.
+- **Changes to a plan organisations are on wait** the same way. New plans, and plans nobody is on, save at once.
+- **How:** the request is checked as it would be done, then kept with an approval request (rules `REFUND_ABOVE_LIMIT`
+  and `PLAN_CHANGE`) and answered `202` with it. One may wait for each invoice, payment or plan at a time. Approving it
+  asks the approver for their password again and carries it out at once, as the approver. If it can no longer be done,
+  for instance because the plan changed meanwhile, it is marked as failed and whoever asked is told
+  (`HELD_ACTION_FAILED`). Refused or withdrawn, nothing happens.
+- **Where:** an organisation's page lists its held refunds and credit notes, with the limit; the Plans page lists
+  held plan changes. Both say what became of each.
+- Not built: a second approver for role grants other than privileged ones (owner's decision: 5b is enough).
 
 ## As built in 5c
 

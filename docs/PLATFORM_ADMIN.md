@@ -363,6 +363,14 @@ Shows operator actions on the platform and on subscriptions, invoices, payments 
 own activity stays out of it. Rows cannot be changed or deleted by the application. Values whose names suggest secrets, tax numbers
 or bank details are replaced with `[hidden]` when shown or exported, and each export is itself logged.
 
+## Refunds and plan changes that wait
+
+A credit note or refund above the refund limit (₹25,000 to start), and a change to a plan organisations are on, waits
+for a second person: another Billing Admin or a Super Admin. Whoever asked sees it under **Waiting for approval**, on the
+organisation's page or the Plans page, with a link to its approval. Approving it asks for your password and carries it
+out at once. If it can no longer be done, for instance because someone changed the plan meanwhile, whoever asked is
+told why. A Super Admin changes the limit with **Change the refund limit**, giving a reason.
+
 ## Control Center audit
 
 **Control Center audit** shows what was done inside the Control Center: roles given and taken away, people's changes,

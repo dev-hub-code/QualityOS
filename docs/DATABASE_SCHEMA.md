@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V45** adds approval of refunds above a limit and of changes to plans in use: the tables `money_approval_settings`
+(the refund limit, ₹25,000 to start) and `held_actions` (what is held, its request as JSON, its approval request and
+what became of it, one waiting per invoice, payment or plan), the approval rules `REFUND_ABOVE_LIMIT` and
+`PLAN_CHANGE`, the notification type `HELD_ACTION_FAILED`, and the functions `refund_limit`, `refund_limit_get`,
+`refund_limit_set`, `held_action_ask`, `held_action_waiting`, `held_action_approved`, `held_action_finish` and
+`held_action_list`, with a trigger that marks a held action refused or withdrawn with its request.
+
 **V44** adds searching and exporting the Control Center audit log: the table `audit_exports` (filters, reason, row
 count and the file, kept seven days), indexes on `audit_events` by action, record and actor, and the functions
 `audit_actor`, `audit_search` (which replaces `audit_page`), `audit_export_record`, `audit_export_list`,

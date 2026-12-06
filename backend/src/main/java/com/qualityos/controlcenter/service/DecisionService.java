@@ -1,6 +1,7 @@
 package com.qualityos.controlcenter.service;
 
 import com.qualityos.common.config.CorrelationIdFilter;
+import com.qualityos.common.event.ApprovalDecided;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ErrorCode;
@@ -30,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -47,8 +49,11 @@ public class DecisionService {
     private final JsonMapper json;
     private final PlatformStepUp stepUp;
     private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
 
-    DecisionService(JdbcTemplate jdbc, JsonMapper json, PlatformStepUp stepUp, PlatformTransactionManager transactionManager) {
+    DecisionService(JdbcTemplate jdbc, JsonMapper json, PlatformStepUp stepUp, PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.jdbc = jdbc;
         this.json = json;
         this.stepUp = stepUp;
@@ -90,9 +95,18 @@ public class DecisionService {
                 request.details(), request.departmentId(), request.teamId())))));
     }
 
+    /**
+     * Approving what holds a refund, credit note or plan change carries it out at once, as the approver, so it asks for
+     * the password again first.
+     */
     public Approval decide(UUID id, String decision, String note) {
+        if ("APPROVED".equals(decision) && Boolean.TRUE.equals(tx.execute(state -> jdbc.queryForObject(
+                "SELECT control_center.held_action_waiting(?)", Boolean.class, id)))) {
+            stepUp.require();
+        }
         answer(tx.execute(state -> jdbc.queryForObject("SELECT control_center.approval_decide(?, ?, ?)", String.class,
                 id, decision, note)));
+        events.publishEvent(new ApprovalDecided(id));
         return approval(id);
     }
 

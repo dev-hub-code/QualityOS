@@ -301,6 +301,11 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V44** adds searching and exporting the Control Center audit log: the table `audit_exports` (filters, reason, row
+count and the file, kept seven days), indexes on `audit_events` by action, record and actor, and the functions
+`audit_actor`, `audit_search` (which replaces `audit_page`), `audit_export_record`, `audit_export_list`,
+`audit_export_file` and `audit_export_erase_due`.
+
 **V43** adds approval and a term for privileged roles: the table `role_grants` (a privileged role waiting to be given
 or renewed, with its approval request and outcome), `employee_roles.expires_at`, `warned_days` and `grant_id`, the
 permission `CC_PRIVILEGED_ROLE_APPROVE`, the approval rule `PRIVILEGED_ROLE`, the notification types `ROLE_EXPIRING`

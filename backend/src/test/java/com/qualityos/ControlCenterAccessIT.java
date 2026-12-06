@@ -289,7 +289,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 "access_review_start", "account_sign_out", "analytics_export_erase_due", "analytics_export_file",
                 "analytics_export_list", "analytics_export_record", "approval_create", "approval_decide",
                 "approval_get", "approval_page", "approval_rule_list", "approval_rule_save", "approval_withdraw",
-                "approver_permissions", "attendance_check", "attendance_correct", "attendance_month", "audit_page",
+                "approver_permissions", "attendance_check", "attendance_correct", "attendance_month", "audit_export_erase_due", "audit_export_file", "audit_export_list", "audit_export_record", "audit_search",
                 "candidate_activity_of", "candidate_add", "candidate_change", "candidate_erase_due", "candidate_get",
                 "candidate_make_employee", "candidate_move", "candidate_page", "candidate_resume_get",
                 "candidate_resume_set", "ceiling_review_decide", "ceiling_review_list", "dataset_access_close",
@@ -354,7 +354,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
             for (String call : List.of(
                     "SELECT control_center.role_create('X1', 'X', NULL, ARRAY['PLATFORM_PLAN_VIEW'], 'r', NULL, NULL)",
                     "SELECT control_center.role_change(gen_random_uuid(), 0, 'X', NULL, true, '{}', 'r', NULL, NULL)",
-                    "SELECT * FROM control_center.role_list()", "SELECT * FROM control_center.audit_page(1, 0)",
+                    "SELECT * FROM control_center.role_list()", "SELECT * FROM control_center.audit_search(NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0)",
                     "SELECT * FROM control_center.permission_list()", "SELECT control_center.roles_of(gen_random_uuid())",
                     "SELECT platform_operator_change('" + session.userId() + "', ARRAY['SUPER_ADMIN'], NULL, true)",
                     "SELECT platform_invite(gen_random_uuid(), 'x@example.com', 'SUPER_ADMIN', NULL, 'h')")) {

@@ -428,7 +428,10 @@ Under `/api/v1/control-center`. A change needs the password again, like the crit
 | `GET /roles/privileged-holders` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles held for 90 days (`id`, `expiresAt`) and those waiting to be given (`id` null), each with any waiting approval (`waitingKind: GRANT\|RENEW`, `waitingApprovalId`, `waitingApproval`). Empty for anyone but a Super Admin |
 | `POST /roles/privileged-holders/{assignmentId}/renew` | `CC_ROLE_MANAGE`, a Super Admin, password again | `{ reason }`: asks another Super Admin to approve 90 days more from approval. 409 while one waits; 403 for one's own |
 | `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given, with `privileged` when holding it makes a role privileged |
-| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | Changes to roles and to the organisation, with the department: `page`, `size` up to 100 |
+| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | The Control Center's own log, newest first, with the department: `page`, `size` up to 100. Filters `actor` (part of an email or name, or `system`), `action` (its start), `entityType`, `entityId` (exact), `departmentId`, `from` and `to` (days in India time, both included). `actor` is `System` for what a job did |
+| `POST /audit-logs/exports` | `PLATFORM_AUDIT_VIEW`, password again | The same filters and a `reason`: a CSV of up to 50,000 entries (422 above that), kept seven days. 201 with the export. Audited as `AUDIT_EXPORTED` |
+| `GET /audit-logs/exports` | `PLATFORM_AUDIT_VIEW` | One's own exports, a Super Admin's everyone's: `filters`, `reason`, `rowCount`, `fileName`, `expiresAt`, `available`, `mine` |
+| `GET /audit-logs/exports/{id}/file` | `PLATFORM_AUDIT_VIEW` | The CSV, only for whoever exported it and only while kept; 404 otherwise |
 
 `PUT /api/v1/platform/operators/{id}` takes `roles`, the codes of every role to hold. Left out, they stay as they are.
 `role`, for one only, still works.

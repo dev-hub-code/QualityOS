@@ -2,7 +2,8 @@
 
 Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d (V38 and V39) and 4e (V40 and V41) are
 built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (V42, a leaver's open work handed over)
-and 5b (V43, privileged roles approved by a second Super Admin and held for 90 days) are built; 5c (audit log search and export) and 5d (approvals for
+5b (V43, privileged roles approved by a second Super Admin and held for 90 days) and 5c (V44, the Control Center
+audit log searched and exported) are built; 5d (approvals for
 refunds, plan changes and role grants) are proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
@@ -453,6 +454,19 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 5c
+
+- **A page for the Control Center's own audit log** (owner's decision of 4 December 2026), **Control Center audit**,
+  for `PLATFORM_AUDIT_VIEW`: roles, people, approvals, handovers, targets and settings. Until now it had an endpoint but
+  no page. The platform's audit log of what operators did to organisations stays as it was.
+- **Filters:** who acted (part of an email or name, or `system` for what a job did), the action (by its start, so
+  `PRIVILEGED_ROLE` finds every step), the record type and id, the department, and days from and to, in India time.
+- **Export to CSV:** what the filters find, up to 50,000 entries, with a reason and the password again. It is audited
+  (`AUDIT_EXPORTED`), and its file is kept for seven days for whoever made it, then erased by the daily export-retention
+  job; the record of the export stays. A Super Admin sees everyone's exports, not their files. Cells that a spreadsheet
+  would read as a formula are prefixed with an apostrophe.
+- Not built: a reason for exporting the platform's audit log, which downloads at once and is logged, as before.
 
 ## As built in 5b
 

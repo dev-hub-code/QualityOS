@@ -363,6 +363,14 @@ Shows operator actions on the platform and on subscriptions, invoices, payments 
 own activity stays out of it. Rows cannot be changed or deleted by the application. Values whose names suggest secrets, tax numbers
 or bank details are replaced with `[hidden]` when shown or exported, and each export is itself logged.
 
+## Control Center audit
+
+**Control Center audit** shows what was done inside the Control Center: roles given and taken away, people's changes,
+approvals, handovers, targets and settings. "System" is a job, such as one ending a privileged role after its 90 days.
+Narrow it by who, action (the start of it is enough, such as `PRIVILEGED_ROLE`), record, department and dates. **Export
+CSV** exports what the filters find, with a reason and the password again; the export is itself logged, and its file is
+kept for you for seven days under **Exports**.
+
 ## Notifications, email and jobs
 
 - Notifications lists billing notices only. Quality notifications stay private to each organisation.

@@ -412,7 +412,8 @@ test("a critical action asks for the password again, continues, and shows in the
   await other.close();
 
   await page.goto("/platform/operators");
-  await expect(page.getByRole("row", { name: email })).toBeVisible();
+  // Every operator is one row, and local databases keep those of earlier runs: give the list time to draw.
+  await expect(page.getByRole("row", { name: email })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Add operator" }).click();
   await page.getByLabel("Email of an existing, confirmed account").fill(colleague);
   await page.getByLabel("Role").selectOption("SUPPORT_MANAGER");
@@ -424,7 +425,7 @@ test("a critical action asks for the password again, continues, and shows in the
   await expect(page.getByRole("alert").filter({ hasText: "That password is not right." })).toBeVisible();
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("row", { name: colleague })).toContainText("Support");
+  await expect(page.getByRole("row", { name: colleague })).toContainText("Support", { timeout: 20_000 });
 
   // Listed by email, and the colleague's row also names who added them.
   await page.getByRole("row", { name: email }).last().getByRole("link", { name: "Activity" }).click();

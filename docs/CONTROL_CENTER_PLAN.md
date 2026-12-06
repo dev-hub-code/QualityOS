@@ -1,7 +1,9 @@
 # Control Center: assessment and plan
 
 Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d (V38 and V39) and 4e (V40 and V41) are
-built: slice 4 is complete.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (V42, a leaver's open work handed over)
+is built; 5b (privileged roles approved and time-limited), 5c (audit log search and export) and 5d (approvals for
+refunds, plan changes and role grants) are proposed.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -258,7 +260,7 @@ is separate and protected.
 - Task files are stored under `control-center/`, apart from every customer's, checked by content (the same types as customers'
   documents), and only for those on or managing the task. A removed file is hidden and kept. Every change, move, assignment, comment
   and file is in the task's history.
-- Not built: due-date reminders. Approvals and escalation came in 2b, notifications in 2c.
+- Not built here: due-date reminders, which came in 4a. Approvals and escalation came in 2b, notifications in 2c.
 
 ## As built in 2b
 
@@ -281,7 +283,8 @@ is separate and protected.
   first assignee, else whoever started it), otherwise to the department's head, never to the person themselves. With neither,
   it is still recorded, to nobody. Whoever it goes to may read the request or task, and marks it seen. Seeded: approvals after
   48 hours, tasks 24 hours late.
-- Not built: escalating again to the next level, and approvals that gate existing actions.
+- Not built here: escalating again to the next level, which came in 4a, and approvals that gate existing actions
+  (proposed as 5d).
 
 ## As built in 2c
 
@@ -299,7 +302,7 @@ is separate and protected.
   `/platform/inbox`. Each person turns email off type by type; it is on by default. A job every minute sends what is due, holds
   each batch for ten minutes so two instances never send one twice, tries again after 5, 30 and 120 minutes, and skips anyone who
   has since lost access. Emails go from the staff organisation and are logged with the other emails.
-- Not built: a live stream for the Control Center bell, daily digests, and due-date reminders.
+- Not built: a live stream for the Control Center bell, and daily digests. Due-date reminders came in 4a.
 
 ## As built in 3a-2
 
@@ -342,7 +345,8 @@ is separate and protected.
   `CC_TICKET_ASSIGN`. Three notification types join: a ticket given to me, a customer's reply on my ticket, a missed target.
 - `CC_SLA_MANAGE` (Support Manager) changes service levels, hours and holidays, with the password again and a reason; each
   change is audited. Changes apply to clocks from then on: due times already set do not move.
-- Not built: categories edited in the app, and escalating a missed target into Escalations. The knowledge base came in 3a-2.
+- Not built: categories edited in the app. Escalating a missed target into Escalations came in 4a, the knowledge base
+  in 3a-2.
 
 ## As built in 3b
 
@@ -449,6 +453,20 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 5a
+
+- **Open work** (owner's decision of 4 December 2026, from the gap analysis): an employee's page shows, to whoever
+  manages them, the work still theirs: tasks they have, tickets assigned to them, leads and deals they own,
+  vulnerabilities and incidents they own, openings they hire for, interviews they are to give, and escalations waiting
+  on them.
+- **Handing over:** each kind goes to one person at a time, with a reason and the password again: tickets only to
+  someone working on support, leads and deals to someone in sales, vulnerabilities and incidents to someone in security,
+  the rest to anyone still here who can sign in. Each item's own history says so, the new holder is told
+  (`WORK_HANDED_OVER`), and the handover is audited. It can be used for someone away, too.
+- **Leaving:** an employee is not marked as left while any open work is theirs (as before, also not while they can sign
+  in, have reports, or head a department or lead a team).
+- Not handed over: approvals someone asked for (they are decided as usual), and records they made, which stay theirs.
 
 ## As built in 4e-1
 

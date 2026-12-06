@@ -40,6 +40,18 @@ public final class AccessDtos {
             String roleName, String scope, String grantedBy, Instant grantedAt, Instant flaggedAt) {
     }
 
+    /**
+     * A privileged role held for a time, or waiting to be given. {@code id}, {@code grantedAt} and {@code expiresAt} are
+     * null for one waiting to be given; {@code waitingKind} is GRANT or RENEW while an approval waits.
+     */
+    public record PrivilegedRoleItem(UUID id, UUID employeeId, String employeeName, String roleCode, String roleName,
+            String scope, Instant grantedAt, Instant expiresAt, String waitingKind, UUID waitingApprovalId,
+            String waitingApproval) {
+    }
+
+    public record RenewRequest(@NotBlank @Size(max = 500) String reason) {
+    }
+
     public record CeilingDecisionRequest(@NotNull @Pattern(regexp = "KEEP|REMOVE") String decision,
             @NotBlank @Size(max = 500) String reason) {
     }

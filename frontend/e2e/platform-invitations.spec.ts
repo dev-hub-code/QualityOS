@@ -3,7 +3,7 @@ import { PASSWORD, signUp, unique } from "./helpers";
 import { linkFromEmail } from "./mail";
 import { makePlatformAdmin } from "./operators";
 
-test("a Super Admin invites someone to Finance, gives them a second role, and removes them", async ({ page, browser }) => {
+test("a Super Admin invites someone to Support, gives them a second role, and removes them", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const root = `root-${unique()}@example.com`;
   await signUp(page, root);
@@ -13,12 +13,12 @@ test("a Super Admin invites someone to Finance, gives them a second role, and re
   const email = `finance-${unique()}@example.com`;
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Role").selectOption("BILLING_ADMIN");
+  await dialog.getByLabel("Role").selectOption("SUPPORT_MANAGER");
   await dialog.getByLabel("Email").fill(email);
-  await dialog.getByLabel("Reason").fill("Joining Finance");
+  await dialog.getByLabel("Reason").fill("Joining Support");
   await dialog.getByRole("button", { name: "Save" }).click();
   const row = page.getByRole("row").filter({ hasText: email });
-  await expect(row).toContainText("Finance");
+  await expect(row).toContainText("Support Manager");
   // The buttons of a row are inside its card, not cut off by it.
   const button = (await row.getByRole("button", { name: "Withdraw" }).boundingBox())!;
   const main = (await page.getByRole("main").boundingBox())!;
@@ -28,7 +28,7 @@ test("a Super Admin invites someone to Finance, gives them a second role, and re
 
   const colleague = await (await browser.newContext()).newPage();
   await colleague.goto(await linkFromEmail(email, "/accept-invitation"));
-  await expect(colleague.getByRole("heading", { name: "Join the ProductionOS team (Finance)" })).toBeVisible();
+  await expect(colleague.getByRole("heading", { name: "Join the ProductionOS team (Support Manager)" })).toBeVisible();
   await colleague.getByLabel("Your name").fill("Meera Shah");
   await colleague.getByLabel("Choose a password").fill(PASSWORD);
   await colleague.getByRole("button", { name: "Accept invitation" }).click();
@@ -38,11 +38,11 @@ test("a Super Admin invites someone to Finance, gives them a second role, and re
 
   await page.reload();
   await row.getByRole("button", { name: "Change roles" }).click();
-  await expect(dialog.getByRole("checkbox", { name: "Finance" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Support Manager" })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "Senior Data Scientist" }).click();
   await dialog.getByLabel("Reason").fill("Promoted");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(row).toContainText("Finance, Senior Data Scientist");
+  await expect(row).toContainText("Senior Data Scientist, Support Manager");
   await colleague.goto("/platform/dashboard");
   await expect(colleague.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(colleague.getByText("Your team does not have access")).toHaveCount(0);

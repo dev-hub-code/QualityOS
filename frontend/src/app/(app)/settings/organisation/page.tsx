@@ -1,5 +1,6 @@
 "use client";
 
+import { OrganisationExport } from "@/components/app/organisation-export";
 import { NcrStatusLabelSettings } from "@/components/app/ncr-status-labels";
 import { QualityRulesSettings } from "@/components/app/quality-rules";
 import { ReviewPolicySettings } from "@/components/app/review-policy";
@@ -25,6 +26,7 @@ export default function OrganisationSettingsPage() {
       <QualityRulesSettings />
       <NcrStatusLabelSettings />
       <SupportAccessSettings />
+      {canManage && <OrganisationExport />}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import com.qualityos.common.exception.QualityOsException;
 import com.qualityos.common.exception.ErrorCode;
 import com.qualityos.common.event.ApprovalDecided;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteRequest;
+import com.qualityos.subscription.dto.SubscriptionDtos.ReasonRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.RefundRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.SavePlanRequest;
 import java.math.BigDecimal;
@@ -124,6 +125,8 @@ public class HeldActions {
                     json.readValue(action.payload(), RefundRequest.class)).status().toLowerCase();
             case "PLAN_SAVE" -> "Saved " + platform.savePlanNow(action.subject(),
                     json.readValue(action.payload(), SavePlanRequest.class)).name();
+            case "ORG_CLOSE" -> platform.closeOrganisationNow(action.tenant(),
+                    json.readValue(action.payload(), ReasonRequest.class));
             default -> throw new IllegalStateException("Unknown held action " + action.kind());
         };
     }

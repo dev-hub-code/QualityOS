@@ -136,7 +136,13 @@ public final class SubscriptionDtos {
             OrganisationUsage usage,
             List<InvoiceResponse> invoices,
             List<PaymentResponse> payments,
-            List<OrganisationActivity> activity) {
+            List<OrganisationActivity> activity,
+            Closure closure,
+            boolean mayClose) {
+    }
+
+    /** A closed organisation: why, and when its data is, or was, erased. */
+    public record Closure(Instant closedAt, String reason, Instant eraseAfter, Instant erasedAt) {
     }
 
     public record PlanShare(String name, long count) {

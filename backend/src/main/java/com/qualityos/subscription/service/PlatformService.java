@@ -9,7 +9,11 @@ import com.qualityos.subscription.dto.SubscriptionDtos.RefundView;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteResponse;
 import com.qualityos.common.audit.AuditService;
+import com.qualityos.common.config.CorrelationIdFilter;
 import com.qualityos.common.exception.BusinessRuleException;
+import com.qualityos.common.exception.ErrorCode;
+import com.qualityos.common.exception.QualityOsException;
+import com.qualityos.subscription.dto.SubscriptionDtos.ReasonRequest;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.tenant.TenantContext;
@@ -315,7 +319,54 @@ public class PlatformService {
         });
     }
 
-    /** Runs in one transaction with its audit row, in the organisation's own trail. */
+    /**
+     * Closing an organisation waits for a second Super Admin. Once approved, it is closed at once: members are locked out,
+     * the subscription is cancelled, support access ends, and its data is erased 90 days later unless it is reopened.
+     */
+    public Held<String> closeOrganisation(UUID tenant, String reason) {
+        stepUp.require();
+        if (tenant.equals(TenantContext.getCurrentTenantId())) {
+            throw new BusinessRuleException("You cannot close the organisation you are signed in to.");
+        }
+        String status = inside(tenant, () -> jdbc.query("SELECT status FROM tenants WHERE id = ?",
+                (rows, row) -> rows.getString(1), tenant)).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Organisation", tenant.toString()));
+        if ("CLOSED".equals(status)) {
+            throw new ConflictException("This organisation is already closed.");
+        }
+        return hold("ORG_CLOSE", tenant, tenant, null, new ReasonRequest(reason), "Close " + organisationName(tenant)
+                + " and erase its data 90 days later", reason);
+    }
+
+    /** Carries out an approved closing, as the Super Admin who approved it. */
+    public String closeOrganisationNow(UUID tenant, ReasonRequest request) {
+        closure(tx.execute(status -> jdbc.queryForObject("SELECT control_center.organisation_close(?, ?, NULL, ?)",
+                String.class, tenant, request.reason(), MDC.get(CorrelationIdFilter.MDC_KEY))));
+        return "Closed " + organisationName(tenant) + "; its data is erased in 90 days unless it is reopened";
+    }
+
+    /** Until its data is erased, a Super Admin can undo closing it. */
+    public void reopenOrganisation(UUID tenant, String reason) {
+        stepUp.require();
+        closure(tx.execute(status -> jdbc.queryForObject("SELECT control_center.organisation_reopen(?, ?, NULL, ?)",
+                String.class, tenant, reason, MDC.get(CorrelationIdFilter.MDC_KEY))));
+    }
+
+    private static void closure(String outcome) {
+        switch (String.valueOf(outcome)) {
+            case "OK" -> { }
+            case "NOT_SUPER" -> throw new QualityOsException(ErrorCode.FORBIDDEN,
+                    "Only a Super Admin closes or reopens an organisation.");
+            case "REASON" -> throw new BusinessRuleException("Say why, in up to 500 characters.");
+            case "UNKNOWN" -> throw new ResourceNotFoundException("Organisation", "");
+            case "CLOSED" -> throw new ConflictException("This organisation is already closed.");
+            case "NOT_CLOSED" -> throw new ConflictException("This organisation is not closed.");
+            case "ERASED" -> throw new ConflictException("This organisation's data has been erased; it cannot be reopened.");
+            case "OWN" -> throw new BusinessRuleException("You belong to this organisation, so you cannot close it.");
+            default -> throw new IllegalStateException("Unexpected outcome " + outcome);
+        }
+    }
+
     private BigDecimal refundLimit() {
         return tx.execute(status -> jdbc.queryForObject("SELECT control_center.refund_limit()", BigDecimal.class));
     }
@@ -341,6 +392,9 @@ public class PlatformService {
         if ("WAITING".equals(outcome)) {
             throw new ConflictException("Another change to this already waits for approval.");
         }
+        if ("NOT_SUPER".equals(outcome)) {
+            throw new QualityOsException(ErrorCode.FORBIDDEN, "Only a Super Admin closes an organisation.");
+        }
         String[] made = outcome.split(":");
         return Held.waiting(new Held.Waiting(UUID.fromString(made[1]), UUID.fromString(made[2]), made[3], summary));
     }
@@ -358,6 +412,7 @@ public class PlatformService {
         return TenantContext.callAs(tenant, TenantContext.getCurrentUserId(), work);
     }
 
+    /** Runs in one transaction under the organisation, so that its audit row joins the organisation's own trail. */
     private <T> T inside(UUID tenant, Supplier<T> work) {
         UUID admin = TenantContext.getCurrentUserId();
         return TenantContext.callAs(tenant, admin, () -> tx.execute(status -> work.get()));

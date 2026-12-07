@@ -51,6 +51,7 @@ import com.qualityos.subscription.service.PlatformUsage;
 import com.qualityos.subscription.service.PlanCatalogue;
 import com.qualityos.subscription.service.PlatformInsights;
 import com.qualityos.subscription.service.Held;
+import com.qualityos.subscription.service.OrganisationData;
 import com.qualityos.subscription.service.PlatformService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -65,6 +66,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -95,6 +98,7 @@ public class PlatformController {
     private final InvoicePdfRenderer renderer;
     private final PlatformUsage usage;
     private final FeatureCatalogue features;
+    private final OrganisationData organisationData;
 
     PlatformController(
             PlatformService platform,
@@ -102,7 +106,9 @@ public class PlatformController {
             PlanCatalogue catalogue,
             InvoicePdfRenderer renderer,
             PlatformUsage usage,
-            FeatureCatalogue features) {
+            FeatureCatalogue features,
+            OrganisationData organisationData) {
+        this.organisationData = organisationData;
         this.platform = platform;
         this.insights = insights;
         this.catalogue = catalogue;
@@ -489,6 +495,31 @@ public class PlatformController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reactivate(@PathVariable UUID tenantId, @Valid @RequestBody ReasonRequest request) {
         platform.reactivate(tenantId, request.reason());
+    }
+
+    /** Waits for a second Super Admin: 202 with the approval. */
+    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PostMapping("/organisations/{tenantId}/close")
+    public ResponseEntity<ApiResponse<Object>> close(@PathVariable UUID tenantId,
+            @Valid @RequestBody ReasonRequest request) {
+        return answer(platform.closeOrganisation(tenantId, request.reason()), HttpStatus.OK);
+    }
+
+    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PostMapping("/organisations/{tenantId}/reopen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reopen(@PathVariable UUID tenantId, @Valid @RequestBody ReasonRequest request) {
+        platform.reopenOrganisation(tenantId, request.reason());
+    }
+
+    /** Everything the organisation holds, as a ZIP, for a Super Admin, with a reason and the password again. */
+    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PostMapping("/organisations/{tenantId}/export")
+    public void exportOrganisation(@PathVariable UUID tenantId, @Valid @RequestBody ReasonRequest request,
+            HttpServletRequest http, HttpServletResponse response) throws java.io.IOException {
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"organisation-" + tenantId + ".zip\"");
+        organisationData.exportForOperator(tenantId, request.reason(), http.getRemoteAddr(), response.getOutputStream());
     }
 
     @GetMapping("/organisations/{tenantId}/invoices/{invoiceId}")

@@ -14,6 +14,7 @@ import com.qualityos.subscription.dto.SubscriptionDtos.InvoiceFilter;
 import com.qualityos.subscription.dto.SubscriptionDtos.InvoiceList;
 import com.qualityos.subscription.dto.SubscriptionDtos.InvoiceResponse;
 import com.qualityos.subscription.dto.SubscriptionDtos.OrganisationActivity;
+import com.qualityos.subscription.dto.SubscriptionDtos.Closure;
 import com.qualityos.subscription.dto.SubscriptionDtos.OrganisationDetail;
 import com.qualityos.subscription.dto.SubscriptionDtos.OrganisationFilter;
 import com.qualityos.subscription.dto.SubscriptionDtos.OrganisationList;
@@ -74,7 +75,10 @@ public class PlatformInsights {
             SELECT u.email FROM tenant_memberships m JOIN users u ON u.id = m.user_id
             WHERE m.tenant_id = ? ORDER BY m.created_at LIMIT 1
             """;
-    private static final String TENANT = "SELECT created_at, suspended_at, suspension_reason FROM tenants WHERE id = ?";
+    private static final String TENANT = """
+            SELECT created_at, suspended_at, suspension_reason, closed_at, closure_reason, erase_after, erased_at
+            FROM tenants WHERE id = ?
+            """;
     private static final String USAGE = """
             SELECT (SELECT count(*) FROM inspections), (SELECT count(*) FROM non_conformances),
                    (SELECT count(*) FROM corrective_actions),
@@ -318,7 +322,10 @@ public class PlatformInsights {
                     may(Permissions.PLATFORM_USAGE_VIEW) ? usage : null,
                     may(Permissions.PLATFORM_BILLING_VIEW) ? subscriptions.invoices() : List.of(),
                     may(Permissions.PLATFORM_BILLING_VIEW) ? subscriptions.payments() : List.of(),
-                    may(Permissions.PLATFORM_SUPPORT_VIEW) ? activity : List.of()), tenant);
+                    may(Permissions.PLATFORM_SUPPORT_VIEW) ? activity : List.of(),
+                    rows.getTimestamp("closed_at") == null ? null : new Closure(instant(rows, "closed_at"),
+                            rows.getString("closure_reason"), instant(rows, "erase_after"), instant(rows, "erased_at")),
+                    may("CC_ORGANISATION_CLOSE_APPROVE")), tenant);
         });
     }
 

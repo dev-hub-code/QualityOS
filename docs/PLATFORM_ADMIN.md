@@ -363,6 +363,16 @@ Shows operator actions on the platform and on subscriptions, invoices, payments 
 own activity stays out of it. Rows cannot be changed or deleted by the application. Values whose names suggest secrets, tax numbers
 or bank details are replaced with `[hidden]` when shown or exported, and each export is itself logged.
 
+## Closing an organisation
+
+A Super Admin closes an organisation from its page with **Close organisation**, giving a reason and the password
+again. It waits under **Waiting for approval** until a different Super Admin approves it. Once closed, its members
+cannot sign in, its subscription is cancelled and support access ends. Ninety days later its data is erased: everything
+but its invoices, credit notes, payments and refunds, which are kept for tax. Until then **Reopen** undoes it.
+
+**Export data** downloads everything the organisation holds as a ZIP, with a reason and the password again. An
+organisation's own administrators can download the same from **Settings**, under **Your data**, while it is open.
+
 ## Refunds and plan changes that wait
 
 A credit note or refund above the refund limit (₹25,000 to start), and a change to a plan organisations are on, waits

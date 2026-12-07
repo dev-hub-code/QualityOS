@@ -20,7 +20,7 @@ import lombok.Setter;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Tenant extends AuditedEntity {
 
-    public enum Status { ACTIVE, SUSPENDED }
+    public enum Status { ACTIVE, SUSPENDED, CLOSED }
 
     private String name;
     private String legalName;

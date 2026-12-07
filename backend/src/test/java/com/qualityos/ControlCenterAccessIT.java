@@ -310,7 +310,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 "notification_page", "notification_preference_set", "notification_preferences", "notification_read",
                 "notification_unread", "offer_make", "offer_settle", "offers_of", "opening_cancel", "opening_get",
                 "opening_page", "opening_raise", "opportunity_change", "opportunity_create", "opportunity_get",
-                "opportunity_page", "overview", "performance_measure_list", "performance_record_due", "performance_scorecard", "performance_target_save", "performance_targets_of",
+                "opportunity_page", "organisation_close", "organisation_erase", "organisation_erase_due", "organisation_export_profile", "organisation_export_record", "organisation_export_rows", "organisation_export_tables", "organisation_files", "organisation_reopen", "overview", "performance_measure_list", "performance_record_due", "performance_scorecard", "performance_target_save", "performance_targets_of",
                 "performance_units",
                 "permission_list", "pipeline_board", "pipeline_place", "pipeline_record", "pipeline_stage_delete",
                 "pipeline_stage_list", "pipeline_stage_save", "privileged_role_list", "privileged_roles_due", "promotion_check", "promotion_create",

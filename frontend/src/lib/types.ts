@@ -1588,6 +1588,17 @@ export interface OrganisationDetail {
   invoices: Invoice[];
   payments: Payment[];
   activity: { action: string; entityType: string; occurredAt: string }[];
+  /** Set once closed: its data is erased on eraseAfter, unless reopened first. */
+  closure: OrganisationClosure | null;
+  /** Whether the reader may close, reopen and export it: a Super Admin. */
+  mayClose: boolean;
+}
+
+export interface OrganisationClosure {
+  closedAt: string;
+  reason: string;
+  eraseAfter: string;
+  erasedAt: string | null;
 }
 
 export interface Subscription {

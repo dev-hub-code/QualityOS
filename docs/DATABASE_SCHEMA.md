@@ -301,6 +301,16 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V46** adds closing, exporting and erasing an organisation: `tenants.status` may be `CLOSED`, with `closed_at`,
+`closure_reason`, `erase_after` and `erased_at`; the table `control_center.organisation_data_scope` and a policy
+`organisation_data` on every organisation table, which let the owning functions reach one organisation's rows; the
+delete guards on history tables let erasure through; references that form a loop (an audit finding and its
+non-conformance) are checked at the end of a transaction when deferred; the permission `CC_ORGANISATION_CLOSE_APPROVE`,
+the approval rule `ORGANISATION_CLOSURE` and the held action `ORG_CLOSE`; and the functions `organisation_close`,
+`organisation_reopen`, `organisation_tables`, `organisation_export_tables`, `organisation_export_rows`,
+`organisation_export_profile`, `organisation_export_record`, `organisation_files`, `organisation_erase_due` and
+`organisation_erase`.
+
 **V45** adds approval of refunds above a limit and of changes to plans in use: the tables `money_approval_settings`
 (the refund limit, ₹25,000 to start) and `held_actions` (what is held, its request as JSON, its approval request and
 what became of it, one waiting per invoice, payment or plan), the approval rules `REFUND_ABOVE_LIMIT` and

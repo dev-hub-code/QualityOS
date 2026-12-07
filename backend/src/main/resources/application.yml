@@ -180,6 +180,9 @@ qualityos:
     privileged-roles:
       initial-delay: PT5M
       interval: PT15M
+    organisation-erasure:
+      initial-delay: PT20M
+      interval: PT6H
     monitor:
       interval: PT15M
   storage:

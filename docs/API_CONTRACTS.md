@@ -149,6 +149,7 @@ unverified sign-in is off. Local Docker Compose enforces it too. Integration tes
 |---|---|---|
 | `PUT /organizations/{id}` | `TENANT_MANAGE` | The profile: `name`, `legalName`, `gstin`, `industry`, `countryCode`, `timezone`, `currency`, `locale` (always `en-IN`; the app and its email are English only), `address`, `contactPhone` (optional, digits with an optional `+`, spaces, brackets or dashes, 6 to 20 characters), `version`. The Control Center's organisation page shows the contact number |
 | `GET /organizations/current/settings` | Any member | `singlePersonReview`, `selfReviewInEffect`, `activeMembers`, `capaRequiredFrom`, `effectivenessRequiredFrom`, `actionEvidenceRequired`, `capaEscalationDays`, `version` (null until first saved) |
+| `GET /organizations/current/export` | `TENANT_MANAGE` | A ZIP of everything the organisation holds: `organisation.json` (the organisation and its members), `data/<table>.json` for each kind of record it has, and `files/` with its attachments. Password and key hashes, tokens and sealed values are left out. Audited as `ORGANIZATION_EXPORTED` |
 | `GET /organizations/current/logo` | Any member | The organisation's logo as `image/png` or `image/jpeg`, with an `ETag` (a matching `If-None-Match` is `304`) and `nosniff`. `404` when there is none |
 | `POST /organizations/current/logo` | `TENANT_MANAGE` | Multipart `file`, up to 256 KB. Only PNG and JPEG are taken, recognised by their content whatever name or type is claimed, so an SVG is `422`. Replaces any earlier logo. Returns `contentType`, `sizeBytes`, `updatedAt`. Every email for the organisation then shows it, attached inline as `cid:logo`; account emails carry none. Its PDF reports show it at the top, embedded; invoices, which ProductionOS issues, do not. Audited as `ORGANIZATION_LOGO_UPDATED` |
 | `DELETE /organizations/current/logo` | `TENANT_MANAGE` | `204`. Audited as `ORGANIZATION_LOGO_REMOVED` |
@@ -394,6 +395,10 @@ choice of organisation, and the work runs under that organisation's tenant conte
 | POST | `/api/v1/platform/organisations/{id}/trial/end` | Ends a running trial, so grace starts now. Needs `reason` |
 | POST | `/api/v1/platform/organisations/{id}/cancel`, `/resume` | Needs `reason` |
 | POST | `/api/v1/platform/organisations/{id}/suspend`, `/reactivate` | Needs `reason`. 204. Records are untouched |
+| POST | `/api/v1/platform/organisations/{id}/close` | Super Admin, with `reason` and the password again. Waits for a second Super Admin: `202` with `heldActionId`, `approvalId`, `approval` and `summary`; `403` for anyone else, `409` when it is closed or a closing already waits |
+| POST | `/api/v1/platform/organisations/{id}/reopen` | Super Admin, with `reason` and the password again. 204; `409` when it is not closed or its data was erased |
+| POST | `/api/v1/platform/organisations/{id}/export` | Super Admin, with `reason` and the password again. A ZIP of everything the organisation holds, secrets left out. Audited as `ORGANISATION_EXPORTED` |
+| GET | `/api/v1/platform/organisations/{id}` | Also `closure` (`closedAt`, `reason`, `eraseAfter`, `erasedAt`), null when open, and `mayClose` |
 | GET | `/api/v1/platform/organisations/{id}/invoices/{invoiceId}`, `/pdf` | One invoice with its GST detail, or its PDF |
 | GET | `/api/v1/platform/invoices` | `q`, `status`, `overdue`, `from`, `to`, `min`, `max`, `page`, `size`. Includes paid and outstanding |
 | GET | `/api/v1/platform/invoices/export` | The same filters as CSV, up to 5,000 rows. Leaves an audit event |

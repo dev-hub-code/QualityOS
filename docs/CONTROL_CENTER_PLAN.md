@@ -4,7 +4,8 @@ Status: **slices 1a to 3e and 4a (V19 to V35), 4b (V36), 4c (V37), 4d (V38 and V
 built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (V42, a leaver's open work handed over)
 5b (V43, privileged roles approved by a second Super Admin and held for 90 days), 5c (V44, the Control Center
 audit log searched and exported) and 5d (V45, refunds above a limit and changes to plans in use approved by a second
-person) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+person) are built. Slice 6 closes the gaps found on 7 December 2026: 6a (V46, closing an organisation, exporting all
+it holds and erasing it 90 days later) is built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -454,6 +455,32 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 6a
+
+- **Closing an organisation** (owner's decisions of 7 December 2026). A Super Admin closes it with a reason and the
+  password again; it waits until a different Super Admin approves (rule `ORGANISATION_CLOSURE`, decided only by Super
+  Admins, using the 5d hold). Once approved it is closed at once: every member is locked out as with a suspension, the
+  subscription is cancelled and support access ends. A Super Admin can reopen it until its data is erased.
+- **Erasure 90 days after closing.** The job `organisation-erasure` (every 6 hours) erases everything the
+  organisation holds, its attached files and report exports included, except its billing records: subscription,
+  invoices, credit notes, payments, refunds and gateway orders, with its name, GSTIN and address, which tax law keeps
+  for about six years. Its support tickets go too, with Support's own records about them. Members who belong to no other
+  organisation and are not the company's own people are anonymised and signed out everywhere. The erasure is recorded
+  as `ORGANISATION_ERASED` with what it removed.
+- **Export.** Whoever manages an organisation (`TENANT_MANAGE`) downloads all its data from Settings, at any time while
+  it is open; a Super Admin exports it from the Control Center with a reason and the password again, including while
+  it is closed and not yet erased. A ZIP of the organisation and its members, a JSON file for each kind of record and
+  the attached files; password and key hashes, tokens and sealed values are left out. Audited in the organisation's log
+  (`ORGANIZATION_EXPORTED`) or the Control Center's (`ORGANISATION_EXPORTED`).
+- **How erasure reaches everything.** Every organisation table has a policy that lets the database owner reach one
+  organisation's rows while a function has that organisation in scope, and nobody else. History that refuses deletion
+  lets erasure through, references between records that point at each other are checked at the end, and the tables are
+  emptied children first. Tests fail if a later migration adds a guard, a loop of references or an outside reference
+  that erasure would not handle. Before release it was run, and rolled back, on all 2,375 organisations of a local
+  database: all erased, none left with a row, their billing kept.
+- Not built: the owner closing their own organisation, and an owner's export once it is closed (a Super Admin exports it
+  for them).
 
 ## As built in 5d
 

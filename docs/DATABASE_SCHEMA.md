@@ -301,6 +301,12 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V50** adds customers' ratings of resolved support requests: `control_center.ticket_ratings` (1 to 5, a comment, who
+rated and when; it goes with the ticket); the notification type `TICKET_POOR_RATING`; Support's measure `SATISFIED`;
+the Support dataset's columns `rating` and `ratingComment`; the functions `customer_support_rating`,
+`customer_support_rate` and `control_center.support_ticket_rating`; and `performance_compute` again, with the new
+measure.
+
 **V49** adds customer health: `control_center.customer_health` (each paying organisation's level, reasons, since when,
 and who follows it up, with a note) and `control_center.customer_health_months` (the level at each month's end, for
 the Usage dataset's new columns `health` and `healthReasons`); an index on `refresh_tokens (tenant_id, created_at)`;

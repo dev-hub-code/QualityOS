@@ -6,7 +6,7 @@ built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (
 audit log searched and exported) and 5d (V45, refunds above a limit and changes to plans in use approved by a second
 person) are built. Slice 6 closes the gaps found on 7 December 2026: 6a (V46, closing an organisation, exporting all
 it holds and erasing it 90 days later) and 6b (V47, a month's GSTR-1 files, the state of a buyer without a GSTIN, and
-one platform-wide invoice number series) 6c (V48, the Operators page searched and paged on the server) and 6d (V49, customer health) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+one platform-wide invoice number series) 6c (V48, the Operators page searched and paged on the server) 6d (V49, customer health) and 6e (V50, customers rate resolved requests) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -456,6 +456,20 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 6e
+
+- **Customers rate a resolved request** (owner's decisions of 7 December 2026). Once Support resolves a request, the
+  notice and email to whoever raised it ask for a rating, and the request's page offers 1 (Very poor) to 5 (Very good)
+  with an optional comment. Whoever may follow the request rates it; the rating may be changed for 14 days after it
+  was resolved and is then kept as given. Audited in the organisation's log as `SUPPORT_TICKET_RATED`.
+- **A poor rating** (1 or 2) tells whoever had the ticket and everyone who gives tickets out (`CC_TICKET_ASSIGN`), in
+  their inbox (`TICKET_POOR_RATING`), once each time a rating falls to poor. The ticket stays resolved; a lead decides
+  whether to reopen it.
+- **Shown** on the ticket in the Control Center (`PLATFORM_SUPPORT_VIEW`); in the Support dataset as **Rating** and
+  **Rating comment**; and as Support's measure **Satisfied customers**, the share of the month's ratings that are 4 or
+  5, on Department performance, where it can have a target.
+- Not built: ratings of tickets Support opened itself, a survey by email link without signing in, and NPS.
 
 ## As built in 6d
 

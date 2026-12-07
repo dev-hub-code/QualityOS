@@ -61,6 +61,8 @@ class EndpointAuthorizationIT extends AbstractIntegrationTest {
             "GET /api/v1/support/tickets/{id}/messages",
             "POST /api/v1/support/tickets",
             "POST /api/v1/support/tickets/{id}/replies",
+            "GET /api/v1/support/tickets/{id}/rating",
+            "PUT /api/v1/support/tickets/{id}/rating",
             // Any member reads the help articles support publishes for customers; nothing else of the knowledge base.
             "GET /api/v1/support/articles",
             "GET /api/v1/support/articles/{id}",

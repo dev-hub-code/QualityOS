@@ -18,6 +18,7 @@ import com.qualityos.controlcenter.dto.SupportDtos.SlaPolicy;
 import com.qualityos.controlcenter.dto.SupportDtos.SlaPolicyRequest;
 import com.qualityos.controlcenter.dto.SupportDtos.Ticket;
 import com.qualityos.controlcenter.dto.SupportDtos.TicketEntry;
+import com.qualityos.controlcenter.dto.SupportDtos.TicketRating;
 import com.qualityos.controlcenter.dto.SupportDtos.TriageRequest;
 import com.qualityos.controlcenter.dto.SupportDtos.WorkingDay;
 import com.qualityos.subscription.service.PlatformStepUp;
@@ -95,6 +96,16 @@ public class SupportDeskService {
         return tx.execute(state -> jdbc.query("SELECT * FROM control_center.support_ticket_activity(?)", (rows, row) ->
                 new Activity(rows.getString("kind"), rows.getString("actor"),
                         json.readValue(rows.getString("detail"), Map.class), instant(rows, "created_at")), id));
+    }
+
+    /** The customer's rating, or null when there is none. */
+    public TicketRating rating(UUID id) {
+        ticket(id);
+        List<TicketRating> found = tx.execute(state -> jdbc.query(
+                "SELECT * FROM control_center.support_ticket_rating(?)", (rows, row) -> new TicketRating(
+                        rows.getInt("score"), rows.getString("comment"), rows.getString("rated_by"),
+                        instant(rows, "rated_at"), instant(rows, "changed_at")), id));
+        return found == null || found.isEmpty() ? null : found.getFirst();
     }
 
     public List<Category> categories() {

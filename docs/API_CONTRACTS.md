@@ -530,6 +530,7 @@ ISO instants; targets are working minutes.
 | `GET /api/v1/control-center/support/tickets?view=MINE\|UNASSIGNED\|ALL&search=&status=&priority=&category=&breached=&tenantId=&page=&size=` | `PLATFORM_SUPPORT_VIEW` | The queue: running tickets first, soonest due first |
 | `GET /api/v1/control-center/support/tickets/{id}` | `PLATFORM_SUPPORT_VIEW` | One ticket with its triage, assignee and `sla` |
 | `GET /api/v1/control-center/support/tickets/{id}/activity` | `PLATFORM_SUPPORT_VIEW` | Triage, assignment and missed targets |
+| `GET /api/v1/control-center/support/tickets/{id}/rating` | `PLATFORM_SUPPORT_VIEW` | The customer's rating: `score` (1–5), `comment`, `ratedBy`, `ratedAt`, `changedAt`; `null` data when there is none |
 | `PUT /api/v1/control-center/support/tickets/{id}/triage` | `PLATFORM_SUPPORT_WORK` | `{ version, category, priority, severity }`; 409 when stale |
 | `PUT /api/v1/control-center/support/tickets/{id}/assignee` | `PLATFORM_SUPPORT_WORK` | `{ employeeId }` or `{}` for nobody; others' tickets need `CC_TICKET_ASSIGN` (403) |
 | `GET /api/v1/control-center/support/categories` | `PLATFORM_SUPPORT_VIEW` | Categories |
@@ -846,6 +847,8 @@ may be sent again after `POST /reauthenticate`.
 | `GET /api/v1/platform-notices` | Any member, not `PLATFORM_ADMIN` | Maintenance state, support email and today's announcements |
 | `GET`, `POST /api/v1/support/tickets` | Any member | The caller's own requests, or all of the organisation's with `TENANT_MANAGE`. `POST` takes `subject`, `message` and returns `id` |
 | `GET /api/v1/support/tickets/{id}`, `GET .../{id}/messages` | Any member who can see it | The request, and its messages and support's replies. Internal notes never appear. Unknown or someone else's is `404` |
+| `GET /api/v1/support/tickets/{id}/rating` | Any member who can see it | `score` and `comment` (or null), `ratedAt`, `changeUntil` (14 days after it was resolved; null while not resolved) and `canRate` |
+| `PUT /api/v1/support/tickets/{id}/rating` | Any member who can see it | `score` 1–5, `comment` up to 2,000. `422` before it is resolved or more than 14 days after. A 1 or 2 tells whoever had it and Support's leads |
 | `POST /api/v1/support/tickets/{id}/replies` | Any member who can see it | `body`. Reopens a ticket that was waiting for the customer or resolved. A closed one is `422` |
 | `GET /api/v1/platform/settings` | | Read settings |
 | `PUT /api/v1/platform/settings` | `PLATFORM_SETTINGS_MANAGE`, password | Save, with `version` and `reason` |

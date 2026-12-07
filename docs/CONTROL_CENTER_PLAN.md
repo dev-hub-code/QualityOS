@@ -5,7 +5,8 @@ built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (
 5b (V43, privileged roles approved by a second Super Admin and held for 90 days), 5c (V44, the Control Center
 audit log searched and exported) and 5d (V45, refunds above a limit and changes to plans in use approved by a second
 person) are built. Slice 6 closes the gaps found on 7 December 2026: 6a (V46, closing an organisation, exporting all
-it holds and erasing it 90 days later) is built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+it holds and erasing it 90 days later) and 6b (V47, a month's GSTR-1 files, the state of a buyer without a GSTIN, and
+one platform-wide invoice number series) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -455,6 +456,24 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 6b
+
+- **GSTR-1 export** (owner's decisions of 7 December 2026). Finance chooses a month on **Invoices** and downloads a
+  ZIP: `b2b`, `b2cl`, `b2cs`, `cdnr`, `cdnur`, `hsn(b2b)`, `hsn(b2c)` and `docs`, in the CSV layout of the GSTR-1
+  offline tool, a `register` of every invoice and credit note with the table it went to, a `review` list of what was
+  left out or would be refused, and a README. B2C Large is an inter-state invoice above Rs 1,00,000 to a buyer without a
+  GSTIN; B2C Small is one line for each place of supply and rate, less the month's credit notes on such invoices.
+  Needs `PLATFORM_BILLING_VIEW`; audited as `GST_RETURN_EXPORTED`. Finance checks the files against the tool's current
+  version and an accountant confirms the return.
+- **Place of supply without a GSTIN.** An organisation gives its state in Settings. A buyer's GSTIN decides the place of
+  supply; without one, the state given; with neither, the seller's own state, as the law has it when no address is on
+  record. Invoices issued before keep what they had; those the return cannot take are listed in `review`.
+- **One number series.** GST asks one seller to number its invoices uniquely within a financial year. Invoices were
+  numbered by each organisation, so many shared a number. From V47 invoices and credit notes take the next number in
+  one platform series a financial year (April to March, in India's time): `BILL-2627-000001`, `CN-2627-000001`, at
+  most 16 characters. Numbers issued before stay; the return lists those that repeat.
+- Not covered: exemptions, SEZ supplies, exports, reverse charge, amendments and advances; filing itself.
 
 ## As built in 6a
 

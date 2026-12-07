@@ -1,6 +1,7 @@
 package com.qualityos.organization.service;
 
 import com.qualityos.common.audit.AuditService;
+import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.tenant.TenantContext;
@@ -23,8 +24,10 @@ public class OrganizationService {
     private final TenantRepository tenants;
     private final OrganizationMapper mapper;
     private final AuditService audit;
+    private final IndiaPlaces places;
 
-    OrganizationService(TenantRepository tenants, OrganizationMapper mapper, AuditService audit) {
+    OrganizationService(TenantRepository tenants, OrganizationMapper mapper, AuditService audit, IndiaPlaces places) {
+        this.places = places;
         this.tenants = tenants;
         this.mapper = mapper;
         this.audit = audit;
@@ -64,6 +67,12 @@ public class OrganizationService {
         tenant.setLocale(request.locale());
         tenant.setAddress(request.address());
         tenant.setContactPhone(StringUtils.hasText(request.contactPhone()) ? request.contactPhone().trim() : null);
+        String state = StringUtils.hasText(request.stateCode()) ? request.stateCode() : null;
+        if (state != null) {
+            String name = places.nameOf(state).orElseThrow(() -> new BusinessRuleException("Choose a state."));
+            places.requireGstinInState(tenant.getGstin(), name);
+        }
+        tenant.setStateCode(state);
         if (tenant.getOnboardedAt() == null) {
             tenant.setOnboardedAt(Instant.now());
         }
@@ -116,6 +125,7 @@ public class OrganizationService {
         return Map.of(
                 "name", tenant.getName(),
                 "gstin", String.valueOf(tenant.getGstin()),
+                "stateCode", String.valueOf(tenant.getStateCode()),
                 "timezone", tenant.getTimezone(),
                 "currency", tenant.getCurrency());
     }

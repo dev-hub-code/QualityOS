@@ -14,6 +14,7 @@ public record OrganizationResponse(
         String locale,
         String address,
         String contactPhone,
+        String stateCode,
         boolean onboarded,
         long version) {
 }

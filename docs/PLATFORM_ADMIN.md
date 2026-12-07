@@ -515,9 +515,16 @@ From this release, an invoice stores its tax treatment when issued, by comparing
 |---|---|
 | Same state | CGST and SGST, half each |
 | Different states | IGST |
-| Either GSTIN missing | One GST line, and the treatment stays undetermined |
+| Buyer without a GSTIN | The state they gave in Settings decides; with none given, the seller's state |
+| Seller's GSTIN not set | One GST line, and the treatment stays undetermined |
 
-It does not handle exemptions, SEZ supplies, exports or an unregistered buyer's place of supply. Invoices issued earlier keep their single GST line. Set `BILLING_SELLER_GSTIN` and `BILLING_SAC_CODE` once an accountant has confirmed them.
+It does not handle exemptions, SEZ supplies or exports. Invoices issued earlier keep what they had. Set `BILLING_SELLER_GSTIN` and `BILLING_SAC_CODE` once an accountant has confirmed them.
+
+Invoices and credit notes are numbered in one series for the whole platform each financial year, `BILL-2627-000001` and `CN-2627-000001`, as GST asks of one seller. Numbers issued before this release were counted by each organisation and repeat.
+
+### The monthly GST return
+
+On **Invoices**, choose the month under **GST return for** and **Download GSTR-1 files**. The ZIP holds a CSV for each GSTR-1 table in the offline tool's layout, a register of every invoice and credit note, and `review.csv`: what was left out (no tax split, cancelled) or would be refused (a repeated number, no SAC code). Import the tables into the current offline tool, check the review list, and have an accountant confirm the return before filing.
 
 ## Features
 

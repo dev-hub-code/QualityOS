@@ -13,6 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
+import { today } from "@/lib/dates";
+import { gstReturnPath, returnMonth } from "@/lib/gst-return";
 import type { Invoice, InvoiceList, PlatformInvoice } from "@/lib/types";
 
 const PAGE_SIZE = 25;
@@ -73,6 +75,7 @@ export default function PlatformInvoicesPage() {
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState<PlatformInvoice | null>(null);
   const [paying, setPaying] = useState<PlatformInvoice | null>(null);
+  const [gstMonth, setGstMonth] = useState(() => returnMonth(today()));
   const chosen = new URLSearchParams(Object.entries(filter).filter(([, value]) => value)).toString();
   const path = `/platform/invoices?${chosen}${chosen ? "&" : ""}page=${page}&size=${PAGE_SIZE}`;
   const { data, error } = useQuery({
@@ -102,6 +105,29 @@ export default function PlatformInvoicesPage() {
           Export CSV
         </a>
       </PageHeader>
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border p-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="gst-month">GST return for</Label>
+          <Input
+            id="gst-month"
+            type="month"
+            value={gstMonth}
+            max={today().slice(0, 7)}
+            onChange={(event) => setGstMonth(event.target.value)}
+          />
+        </div>
+        <a
+          className={buttonVariants({ variant: "outline" })}
+          href={gstMonth ? gstReturnPath(gstMonth) : undefined}
+          aria-disabled={!gstMonth}
+        >
+          Download GSTR-1 files
+        </a>
+        <p className="max-w-xl text-xs text-muted-foreground">
+          The month&apos;s invoices and credit notes in the GSTR-1 offline tool&apos;s layout, with a register and a list of
+          what to check before filing. Have an accountant confirm the return.
+        </p>
+      </div>
       <div className="flex flex-wrap items-end gap-3">
         {box("q", "Invoice or organisation")}
         <div className="space-y-1.5">

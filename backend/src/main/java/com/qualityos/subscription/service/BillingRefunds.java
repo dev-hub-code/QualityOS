@@ -10,7 +10,6 @@ import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.mail.EmailContent;
 import com.qualityos.common.mail.EmailTemplate;
-import com.qualityos.common.persistence.DocumentNumberService;
 import com.qualityos.identity.service.TenantAccessService;
 import com.qualityos.notification.service.NotificationService;
 import com.qualityos.notification.service.NotificationType;
@@ -63,7 +62,7 @@ public class BillingRefunds {
     private final SubscriptionRepository subscriptions;
     private final SubscriptionService billing;
     private final RazorpayClient razorpay;
-    private final DocumentNumberService numbers;
+    private final BillingNumbers numbers;
     private final OrganizationService organizations;
     private final NotificationService notifications;
     private final TenantAccessService access;
@@ -86,7 +85,7 @@ public class BillingRefunds {
             SubscriptionRepository subscriptions,
             SubscriptionService billing,
             RazorpayClient razorpay,
-            DocumentNumberService numbers,
+            BillingNumbers numbers,
             OrganizationService organizations,
             NotificationService notifications,
             TenantAccessService access,

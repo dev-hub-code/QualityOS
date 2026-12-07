@@ -4,7 +4,11 @@ import com.qualityos.common.audit.AuditService;
 import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.subscription.dto.CustomerSupportDtos.CustomerTicket;
+import com.qualityos.subscription.dto.CustomerSupportDtos.Rating;
 import com.qualityos.subscription.dto.CustomerSupportDtos.SupportMessage;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -68,5 +72,43 @@ public class CustomerSupport {
             case "CLOSED" -> throw new BusinessRuleException("This request is closed. Raise a new one instead.");
             default -> audit.record("SUPPORT_TICKET_REPLIED", ENTITY, id);
         }
+    }
+
+    /** How long after a request was resolved its rating may be given or changed. */
+    public static final Duration RATING_WINDOW = Duration.ofDays(14);
+
+    @Transactional(readOnly = true)
+    public Rating rating(UUID id, boolean all) {
+        List<Rating> found = jdbc.query("SELECT * FROM customer_support_rating(?, ?)", (rows, row) -> {
+            boolean resolved = List.of("RESOLVED", "CLOSED").contains(rows.getString("status"));
+            java.sql.Timestamp resolvedAt = rows.getTimestamp("resolved_at");
+            Instant until = resolved && resolvedAt != null ? resolvedAt.toInstant().plus(RATING_WINDOW) : null;
+            java.sql.Timestamp ratedAt = rows.getTimestamp("rated_at");
+            return new Rating((Integer) rows.getObject("score", Integer.class), rows.getString("comment"),
+                    ratedAt == null ? null : ratedAt.toInstant(), until,
+                    until != null && Instant.now().isBefore(until));
+        }, id, all);
+        if (found.isEmpty()) {
+            throw new ResourceNotFoundException(ENTITY, id.toString());
+        }
+        return found.getFirst();
+    }
+
+    @Transactional
+    public Rating rate(UUID id, int score, String comment, boolean all) {
+        String outcome = jdbc.queryForObject("SELECT customer_support_rate(?, ?, ?, ?)", String.class, id, score,
+                comment == null ? null : comment.trim(), all);
+        switch (outcome) {
+            case "NOT_FOUND" -> throw new ResourceNotFoundException(ENTITY, id.toString());
+            case "NOT_RESOLVED" -> throw new BusinessRuleException("A request can be rated once it is resolved.");
+            case "TOO_LATE" -> throw new BusinessRuleException(
+                    "A rating can be given or changed for 14 days after the request was resolved.");
+            default -> {
+                Map<String, Object> change = new HashMap<>();
+                change.put("score", score);
+                audit.record("SUPPORT_TICKET_RATED", ENTITY, id, null, change);
+            }
+        }
+        return rating(id, all);
     }
 }

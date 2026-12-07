@@ -21,7 +21,8 @@ import {
   TICKET_STATUS_LABEL,
   TONE_CLASS,
 } from "@/lib/support";
-import type { SupportActivity, SupportAssignee, SupportDeskTicket, TicketNote } from "@/lib/types";
+import { scoreBadge, scoreText } from "@/lib/ticket-rating";
+import type { SupportActivity, SupportAssignee, SupportDeskTicket, TicketNote, TicketRating } from "@/lib/types";
 
 const NOTE_FIELDS: FieldDef[] = [{ name: "body", label: "Internal note", type: "textarea", required: true }];
 const REPLY_FIELDS: FieldDef[] = [{ name: "body", label: "Reply to the customer", type: "textarea", required: true }];
@@ -228,6 +229,24 @@ function History({ id }: { id: string }) {
   );
 }
 
+/** What the customer thought once it was resolved, if they said. */
+function CustomerRating({ ticketId }: { ticketId: string }) {
+  const path = `/control-center/support/tickets/${ticketId}/rating`;
+  const { data } = useQuery({ queryKey: [path], queryFn: () => api.get<TicketRating | null>(path) });
+  if (!data) return null;
+  return (
+    <Section title="Customer's rating">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <StatusBadge status={scoreBadge(data.score)} label={scoreText(data.score)} />
+        <span className="text-muted-foreground">
+          {data.ratedBy}, {time(data.changedAt)}
+        </span>
+      </div>
+      {data.comment && <p className="mt-2 text-sm whitespace-pre-wrap">{data.comment}</p>}
+    </Section>
+  );
+}
+
 /** One ticket as support sees it: what the customer asked, and everything support keeps beside it. */
 export default function SupportTicketPage() {
   const { ticketId } = useParams<{ ticketId: string }>();
@@ -253,6 +272,7 @@ export default function SupportTicketPage() {
         <Triage ticket={ticket} />
         <Assignment ticket={ticket} />
       </div>
+      <CustomerRating ticketId={ticket.id} />
       <Conversation ticket={ticket} />
       <TicketArticles
         ticketId={ticket.id}

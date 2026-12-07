@@ -606,6 +606,11 @@ Indian Standard Time. Critical ones cannot be dismissed. Dismissal is remembered
 
 ## Support console
 
+**Ratings.** When a request is resolved, the customer is asked to rate it from 1 to 5, with a comment, on the
+request's page; they may change it for 14 days. The rating shows on the ticket. A 1 or 2 tells whoever had the ticket
+and those who give tickets out; the ticket stays resolved unless a lead reopens it. Support's **Satisfied customers**
+measure is the share of the month's ratings that are 4 or 5, and the Support dataset carries each rating.
+
 Shows contact, subscription, billing, usage counts and failed emails for one organisation. It shows no quality record
 content, and gives no way to sign in as a customer.
 

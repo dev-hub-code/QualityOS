@@ -42,6 +42,10 @@ public final class SupportDtos {
     public record Activity(String kind, String actor, Object detail, Instant createdAt) {
     }
 
+    /** The customer's rating of a resolved ticket: 1 to 5, with what they wrote. */
+    public record TicketRating(int score, String comment, String ratedBy, Instant ratedAt, Instant changedAt) {
+    }
+
     public record Category(String code, String name) {
     }
 

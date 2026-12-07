@@ -15,6 +15,7 @@ import com.qualityos.controlcenter.dto.SupportDtos.SlaPolicy;
 import com.qualityos.controlcenter.dto.SupportDtos.SlaPolicyRequest;
 import com.qualityos.controlcenter.dto.SupportDtos.Ticket;
 import com.qualityos.controlcenter.dto.SupportDtos.TicketEntry;
+import com.qualityos.controlcenter.dto.SupportDtos.TicketRating;
 import com.qualityos.controlcenter.dto.SupportDtos.TriageRequest;
 import com.qualityos.controlcenter.dto.SupportDtos.WorkingDay;
 import com.qualityos.controlcenter.service.SupportDeskService;
@@ -82,6 +83,12 @@ class SupportDeskController {
     @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<List<Activity>> activity(@PathVariable UUID id) {
         return ApiResponse.ok(desk.activity(id));
+    }
+
+    @GetMapping("/tickets/{id}/rating")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
+    public ApiResponse<TicketRating> rating(@PathVariable UUID id) {
+        return ApiResponse.ok(desk.rating(id));
     }
 
     @PutMapping("/tickets/{id}/triage")

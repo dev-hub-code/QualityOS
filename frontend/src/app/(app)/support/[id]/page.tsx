@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { FormError } from "@/components/forms/field";
+import { RequestRatingSection } from "@/components/support/request-rating";
 import { PageHeader, QueryState, Section, StatusBadge, useRefresh } from "@/components/records/parts";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -56,6 +57,7 @@ export default function SupportRequestPage() {
           </ul>
         )}
       </Section>
+      <RequestRatingSection ticketId={id} />
       {closed ? (
         <p className="text-sm text-muted-foreground">This request is closed. Raise a new one if you need more help.</p>
       ) : (

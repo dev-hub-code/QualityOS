@@ -4801,3 +4801,21 @@ export interface FollowUpChoice {
   employeeId: string;
   name: string;
 }
+
+/** The customer's rating of their resolved request; it may be given or changed until changeUntil. */
+export interface RequestRating {
+  score: number | null;
+  comment: string | null;
+  ratedAt: string | null;
+  changeUntil: string | null;
+  canRate: boolean;
+}
+
+/** A customer's rating of a ticket, as Support sees it. */
+export interface TicketRating {
+  score: number;
+  comment: string | null;
+  ratedBy: string;
+  ratedAt: string;
+  changedAt: string;
+}

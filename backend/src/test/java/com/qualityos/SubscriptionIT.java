@@ -116,9 +116,14 @@ class SubscriptionIT extends AbstractIntegrationTest {
         Map<String, Object> edit = new HashMap<>(starter);
         edit.put("monthlyPrice", 3499);
         edit.put("reason", "Price review");
-        as(admin, put(PLATFORM + "/plans/" + starter.get("id")).contentType("application/json")
+        // Organisations are on it, so a second operator approves the change, which carries it out.
+        String held = body(as(admin, put(PLATFORM + "/plans/" + starter.get("id")).contentType("application/json")
                         .content(json.writeValueAsString(edit)))
-                .andExpect(status().isOk());
+                .andExpect(status().isAccepted()));
+        Session second = register();
+        makeOperator(second, "SUPER_ADMIN");
+        as(second, postJson("/api/v1/control-center/approvals/" + JsonPath.read(held, "$.data.approvalId")
+                + "/decision", Map.of("decision", "APPROVED"))).andExpect(status().isOk());
 
         as(owner, get(BASE + "/plans")).andExpect(jsonPath("$.data[0].monthlyPrice").value(3499.0));
         String invoice = request("STARTER", "MONTHLY");

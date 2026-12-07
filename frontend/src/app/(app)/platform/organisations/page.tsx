@@ -28,6 +28,10 @@ interface Paying {
 export default function PlatformOrganisationsPage() {
   const billing = usePermission("PLATFORM_BILLING_MANAGE");
   const support = usePermission("PLATFORM_CUSTOMER_MANAGE");
+  const mayInvoice = usePermission("PLATFORM_INVOICE_MANAGE");
+  const mayExtendTrial = usePermission("PLATFORM_TRIAL_MANAGE");
+  const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
+  const seesPlans = usePermission("PLATFORM_PLAN_VIEW");
   const refresh = useRefresh();
   const { pending, message } = useAction();
   const [paying, setPaying] = useState<Paying | null>(null);
@@ -47,7 +51,7 @@ export default function PlatformOrganisationsPage() {
     setFilter({ ...filter, ...change });
     setPage(0);
   };
-  const plans = useQuery({ queryKey: ["/platform/plans"], queryFn: () => api.get<Plan[]>("/platform/plans") });
+  const plans = useQuery({ queryKey: ["/platform/plans"], queryFn: () => api.get<Plan[]>("/platform/plans"), enabled: seesPlans });
   if (!data) return <QueryState error={error} />;
   return (
     <div className="space-y-6">
@@ -61,6 +65,7 @@ export default function PlatformOrganisationsPage() {
           <Label htmlFor="organisation-search">Search name, email or GSTIN</Label>
           <Input id="organisation-search" value={filter.q} onChange={(event) => narrow({ q: event.target.value })} />
         </div>
+        {seesPlans && (
         <div className="space-y-1.5">
           <Label htmlFor="organisation-plan">Plan</Label>
           <select
@@ -77,6 +82,7 @@ export default function PlatformOrganisationsPage() {
             ))}
           </select>
         </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="organisation-state">State</Label>
           <select
@@ -92,6 +98,7 @@ export default function PlatformOrganisationsPage() {
             <option value="READ_ONLY">Read-only</option>
           </select>
         </div>
+        {seesBilling && (
         <div className="space-y-1.5">
           <Label htmlFor="organisation-payment">Payment</Label>
           <select
@@ -104,6 +111,7 @@ export default function PlatformOrganisationsPage() {
             <option value="true">Unpaid invoice</option>
           </select>
         </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="organisation-from">Registered from</Label>
           <Input
@@ -130,8 +138,8 @@ export default function PlatformOrganisationsPage() {
             value={filter.sort}
             onChange={(event) => narrow({ sort: event.target.value })}
           >
-            <option value="">Unpaid first</option>
-            <option value="NAME">Name</option>
+            <option value="">{seesBilling ? "Unpaid first" : "Name"}</option>
+            {seesBilling && <option value="NAME">Name</option>}
             <option value="NEWEST">Newest</option>
             <option value="ENDING">Ending soonest</option>
           </select>
@@ -149,7 +157,7 @@ export default function PlatformOrganisationsPage() {
               <TableHead>Plan</TableHead>
               <TableHead>State</TableHead>
               <TableHead>Ends</TableHead>
-              <TableHead>Open invoice</TableHead>
+              {seesBilling && <TableHead>Open invoice</TableHead>}
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -166,8 +174,9 @@ export default function PlatformOrganisationsPage() {
                 <TableCell>{subscription.planName}</TableCell>
                 <TableCell>{suspendedAt ? "suspended" : subscription.state.replace("_", " ").toLowerCase()}</TableCell>
                 <TableCell>{formatDate(subscription.endsAt)}</TableCell>
+                {seesBilling && (
                 <TableCell>
-                  {billing && openInvoices.map((invoice) => (
+                  {mayInvoice && openInvoices.map((invoice) => (
                     <Button
                       key={invoice.id}
                       size="sm"
@@ -178,13 +187,14 @@ export default function PlatformOrganisationsPage() {
                     </Button>
                   ))}
                 </TableCell>
+                )}
                 <TableCell className="min-w-36 whitespace-normal [&>*]:m-0.5">
-                  {(billing || support) && (
+                  {(billing || support || (mayExtendTrial && subscription.state === "TRIAL")) && (
                     <Button size="sm" variant="outline" disabled={pending} onClick={() => setExtending(tenantId)}>
                       Extend
                     </Button>
                   )}
-                  {billing && (
+                  {mayInvoice && (
                     <Button size="sm" variant="outline" disabled={pending} onClick={() => setInvoicing(tenantId)}>
                       Raise invoice
                     </Button>

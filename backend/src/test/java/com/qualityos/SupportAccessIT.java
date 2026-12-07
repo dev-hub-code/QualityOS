@@ -26,7 +26,7 @@ class SupportAccessIT extends MasterDataFixture {
     void setUp() throws Exception {
         owner = register();
         operator = register();
-        makeOperator(operator, "SUPPORT_ADMIN");
+        makeOperator(operator, "SUPPORT_MANAGER");
         ncr = idOf(body(as(owner, postJson("/api/v1/ncrs", Map.of("title", "Cracked weld",
                 "description", "Found at final check", "severity", "MAJOR"))).andExpect(status().isCreated())));
     }
@@ -227,8 +227,7 @@ class SupportAccessIT extends MasterDataFixture {
         withToken(token, get("/api/v1/ncrs")).andExpect(jsonPath("$.data.totalItems").value(1));
 
         // An operator who no longer handles customers loses the session at once.
-        asDatabaseSuperuser().update("UPDATE platform_admins SET role = 'READ_ONLY_AUDITOR' WHERE user_id = ?",
-                operator.userId());
+        bootstrap(operator, "READ_ONLY_AUDITOR");
         withToken(token, get("/api/v1/ncrs")).andExpect(status().isUnauthorized());
     }
 

@@ -34,6 +34,7 @@ test("an owner chooses a plan, a platform admin records the payment, and the pla
   await expect(page.getByText("Professional plan")).toBeVisible();
   await expect(page.getByText("Custom", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Choose Growth" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Choose Growth" }).click();
   await expect(page.getByText(/The Growth plan starts\s+once it is paid/)).toBeVisible();
 
   const pdf = page.waitForEvent("download");
@@ -92,18 +93,18 @@ test("signing in opens the Control Center for an operator and the organisation f
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  // The password alone opens nothing for an operator: the authenticator code comes next.
+  // The password alone opens nothing for an operator with an authenticator: its code comes next.
   await expect(page.getByRole("heading", { name: "Enter your authenticator code" })).toBeVisible();
   await page.getByLabel("Six-digit code").fill("000000");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "code is not right" })).toBeVisible();
   await enterSecondFactor(page);
-  await expect(page).toHaveURL(/\/platform\/dashboard/);
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page).toHaveURL(/\/platform\/overview/);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   // Already signed in: the sign-in page moves them on rather than showing the form. The app redirects mid-load.
   await page.goto("/login", { waitUntil: "commit" });
-  await expect(page).toHaveURL(/\/platform\/dashboard/);
+  await expect(page).toHaveURL(/\/platform\/overview/);
 
   const context = await browser.newContext();
   const owner = await context.newPage();
@@ -118,13 +119,16 @@ test("signing in opens the Control Center for an operator and the organisation f
   await context.close();
 });
 
-test("a new operator sets up an authenticator before the Control Center opens, and can be reset", async ({ page }) => {
+test("an operator may use the Control Center without an authenticator, set one up, and have it reset", async ({ page }) => {
   const email = `admin-${unique()}@example.com`;
   await signUp(page, email);
   makePlatformAdmin(email, true, false);
 
   await page.goto("/platform/dashboard");
-  await expect(page.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Two-factor authentication" })).toBeVisible();
+  await page.getByLabel("Your password").fill(PASSWORD);
   await page.getByRole("button", { name: "Show the code to scan" }).click();
   await expect(page.getByRole("img", { name: "Code for your authenticator app" })).toBeVisible();
   const key = (await page.getByTestId("second-factor-secret").textContent()) ?? "";
@@ -133,14 +137,16 @@ test("a new operator sets up an authenticator before the Control Center opens, a
   await expect(page.getByRole("alert").filter({ hasText: "code is not right" })).toBeVisible();
   await page.getByLabel("Six-digit code from the app").fill(totp(fromBase32(key)));
   await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.getByRole("button", { name: "I have saved them" }).click();
+  await expect(page.getByText("On. Signing in asks for a code")).toBeVisible();
 
   await page.goto("/platform/operators");
+  await page.getByLabel("Name or email").fill(email);
   await expect(page.getByRole("row", { name: email })).toContainText("Set up");
   await page.getByRole("row", { name: email }).getByRole("button", { name: "Reset authenticator" }).click();
   await page.getByLabel("Reason").fill("Lost phone");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
+  await expect(page.getByRole("row", { name: email })).toContainText("Not set up");
 });
 
 test("an open invoice offers online payment only when a gateway is set up", async ({ page }) => {
@@ -151,6 +157,7 @@ test("an open invoice offers online payment only when a gateway is set up", asyn
   );
   await page.goto("/settings/billing");
   await page.getByRole("button", { name: "Choose Growth" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Choose Growth" }).click();
   await expect(page.getByText(/The Growth plan starts\s+once it is paid/)).toBeVisible();
   await expect(page.getByRole("button", { name: /online/ })).toHaveCount(0);
 
@@ -204,6 +211,7 @@ test("paying online opens Razorpay's checkout with the server's order, and the s
 
   await page.goto("/settings/billing");
   await page.getByRole("button", { name: "Choose Growth" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Choose Growth" }).click();
   await page.getByRole("button", { name: /Pay .* online/ }).click();
 
   await expect(page.getByRole("status").filter({ hasText: "Payment received. Thank you." })).toBeVisible();
@@ -223,7 +231,7 @@ test("an operator of a platform organisation has no workspace to land in", async
   ]);
 
   await page.goto("/dashboard");
-  await expect(page).toHaveURL(/\/platform\/dashboard/);
+  await expect(page).toHaveURL(/\/platform\/overview/);
 
   await page.getByRole("link", { name: "Account settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -253,7 +261,8 @@ test("a platform admin runs a plan and finds a customer from the Control Center"
 
   await page.goto("/dashboard");
   await page.getByRole("link", { name: "Control Center" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Control Center" }).getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page.getByText("MRR", { exact: true })).toBeVisible();
   await expect(page.getByText("Subscriptions by plan")).toBeVisible();
   await page.getByLabel("Period").selectOption("LAST_7");
@@ -326,6 +335,7 @@ test("a platform admin suspends a customer, brings them back, and reconciles a p
   await admin.getByLabel("Billing period").selectOption("MONTHLY");
   await admin.getByLabel("Reason").fill("Moving from trial");
   await admin.getByRole("button", { name: "Save" }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "Raise invoice" }).click();
 
   await admin.goto("/platform/invoices");
   await admin.getByLabel("Invoice or organisation").fill(organization);
@@ -403,10 +413,11 @@ test("a critical action asks for the password again, continues, and shows in the
   await other.close();
 
   await page.goto("/platform/operators");
+  await page.getByLabel("Name or email").fill(email);
   await expect(page.getByRole("row", { name: email })).toBeVisible();
   await page.getByRole("button", { name: "Add operator" }).click();
   await page.getByLabel("Email of an existing, confirmed account").fill(colleague);
-  await page.getByLabel("Platform role").selectOption("BILLING_ADMIN");
+  await page.getByLabel("Role").selectOption("SUPPORT_MANAGER");
   await page.getByLabel("Reason").fill("Joined the billing team");
   await page.getByRole("button", { name: "Save" }).click();
 
@@ -415,10 +426,13 @@ test("a critical action asks for the password again, continues, and shows in the
   await expect(page.getByRole("alert").filter({ hasText: "That password is not right." })).toBeVisible();
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("row", { name: colleague })).toContainText("Billing Admin");
+  await page.getByLabel("Name or email").fill(colleague);
+  await expect(page.getByRole("row", { name: colleague })).toContainText("Support");
 
-  // Listed by email, and the colleague's row also names who added them.
-  await page.getByRole("row", { name: email }).last().getByRole("link", { name: "Activity" }).click();
+  // The colleague's row names who added them.
+  await expect(page.getByRole("row", { name: colleague })).toContainText(`by ${email}`);
+  await page.getByLabel("Name or email").fill(email);
+  await page.getByRole("row", { name: email }).getByRole("link", { name: "Activity" }).click();
   await expect(page.getByRole("row", { name: /OPERATOR_ADDED/ })).toContainText("Joined the billing team");
   for (const path of ["notifications", "email-logs", "jobs"]) {
     const response = page.waitForResponse((reply) => reply.url().includes(`/api/v1/platform/${path}`));
@@ -461,7 +475,7 @@ test("an operator posts an announcement and keeps a private support ticket", asy
   await page.getByLabel("Subject").fill("Renewal question");
   await page.getByLabel("First internal note").fill("Asked about annual billing.");
   await page.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("row", { name: "Renewal question" }).getByRole("button", { name: "View" }).click();
+  await page.getByRole("row", { name: "Renewal question" }).getByRole("link", { name: /Renewal question/ }).click();
   await expect(page.getByText("Asked about annual billing.")).toBeVisible();
 
   await page.goto("/platform/settings");
@@ -497,9 +511,11 @@ test("a customer raises a support request and reads support's reply, never the i
   await signUp(page, email);
   makePlatformAdmin(email);
   await page.goto("/platform/support");
+  await page.getByRole("tab", { name: "All tickets" }).click();
+  await page.getByLabel("Number or words").fill(subject);
   const row = page.getByRole("row", { name: subject });
   await expect(row).toContainText("from customer");
-  await row.getByRole("button", { name: "View" }).click();
+  await row.getByRole("link", { name: new RegExp(subject) }).click();
   await page.getByRole("button", { name: "Add note" }).click();
   await page.getByLabel("Internal note", { exact: true }).fill("Probably the driver again");
   await page.getByRole("button", { name: "Save" }).click();

@@ -177,13 +177,13 @@ test("returned goods stay out of stock until an inspection accepts them", async 
   );
   await expect(page.getByRole("button", { name: "Reverse", exact: true })).toHaveCount(0);
   await step(page, "Record return", async (dialog) => {
-    await dialog.getByLabel(/^Returned from .* \(up to 10\)$/).fill("4");
+    await dialog.getByLabel(/^Returned from .* \(up to 10 PCS\)$/).fill("4");
     await dialog.getByLabel("Return reference").fill("RMA-1");
     await dialog.getByLabel("Date received").fill(new Date().toISOString().slice(0, 10));
     await dialog.getByLabel("Reason for return").fill("Scratched in transit");
     await dialog.getByLabel("Something was wrong with the goods: raise an NCR").check();
   });
-  await expect(page.getByText("(4 returned)")).toBeVisible();
+  await expect(page.getByText("(4 PCS returned)")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reverse", exact: true })).toHaveCount(0);
 
   await page.goto(`/production-batches/${batchId}`);
@@ -252,8 +252,8 @@ test("an expected return waits for the goods, and the recall report shows what i
   await page.getByRole("link", { name: "Recall report" }).click();
   await expect(page.getByRole("heading", { name: `Recall report: ${batchNumber}` })).toBeVisible();
   const row = page.getByRole("row").nth(1);
-  await expect(row.getByRole("cell").nth(4)).toHaveText("3");
-  await expect(row.getByRole("cell").nth(5)).toHaveText("7");
+  await expect(row.getByRole("cell").nth(4)).toHaveText("3 PCS");
+  await expect(row.getByRole("cell").nth(5)).toHaveText("7 PCS");
 });
 
 test("one return takes goods back from several lines of a dispatch", async ({ page, browser }) => {
@@ -273,12 +273,12 @@ test("one return takes goods back from several lines of a dispatch", async ({ pa
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByText("Enter the quantity returned from at least one batch.")).toBeVisible();
 
-  await dialog.getByLabel(/^Returned from .*, line 1 \(up to 5\)$/).fill("2");
-  await dialog.getByLabel(/^Returned from .*, line 2 \(up to 5\)$/).fill("3");
+  await dialog.getByLabel(/^Returned from .*, line 1 \(up to 5 PCS\)$/).fill("2");
+  await dialog.getByLabel(/^Returned from .*, line 2 \(up to 5 PCS\)$/).fill("3");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("(2 returned)")).toBeVisible();
-  await expect(page.getByText("(3 returned)")).toBeVisible();
+  await expect(page.getByText("(2 PCS returned)")).toBeVisible();
+  await expect(page.getByText("(3 PCS returned)")).toBeVisible();
 
   await page.goto("/dispatch-reversals");
   await expect(page.getByRole("link", { name: /^RET-/ })).toHaveCount(1);

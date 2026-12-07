@@ -125,7 +125,7 @@ only by the setup task. Instances read secrets when they start, so after a chang
   Between the second and third steps, running instances cannot open new database connections.
 - **Signing key**: rotate with `JWT_PREVIOUS_PUBLIC_KEY` as described in the application settings, or everyone is
   signed out.
-- **`SECOND_FACTOR_KEY`**: never change it; losing it ends every operator's authenticator enrolment.
+- **`SECOND_FACTOR_KEY`**: never change it; losing it ends every user's authenticator enrolment.
 
 ## Backups and restore
 
@@ -135,12 +135,6 @@ days through versioning.
 
 To restore, create a new instance from a point in time (`aws rds restore-db-instance-to-point-in-time`), check it,
 then point `DB_URL` at it. A timed restore test is still to do (see Status).
-
-### Migration rehearsal
-
-`scripts/migration-rehearsal.sh` rehearses the billing migrations V85 to V87 on generated data in a throwaway database,
-as the migrator role: values after, backup, restore, a migration that fails half way, and undoing by restoring. V85 locks
-the billing tables while it runs: 12 s on 200,000 invoices on a development machine.
 
 ### Restore drill
 

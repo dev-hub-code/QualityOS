@@ -147,6 +147,45 @@ qualityos:
     payments:
       initial-delay: PT4M
       interval: PT15M
+    escalations:
+      initial-delay: PT8M
+      interval: PT15M
+    control-center-email:
+      initial-delay: PT2M
+      interval: PT1M
+    support-sla:
+      initial-delay: PT4M
+      interval: PT5M
+    vulnerability-deadlines:
+      initial-delay: PT6M
+      interval: PT1H
+    candidate-retention:
+      initial-delay: PT10M
+      interval: PT24H
+    sign-in-retention:
+      initial-delay: PT12M
+      interval: PT24H
+    knowledge-base-reviews:
+      initial-delay: PT14M
+      interval: PT24H
+    analytics-export-retention:
+      initial-delay: PT16M
+      interval: PT24H
+    report-schedules:
+      initial-delay: PT3M
+      interval: PT15M
+    performance-figures:
+      initial-delay: PT18M
+      interval: PT6H
+    privileged-roles:
+      initial-delay: PT5M
+      interval: PT15M
+    organisation-erasure:
+      initial-delay: PT20M
+      interval: PT6H
+    customer-health:
+      initial-delay: PT22M
+      interval: PT24H
     monitor:
       interval: PT15M
   storage:

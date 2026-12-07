@@ -36,6 +36,8 @@ export const organizationSchema = z.object({
     .regex(/^$|^\+?[0-9 ()-]{6,20}$/, "Enter a phone number"),
   timezone: z.string().trim().min(1, "Enter a time zone").max(64),
   currency: z.string().trim().toUpperCase().length(3, "Use a 3 letter code"),
+  // The place of supply on invoices when there is no GSTIN.
+  stateCode: z.string().optional(),
 });
 
 export const changePasswordSchema = z.object({

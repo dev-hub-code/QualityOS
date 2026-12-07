@@ -8,7 +8,6 @@ import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.mail.EmailTemplate;
-import com.qualityos.common.persistence.DocumentNumberService;
 import com.qualityos.common.util.DayLabels;
 import com.qualityos.identity.service.TenantAccessService;
 import com.qualityos.common.mail.EmailContent;
@@ -20,6 +19,7 @@ import com.qualityos.subscription.dto.SubscriptionDtos.CustomInvoiceRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.InvoiceResponse;
 import com.qualityos.subscription.dto.SubscriptionDtos.PaymentResponse;
 import com.qualityos.subscription.dto.SubscriptionDtos.PlanResponse;
+import com.qualityos.subscription.dto.SubscriptionDtos.PromotionOffer;
 import com.qualityos.subscription.dto.SubscriptionDtos.PublicPlan;
 import com.qualityos.subscription.dto.SubscriptionDtos.RecordPaymentRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.SubscriptionResponse;
@@ -76,7 +76,7 @@ public class SubscriptionService {
     private final SubscriptionRepository subscriptions;
     private final SubscriptionInvoiceRepository invoices;
     private final PaymentTransactionRepository payments;
-    private final DocumentNumberService numbers;
+    private final BillingNumbers numbers;
     private final OrganizationService organizations;
     private final NotificationService notifications;
     private final TenantAccessService access;
@@ -88,12 +88,14 @@ public class SubscriptionService {
     private final String sellerGstin;
     private final String sacCode;
 
+    private final PromotionCodes promotionCodes;
+
     SubscriptionService(
             SubscriptionPlanRepository plans,
             SubscriptionRepository subscriptions,
             SubscriptionInvoiceRepository invoices,
             PaymentTransactionRepository payments,
-            DocumentNumberService numbers,
+            BillingNumbers numbers,
             OrganizationService organizations,
             NotificationService notifications,
             TenantAccessService access,
@@ -103,7 +105,9 @@ public class SubscriptionService {
             @Value("${qualityos.billing.seller-gstin:}") String sellerGstin,
             @Value("${qualityos.billing.sac-code:}") String sacCode,
             CreditNoteRepository creditNotes,
-            GatewayOrderRepository orders) {
+            GatewayOrderRepository orders,
+            PromotionCodes promotionCodes) {
+        this.promotionCodes = promotionCodes;
         this.orders = orders;
         this.creditNotes = creditNotes;
         this.plans = plans;
@@ -199,9 +203,28 @@ public class SubscriptionService {
             throw new BusinessRuleException("This plan is agreed with our team. Contact us to set it up.");
         }
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
-        SubscriptionInvoice invoice = raise(plan, request.cycle(), price, null, true);
+        String code = StringUtils.hasText(request.promotionCode())
+                ? request.promotionCode().trim().toUpperCase(java.util.Locale.ROOT) : null;
+        Discount discount = code == null ? null
+                : new Discount(code, promotionCodes.check(code, plan.getId(), request.cycle()).percent());
+        SubscriptionInvoice invoice = raise(plan, request.cycle(), price, null, true, discount);
+        if (invoice.getPromotionCode() != null) {
+            promotionCodes.redeem(code, invoice.getId(), null);
+            audit.record("PROMOTION_CODE_USED", "SubscriptionInvoice", invoice.getId(), null, Map.of(
+                    "code", code, "discount", invoice.getPromotionDiscount().toPlainString()));
+        }
         settleIfNothingIsDue(subscription, invoice);
         return toResponse(invoice);
+    }
+
+    /** Whether the organisation could use a code now, on any plan or a given period. */
+    @Transactional(readOnly = true)
+    public PromotionOffer promotion(String code, Subscription.Cycle cycle) {
+        return promotionCodes.check(code.trim().toUpperCase(java.util.Locale.ROOT), null, cycle);
+    }
+
+    /** A promotion code's percentage off one invoice. */
+    record Discount(String code, BigDecimal percent) {
     }
 
     /** What was paid covers it all. */
@@ -284,14 +307,16 @@ public class SubscriptionService {
      */
     private boolean creditChanged(Subscription subscription, SubscriptionInvoice invoice, LocalDate paidOn) {
         BigDecimal quoted = Objects.requireNonNullElse(invoice.getProrationCredit(), BigDecimal.ZERO);
+        BigDecimal net = invoice.getListPrice() == null ? null
+                : invoice.getListPrice().subtract(Objects.requireNonNullElse(invoice.getPromotionDiscount(), BigDecimal.ZERO));
         if (quoted.signum() > 0 && paidOn.isAfter(invoice.getDueOn())) {
             return true;
         }
         if (invoice.getQuotedAt() == null || invoice.getListPrice() == null) {
             return false;
         }
-        BigDecimal then = creditOf(prorate(subscription, invoice.getPlanId(), invoice.getBillingCycle(),
-                invoice.getListPrice(), invoice.getQuotedAt()));
+        BigDecimal then = creditOf(prorate(subscription, invoice.getPlanId(), invoice.getBillingCycle(), net,
+                invoice.getQuotedAt()));
         return then.subtract(quoted).abs().compareTo(CREDIT_TOLERANCE) > 0;
     }
 
@@ -303,8 +328,15 @@ public class SubscriptionService {
         if (open == null || !creditChanged(subscription, open, today())) {
             return false;
         }
-        settleIfNothingIsDue(subscription, raise(plan(open.getPlanId()), open.getBillingCycle(), open.getListPrice(),
-                null, false));
+        // The code it was raised with carries on to the replacement: the customer was promised it.
+        Discount discount = open.getPromotionCode() == null ? null
+                : new Discount(open.getPromotionCode(), open.getPromotionPercent());
+        SubscriptionInvoice replacement = raise(plan(open.getPlanId()), open.getBillingCycle(), open.getListPrice(),
+                null, false, discount);
+        if (replacement.getPromotionCode() != null) {
+            promotionCodes.redeem(discount.code(), replacement.getId(), open.getId());
+        }
+        settleIfNothingIsDue(subscription, replacement);
         return true;
     }
 
@@ -361,7 +393,7 @@ public class SubscriptionService {
         if (price == null) {
             return 0;
         }
-        SubscriptionInvoice invoice = raise(plan, cycle, price, ends, false);
+        SubscriptionInvoice invoice = raise(plan, cycle, price, ends, false, null);
         ZoneId zone = ZoneId.of(organizations.getCurrent().timezone());
         LocalDate due = LocalDate.ofInstant(ends, zone);
         invoice.setDueOn(due.isBefore(invoice.getIssuedOn()) ? invoice.getIssuedOn() : due);
@@ -385,7 +417,7 @@ public class SubscriptionService {
         SubscriptionPlan plan = plan(request.planId());
         BigDecimal amount = agreed(plan, request.cycle(), request.amount());
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
-        SubscriptionInvoice invoice = raise(plan, request.cycle(), amount, null, true);
+        SubscriptionInvoice invoice = raise(plan, request.cycle(), amount, null, true, null);
         settleIfNothingIsDue(subscription, invoice);
         return toResponse(invoice);
     }
@@ -425,14 +457,19 @@ public class SubscriptionService {
 
     /** A renewal is not held back by limits: nothing is taken away by carrying on. */
     private SubscriptionInvoice raise(SubscriptionPlan plan, Subscription.Cycle cycle, BigDecimal listPrice,
-            Instant renews, boolean checkLimits) {
+            Instant renews, boolean checkLimits, Discount discount) {
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
         if (checkLimits) {
             requireFits(plan);
         }
         Instant quotedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Proration proration = prorate(subscription, plan.getId(), cycle, listPrice, quotedAt);
-        BigDecimal amount = due(listPrice, proration);
+        BigDecimal list = listPrice.setScale(2, RoundingMode.HALF_UP);
+        // A code comes off the price first; credit for time already paid comes off what is left.
+        BigDecimal off = discount == null ? null
+                : list.multiply(discount.percent()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        BigDecimal net = off == null ? list : list.subtract(off);
+        Proration proration = prorate(subscription, plan.getId(), cycle, net, quotedAt);
+        BigDecimal amount = due(net, proration);
         invoices.findByStatus(SubscriptionInvoice.Status.ISSUED).ifPresent(open -> {
             open.setStatus(SubscriptionInvoice.Status.VOID);
             invoices.saveAndFlush(open);
@@ -453,7 +490,7 @@ public class SubscriptionService {
                 ? organization.legalName().trim() : organization.name());
         invoice.setBuyerGstin(organization.gstin());
         invoice.setBuyerAddress(organization.address());
-        GstBreakup gst = GstBreakup.of(sellerGstin, organization.gstin(), tax);
+        GstBreakup gst = GstBreakup.of(sellerGstin, organization.gstin(), organization.stateCode(), tax);
         invoice.setTaxTreatment(gst.treatment());
         invoice.setPlaceOfSupply(gst.placeOfSupply());
         invoice.setCgstAmount(gst.cgst());
@@ -463,7 +500,12 @@ public class SubscriptionService {
         invoice.setSellerGstin(sellerGstin.isBlank() ? null : sellerGstin);
         invoice.setIssuedOn(today);
         invoice.setDueOn(today.plusDays(PAYMENT_TERMS_DAYS));
-        invoice.setListPrice(listPrice.setScale(2, RoundingMode.HALF_UP));
+        invoice.setListPrice(list);
+        if (off != null && off.signum() > 0) {
+            invoice.setPromotionCode(discount.code());
+            invoice.setPromotionPercent(discount.percent());
+            invoice.setPromotionDiscount(off);
+        }
         invoice.setRenewsPeriodEnding(renews);
         invoice.setQuotedAt(quotedAt);
         if (proration != null) {
@@ -523,8 +565,11 @@ public class SubscriptionService {
 
     /** Runs under the organisation being given the time, and leaves a trace that it can read. */
     @Transactional
-    public SubscriptionResponse extend(int days) {
+    public SubscriptionResponse extend(int days, boolean trialOnly) {
         Subscription subscription = subscriptions.lockCurrent().orElseThrow(SubscriptionService::missing);
+        if (trialOnly && subscription.getStatus() != Subscription.Status.TRIALING) {
+            throw new BusinessRuleException("Your team can only extend a trial.");
+        }
         subscription.extend(Duration.ofDays(days));
         audit.record(subscription.getStatus() == Subscription.Status.TRIALING ? "TRIAL_EXTENDED" : "SUBSCRIPTION_EXTENDED",
                 "Subscription", subscription.getId(), null, Map.of("days", days));
@@ -748,6 +793,7 @@ public class SubscriptionService {
                 invoice.getSgstAmount(), invoice.getIgstAmount(), invoice.getSacCode(), invoice.getSellerGstin(),
                 invoice.getBuyerName(), invoice.getBuyerGstin(), invoice.getPeriodStartsAt(), invoice.getPeriodEndsAt(),
                 invoice.getListPrice(), invoice.getProrationCredit(), invoice.getProrationNote(), invoice.getExtraDays(),
+                invoice.getPromotionCode(), invoice.getPromotionPercent(), invoice.getPromotionDiscount(),
                 invoice.getRenewsPeriodEnding() != null);
     }
 }

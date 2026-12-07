@@ -181,7 +181,9 @@ public class PlatformConsole {
                     request.version()), ticket);
             audit.record("TICKET_STATUS_CHANGED", "SupportTicket", ticket, null, Map.of("status", request.status()));
         });
-        tellCustomer(ticket, "Its status is now " + request.status().toLowerCase().replace('_', ' ') + ".");
+        tellCustomer(ticket, "RESOLVED".equals(request.status())
+                ? "It is resolved. How did we do? Rate it from 1 to 5 on the request's page within 14 days."
+                : "Its status is now " + request.status().toLowerCase().replace('_', ' ') + ".");
     }
 
     public void addNote(UUID ticket, AddNoteRequest request) {

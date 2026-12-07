@@ -19,7 +19,7 @@ export function SupportSessionBanner({
     setLeaving(true);
     const response = await fetch("/api/auth/end-support-session", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     const signedOut = (await response.json().catch(() => null))?.data?.signedOut;
-    hardNavigate(signedOut ? "/login" : "/platform/dashboard");
+    hardNavigate(signedOut ? "/login" : "/platform");
   }
   return (
     <div

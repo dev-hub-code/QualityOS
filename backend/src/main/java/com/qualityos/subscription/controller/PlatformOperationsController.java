@@ -1,5 +1,6 @@
 package com.qualityos.subscription.controller;
 
+import com.qualityos.common.security.Permissions;
 import com.qualityos.common.response.ApiResponse;
 import com.qualityos.common.job.JobMonitor;
 import com.qualityos.common.security.Permissions.Require;
@@ -9,10 +10,12 @@ import com.qualityos.subscription.dto.PlatformOperationsDtos.AuditList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ChangeOperatorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.EmailList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.NotificationList;
-import com.qualityos.subscription.dto.PlatformOperationsDtos.Operator;
+import com.qualityos.subscription.dto.PlatformOperationsDtos.OperatorList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ReauthenticateRequest;
+import com.qualityos.subscription.dto.PlatformOperationsDtos.ResetAccountSecondFactorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ResetSecondFactorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.RetryEmailRequest;
+import com.qualityos.identity.service.PlatformInvitations.OpenInvitation;
 import com.qualityos.subscription.service.PlatformOperations;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -53,6 +56,7 @@ class PlatformOperationsController {
     }
 
     @PostMapping("/reauthenticate")
+    @PreAuthorize(Require.PLATFORM_ADMIN)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reauthenticate(@Valid @RequestBody ReauthenticateRequest request) {
         operations.reauthenticate(request.password());
@@ -60,8 +64,12 @@ class PlatformOperationsController {
 
     @GetMapping("/operators")
     @PreAuthorize(Require.PLATFORM_AUDIT_VIEW)
-    public ApiResponse<List<Operator>> operators() {
-        return ApiResponse.ok(operations.operators());
+    public ApiResponse<OperatorList> operators(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String state,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
+        return ApiResponse.ok(operations.operators(q, state, page, size));
     }
 
     @PostMapping("/operators")
@@ -78,11 +86,45 @@ class PlatformOperationsController {
         operations.change(userId, request);
     }
 
-    @PostMapping("/operators/{userId}/second-factor/reset")
+    @GetMapping("/invitations")
+    @PreAuthorize(Require.PLATFORM_AUDIT_VIEW)
+    public ApiResponse<List<OpenInvitation>> invitations() {
+        return ApiResponse.ok(operations.invitations());
+    }
+
+    @PostMapping("/invitations")
     @PreAuthorize(Require.PLATFORM_OPERATOR_MANAGE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void invite(@Valid @RequestBody AddOperatorRequest request) {
+        operations.invite(request);
+    }
+
+    @PostMapping("/invitations/{id}/resend")
+    @PreAuthorize(Require.PLATFORM_OPERATOR_MANAGE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendInvitation(@PathVariable UUID id) {
+        operations.resendInvitation(id);
+    }
+
+    @PostMapping("/invitations/{id}/revoke")
+    @PreAuthorize(Require.PLATFORM_OPERATOR_MANAGE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeInvitation(@PathVariable UUID id) {
+        operations.revokeInvitation(id);
+    }
+
+    @PostMapping("/operators/{userId}/second-factor/reset")
+    @PreAuthorize(Require.PLATFORM_SECOND_FACTOR_RESET)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetSecondFactor(@PathVariable UUID userId, @Valid @RequestBody ResetSecondFactorRequest request) {
         operations.resetSecondFactor(userId, request.reason());
+    }
+
+    @PostMapping("/accounts/second-factor/reset")
+    @PreAuthorize(Require.PLATFORM_SECOND_FACTOR_RESET)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetAccountSecondFactor(@Valid @RequestBody ResetAccountSecondFactorRequest request) {
+        operations.resetAccountSecondFactor(request.email(), request.reason());
     }
 
     @GetMapping("/audit-logs")
@@ -131,6 +173,7 @@ class PlatformOperationsController {
     }
 
     @GetMapping("/email-logs")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<EmailList> emailLogs(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String status,
@@ -141,7 +184,7 @@ class PlatformOperationsController {
     }
 
     @PostMapping("/organisations/{tenantId}/notifications/{notificationId}/retry-email")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void retryEmail(
             @PathVariable UUID tenantId, @PathVariable UUID notificationId, @Valid @RequestBody RetryEmailRequest request) {
@@ -149,6 +192,7 @@ class PlatformOperationsController {
     }
 
     @GetMapping("/notifications")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
     public ApiResponse<NotificationList> notifications(
             @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -157,11 +201,13 @@ class PlatformOperationsController {
     }
 
     @GetMapping("/jobs")
+    @PreAuthorize(Require.PLATFORM_SYSTEM_VIEW)
     public ApiResponse<List<JobMonitor.JobOverview>> jobs() {
         return ApiResponse.ok(operations.jobs());
     }
 
     @GetMapping("/jobs/{job}/runs")
+    @PreAuthorize(Require.PLATFORM_SYSTEM_VIEW)
     public ApiResponse<List<JobMonitor.JobRun>> jobRuns(@PathVariable String job) {
         return ApiResponse.ok(operations.jobRuns(job));
     }

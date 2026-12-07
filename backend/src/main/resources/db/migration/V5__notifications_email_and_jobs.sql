@@ -1,14 +1,7 @@
--- Notifications, account tokens, email delivery and scheduled job records.
+-- Notifications, email delivery, invitations, account tokens and scheduled jobs.
 -- ${approle} is the unprivileged role the application connects as.
 
 SET LOCAL check_function_bodies = off;
-
-CREATE FUNCTION tenants_with_pending_email() RETURNS SETOF uuid
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-    SELECT DISTINCT tenant_id FROM notifications WHERE email_status = 'PENDING';
-$$;
 
 -- Holds only hashes. Like refresh tokens, these belong to a user rather than to a tenant.
 CREATE TABLE account_tokens (
@@ -127,6 +120,13 @@ CREATE TABLE scheduled_job_locks (
     locked_by text NOT NULL
 );
 
+CREATE FUNCTION tenants_with_pending_email() RETURNS SETOF uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+    SELECT DISTINCT tenant_id FROM notifications WHERE email_status = 'PENDING';
+$$;
+
 ALTER TABLE ONLY account_tokens
     ADD CONSTRAINT account_tokens_pkey PRIMARY KEY (id);
 
@@ -212,17 +212,9 @@ ALTER TABLE ONLY notifications
 
 CREATE POLICY delivery_scan ON notifications FOR SELECT TO "${flyway:user}" USING (true);
 
-ALTER TABLE email_delivery_logs ENABLE ROW LEVEL SECURITY;
-
 CREATE POLICY email_delivery_logs_insert ON email_delivery_logs FOR INSERT WITH CHECK (((tenant_id IS NULL) OR (tenant_id = current_tenant_id())));
 
 CREATE POLICY email_delivery_logs_read ON email_delivery_logs FOR SELECT USING ((tenant_id = current_tenant_id()));
-
-ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
-
-ALTER TABLE notification_preferences ENABLE ROW LEVEL SECURITY;
-
-ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY platform_scan ON email_delivery_logs FOR SELECT TO "${flyway:user}" USING (true);
 
@@ -233,6 +225,14 @@ CREATE POLICY tenant_isolation ON invitations USING ((tenant_id = current_tenant
 CREATE POLICY tenant_isolation ON notification_preferences USING ((tenant_id = current_tenant_id())) WITH CHECK ((tenant_id = current_tenant_id()));
 
 CREATE POLICY tenant_isolation ON notifications USING ((tenant_id = current_tenant_id())) WITH CHECK ((tenant_id = current_tenant_id()));
+
+ALTER TABLE email_delivery_logs ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE notification_preferences ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON FUNCTION tenants_with_pending_email() FROM PUBLIC;
 GRANT ALL ON FUNCTION tenants_with_pending_email() TO ${approle};

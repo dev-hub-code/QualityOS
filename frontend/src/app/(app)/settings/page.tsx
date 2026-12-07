@@ -10,6 +10,7 @@ import { OrganizationForm } from "@/components/app/organization-form";
 import { OrganizationLogoSettings } from "@/components/app/organization-logo";
 import { applyServerErrors } from "@/components/forms/apply-server-errors";
 import { Field, FormError } from "@/components/forms/field";
+import { SecondFactorSettings } from "@/components/app/second-factor-settings";
 import { Button } from "@/components/ui/button";
 import { useMe, usePermission } from "@/hooks/use-me";
 import { api, hardNavigate } from "@/lib/api";
@@ -152,6 +153,8 @@ export default function AccountSettingsPage() {
         </h2>
         <ChangePasswordForm />
       </section>
+      {/* In a support session this account is the operator's, in somebody else's organisation. */}
+      {me && !me.support && <SecondFactorSettings />}
       {customer && (
         <section>
           <NotificationPreferences />

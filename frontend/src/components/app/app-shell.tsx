@@ -9,9 +9,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Breadcrumbs } from "@/components/app/breadcrumbs";
 import { GlobalSearch } from "@/components/app/global-search";
 import { OrganizationLogo } from "@/components/app/organization-logo";
-import { NotificationBell, useNotificationStream } from "@/components/app/notification-bell";
+import { ControlCenterBell, NotificationBell, useNotificationStream } from "@/components/app/notification-bell";
 import { SupportSessionBanner } from "@/components/app/support-session-banner";
 import { VerifyEmailBanner } from "@/components/app/verify-email-banner";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import type { ManufacturingSettings } from "@/lib/types";
 import {
   activeNavHref,
   CONTROL_CENTER_NAV,
+  controlCenterHome,
   forManufacturingModel,
   leavesWorkspace,
   navSections,
@@ -103,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (me && leavesWorkspace(pathname, me.permissions, me.hasSubscription)) {
-      router.replace("/platform/dashboard");
+      router.replace(controlCenterHome(me.permissions));
     } else if (me && !me.onboarded && !controlCenter && me.permissions.includes("TENANT_MANAGE")) {
       router.replace("/onboarding");
     }
@@ -178,6 +180,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     workspaceNavItems(me.permissions, me.hasSubscription),
     manufacturing?.manufacturingModel,
   );
+  const controlCenterItems = visibleNavItems(me.permissions, CONTROL_CENTER_NAV.flatMap(({ items }) => items));
+  const activeControlCenterHref = activeNavHref(pathname, controlCenterItems);
   const activeWorkspaceHref = activeNavHref(pathname, workspaceItems);
   const organizationName =
     me.support?.organizationName ?? me.organizations.find((organization) => organization.id === me.tenantId)?.name ?? "Organisation";
@@ -196,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/70 bg-white/70 px-4 py-3 backdrop-blur-lg md:hidden print:hidden">
         <Brand name={controlCenter ? "Control Center" : "ProductionOS"} light={false} />
         <span className="flex-1" />
-        <NotificationBell />
+        {controlCenter ? <ControlCenterBell /> : <NotificationBell />}
         <Button
           variant="ghost"
           size="icon"
@@ -227,7 +231,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Brand name={controlCenter ? "Control Center" : "ProductionOS"} light={controlCenter} />
           )}
           <span className={`flex items-center gap-1 ${collapsed ? "flex-col" : ""}`}>
-            <NotificationBell />
+            {controlCenter ? <ControlCenterBell light /> : <NotificationBell />}
           </span>
         </div>
 
@@ -292,10 +296,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Link
                     key={href}
                     href={href}
-                    aria-current={pathname.startsWith(href) ? "page" : undefined}
+                    aria-current={href === activeControlCenterHref ? "page" : undefined}
                     title={collapsed ? text : undefined}
                     onClick={() => setMenuOpen(false)}
-                    className={link(href, pathname.startsWith(href))}
+                    className={link(href, href === activeControlCenterHref)}
                   >
                     <Icon aria-hidden className="size-4 shrink-0" />
                     {label(text)}
@@ -306,6 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href={me.hasSubscription ? "/dashboard" : "/settings"}
               title={collapsed ? (me.hasSubscription ? "Back to workspace" : "Account settings") : undefined}
+              onClick={() => setMenuOpen(false)}
               className={link("/dashboard", false)}
             >
               <ArrowLeft aria-hidden className="size-4 shrink-0" />
@@ -436,6 +441,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         {!controlCenter && <PlatformNotices />}
         {me.hasSubscription && <SubscriptionBanner />}
         {!controlCenter && <OfflineResults />}
+        <Breadcrumbs
+          pathname={pathname}
+          openable={controlCenter ? controlCenterItems : workspaceItems}
+          home={controlCenter ? controlCenterHome(me.permissions) : me.hasSubscription ? "/dashboard" : undefined}
+        />
         {children}
       </main>
     </div>

@@ -37,8 +37,8 @@ export async function issueSessionVia(
   if (!upstream.ok) {
     return NextResponse.json(payload, { status: upstream.status });
   }
-  // Accepted: either the account has to confirm its email address first, or an operator still has to enter the
-  // code from their authenticator app. Either way, any token stays out of the browser's reach.
+  // Accepted: either the account has to confirm its email address first, or the authenticator code is still to
+  // come. Either way, any token stays out of the browser's reach.
   if (upstream.status === 202) {
     if (payload.data?.challengeToken) {
       const challenge = NextResponse.json(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  refusedPage,
   activeNavHref,
   forManufacturingModel,
   landingPage,
@@ -7,6 +8,7 @@ import {
   NAV_GROUPS,
   NAV_ITEMS,
   navSections,
+  CONTROL_CENTER_NAV,
   visibleNavItems,
   workspaceNavItems,
 } from "./navigation";
@@ -16,9 +18,80 @@ const labels = (permissions: string[]) =>
 
 describe("landingPage", () => {
   it("sends platform operators to the Control Center", () => {
-    expect(landingPage(["PLATFORM_ADMIN", "TENANT_MANAGE"])).toBe(
-      "/platform/dashboard",
-    );
+    expect(
+      landingPage([
+        "PLATFORM_ADMIN",
+        "PLATFORM_ANALYTICS_VIEW",
+        "TENANT_MANAGE",
+      ]),
+    ).toBe("/platform/overview");
+  });
+
+  it.each([
+    ["Support", ["CUSTOMER_VIEW", "USAGE_VIEW", "SUPPORT_VIEW"]],
+    ["Finance", ["CUSTOMER_VIEW", "PLAN_VIEW", "BILLING_VIEW"]],
+    ["Security", ["AUDIT_VIEW", "SECOND_FACTOR_RESET"]],
+    ["Data analytics", ["ANALYTICS_VIEW"]],
+  ])("starts %s on the overview, which shows only what it may read", (_team, held) => {
+    const permissions = held.map((code) => `PLATFORM_${code}`);
+    expect(landingPage(["PLATFORM_ADMIN", ...permissions])).toBe("/platform/overview");
+  });
+
+  it("shows an operator with no role only the overview, their own work, leave, attendance and interviews, system health and incidents", () => {
+    const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+    expect(
+      visibleNavItems(["PLATFORM_ADMIN"], items).map(({ href }) => href),
+    ).toEqual([
+      "/platform/overview",
+      "/platform/workspace",
+      "/platform/tasks",
+      "/platform/approvals",
+      "/platform/escalations",
+      "/platform/leave",
+      "/platform/attendance",
+      "/platform/interviews",
+      "/status",
+      "/platform/security/incidents",
+    ]);
+    expect(landingPage(["PLATFORM_ADMIN"])).toBe("/platform/overview");
+  });
+
+  it("names a permission for every Control Center page but those every operator has", () => {
+    const open = CONTROL_CENTER_NAV.flatMap((section) => section.items)
+      .filter((item) => !item.anyPermission?.length && !item.allPermissions?.length)
+      .map(({ href }) => href);
+    expect(open).toEqual([
+      "/platform/overview",
+      "/platform/workspace",
+      "/platform/tasks",
+      "/platform/approvals",
+      "/platform/escalations",
+      "/platform/leave",
+      "/platform/attendance",
+      "/platform/interviews",
+      "/status",
+      "/platform/security/incidents",
+    ]);
+  });
+
+  it("shows Workflows and Decision rules only to whoever may manage them", () => {
+    const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+    const shown = (held: string[]) =>
+      visibleNavItems(["PLATFORM_ADMIN", ...held], items).some(({ href }) => href === "/platform/workflows");
+    expect(shown(["CC_WORKFLOW_MANAGE"])).toBe(true);
+    const rules = (held: string[]) =>
+      visibleNavItems(["PLATFORM_ADMIN", ...held], items).some(({ href }) => href === "/platform/decision-rules");
+    expect(rules(["CC_DECISION_RULE_MANAGE"])).toBe(true);
+    expect(rules(["CC_APPROVE", "CC_APPROVAL_REQUEST"])).toBe(false);
+    expect(shown(["CC_TASK_CREATE", "CC_TASK_MANAGE"])).toBe(false);
+  });
+
+  it("shows Roles to whoever may read roles, and to nobody else", () => {
+    const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+    const roles = (held: string[]) =>
+      visibleNavItems(["PLATFORM_ADMIN", ...held], items).some(({ href }) => href === "/platform/roles");
+    expect(roles(["CC_ROLE_VIEW"])).toBe(true);
+    expect(roles(["PLATFORM_AUDIT_VIEW", "PLATFORM_OPERATOR_MANAGE"])).toBe(false);
   });
 
   it("sends everyone else to their organisation", () => {
@@ -255,5 +328,14 @@ describe("menu order", () => {
       "Administration",
       "Account and help",
     ]);
+  });
+
+  it("opens a hiring manager's or interviewer's records beneath Openings, but not Openings itself", () => {
+    const operator = ["PLATFORM_ADMIN"];
+    expect(refusedPage("/platform/recruitment", operator)?.label).toBe("Openings");
+    expect(refusedPage("/platform/recruitment/candidates/c-1", operator)).toBeUndefined();
+    expect(refusedPage("/platform/recruitment", [...operator, "CC_RECRUIT_WORK"])).toBeUndefined();
+    expect(refusedPage("/platform/security/vulnerabilities/v-1", operator)?.label).toBe("Vulnerabilities");
+    expect(refusedPage("/platform/leave", operator)).toBeUndefined();
   });
 });

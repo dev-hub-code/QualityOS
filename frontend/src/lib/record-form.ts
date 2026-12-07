@@ -73,8 +73,19 @@ function fieldSchema(field: FieldDef): z.ZodType {
   return text;
 }
 
+/**
+ * A field added after the form opened, such as another line's unit, has no value until it is set: it counts as blank,
+ * like an empty input, rather than failing out of sight.
+ */
+function unset(field: FieldDef, value: unknown) {
+  if (value !== undefined && value !== null) return value;
+  return field.type === "checkbox" ? false : "";
+}
+
 export function recordSchema(fields: FieldDef[]) {
-  return z.object(Object.fromEntries(fields.map((field) => [field.name, fieldSchema(field)])));
+  return z.object(
+    Object.fromEntries(fields.map((field) => [field.name, z.preprocess((value) => unset(field, value), fieldSchema(field))])),
+  );
 }
 
 /** Blank inputs mean "no value" to the API. */

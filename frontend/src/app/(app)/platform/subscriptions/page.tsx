@@ -2,6 +2,7 @@
 
 import { formatDate } from "@/components/billing/subscription-banner";
 import { SubscriptionTable, type SubscriptionRow } from "@/components/platform/subscription-table";
+import { usePermission } from "@/hooks/use-me";
 import { PageHeader } from "@/components/records/parts";
 
 const STATES: [string, string][] = [
@@ -25,6 +26,7 @@ const payment = ({ openInvoices, nextDue }: SubscriptionRow) => {
 };
 
 export default function PlatformSubscriptionsPage() {
+  const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
   return (
     <div className="space-y-6">
       <PageHeader
@@ -41,7 +43,7 @@ export default function PlatformSubscriptionsPage() {
           ["Status", status],
           ["Started", (row) => formatDate(row.registeredAt)],
           ["Renews or ends", (row) => formatDate(row.subscription.endsAt)],
-          ["Payment", payment],
+          ...(seesBilling ? ([["Payment", payment]] as [string, typeof payment][]) : []),
         ]}
       />
     </div>

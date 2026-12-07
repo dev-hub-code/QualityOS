@@ -21,6 +21,8 @@ import { DashboardFrame, FloatCard, HeroCard, HeroHeading, Panel, Pending, Tile,
 import { formatMoney } from "@/components/billing/subscription-banner";
 import { usePeriod } from "@/components/platform/period-select";
 import { QueryState } from "@/components/records/parts";
+import { useMe } from "@/hooks/use-me";
+import { CONTROL_CENTER_NAV, visibleNavItems } from "@/lib/navigation";
 import { api } from "@/lib/api";
 import type { PlatformDashboard } from "@/lib/types";
 
@@ -33,6 +35,10 @@ const ACTIONS: QuickAction[] = [
 
 export default function PlatformDashboardPage() {
   const { query, controls } = usePeriod();
+  const { data: me } = useMe();
+  const open = visibleNavItems(me?.permissions ?? [], CONTROL_CENTER_NAV.flatMap(({ items }) => items));
+  /** The address when this team may open it. The figure shows either way. */
+  const link = (href: string) => (open.some((item) => item.href === href) ? href : undefined);
   const { data, error } = useQuery({
     queryKey: ["/platform/dashboard", query],
     queryFn: () => api.get<PlatformDashboard>(`/platform/dashboard?${query}`),
@@ -48,9 +54,9 @@ export default function PlatformDashboardPage() {
           {controls}
           {data && (
             <div className="grid gap-3 pt-2 sm:grid-cols-3">
-              <Pending icon={Hourglass} label="On trial" value={data.trials} href="/platform/trials" />
-              <Pending icon={CircleAlert} label="In grace period" value={data.grace} href="/platform/subscriptions" />
-              <Pending icon={FileText} label="Unpaid invoices" value={data.outstandingInvoices} href="/platform/invoices" />
+              <Pending icon={Hourglass} label="On trial" value={data.trials} href={link("/platform/trials")} />
+              <Pending icon={CircleAlert} label="In grace period" value={data.grace} href={link("/platform/subscriptions")} />
+              <Pending icon={FileText} label="Unpaid invoices" value={data.outstandingInvoices} href={link("/platform/invoices")} />
             </div>
           )}
         </HeroHeading>
@@ -61,7 +67,7 @@ export default function PlatformDashboardPage() {
             label={<span title="Monthly recurring revenue">MRR</span>}
             value={formatMoney(data.mrr)}
             note={`ARR ${formatMoney(data.arr)}`}
-            actions={ACTIONS}
+            actions={ACTIONS.filter((action) => link(action.href))}
             floats={
               <>
                 <FloatCard
@@ -69,14 +75,14 @@ export default function PlatformDashboardPage() {
                   label="Net collected"
                   value={formatMoney(data.netCollected)}
                   note={`${formatMoney(data.collected)} gross, ${formatMoney(data.refunded)} refunded`}
-                  href="/platform/payments"
+                  href={link("/platform/payments")}
                 />
                 <FloatCard
                   icon={Percent}
                   label="Collection rate"
                   value={rate(data.collectionRate)}
                   note={`${formatMoney(data.outstanding)} outstanding`}
-                  href="/platform/invoices"
+                  href={link("/platform/invoices")}
                   alert={data.outstandingInvoices > 0}
                 />
               </>

@@ -102,7 +102,7 @@ class PlatformConsoleIT extends MasterDataFixture {
     @Test
     void onlyASuperAdminChangesSettingsAndThePasswordIsNeeded() throws Exception {
         Session support = register();
-        operator(support, "SUPPORT_ADMIN");
+        operator(support, "SUPPORT_MANAGER");
         putJson(support, PLATFORM + "/settings", settings(false, true)).andExpect(status().isForbidden());
         putJson(owner, PLATFORM + "/settings", settings(false, true)).andExpect(status().isForbidden());
         as(owner, get(PLATFORM + "/settings")).andExpect(status().isForbidden());
@@ -326,7 +326,7 @@ class PlatformConsoleIT extends MasterDataFixture {
                 .rootCause().hasMessageContaining("permission denied for table support_tickets");
         assertThatThrownBy(() -> inside(owner, () -> jdbc.queryForObject(
                 "SELECT count(*) FROM platform_support_notes(?::uuid)", Long.class, ticket)))
-                .rootCause().hasMessageContaining("platform administrator required");
+                .rootCause().hasMessageContaining("platform permission required");
         assertThat(asDatabaseSuperuser().queryForObject(
                 "SELECT count(*) FROM audit_logs WHERE tenant_id = ? AND entity_type = 'SupportTicket'", Long.class,
                 owner.tenantId())).isZero();
@@ -347,7 +347,7 @@ class PlatformConsoleIT extends MasterDataFixture {
         operator(billing, "BILLING_ADMIN");
         assertThatThrownBy(() -> inside(billing, () -> jdbc.queryForObject(
                 "SELECT platform_support_note(?::uuid, 'No', false)", String.class, ticket)))
-                .rootCause().hasMessageContaining("platform role required");
+                .rootCause().hasMessageContaining("platform permission required");
     }
 
     @Test

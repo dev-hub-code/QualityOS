@@ -60,6 +60,10 @@ public class SubscriptionInvoice extends TenantOwnedEntity {
     private BigDecimal listPrice;
     private BigDecimal prorationCredit;
     private String prorationNote;
+    /** The promotion code it was raised with, what that code took off and how much, before any credit. */
+    private String promotionCode;
+    private BigDecimal promotionPercent;
+    private BigDecimal promotionDiscount;
     private int extraDays;
     /** When its credit was worked out. */
     private Instant quotedAt;

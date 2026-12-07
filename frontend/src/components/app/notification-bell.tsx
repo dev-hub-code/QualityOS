@@ -49,3 +49,30 @@ export function NotificationBell() {
     </Link>
   );
 }
+
+/** Every 30 seconds: the Control Center's notifications are raised by the database, and no stream announces them. */
+const CONTROL_CENTER_POLL_MILLIS = 30_000;
+
+/** The Control Center's own bell: the operator's notifications as an employee, not a customer's. */
+export function ControlCenterBell({ light = false }: { light?: boolean }) {
+  const { data } = useQuery({
+    queryKey: ["/control-center/notifications/unread-count"],
+    queryFn: () => api.get<{ count: number }>("/control-center/notifications/unread-count"),
+    refetchInterval: CONTROL_CENTER_POLL_MILLIS,
+  });
+  const count = data?.count ?? 0;
+  return (
+    <Link
+      href="/platform/inbox"
+      aria-label={count > 0 ? `Control Center notifications, ${count} unread` : "Control Center notifications"}
+      className={`relative rounded-md p-2 ${light ? "hover:bg-white/10" : "hover:bg-muted"}`}
+    >
+      <Bell aria-hidden className="size-5" />
+      {count > 0 && (
+        <span className="absolute -top-0.5 -right-0.5 rounded-full bg-destructive px-1.5 text-xs text-white">
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+    </Link>
+  );
+}

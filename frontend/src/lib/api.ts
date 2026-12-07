@@ -50,10 +50,6 @@ async function send<T>(url: string, init?: RequestInit): Promise<T> {
     if (payload?.error?.code === "REAUTHENTICATION_REQUIRED" && askForPassword && (await askForPassword())) {
       return send<T>(url, init);
     }
-    // An operator whose authenticator was reset: the Control Center's layout shows the set-up page.
-    if (payload?.error?.code === "SECOND_FACTOR_REQUIRED" && typeof window !== "undefined") {
-      hardNavigate("/platform/dashboard");
-    }
     throw new ApiError(
       response.status,
       payload?.error?.code ?? "REQUEST_FAILED",
@@ -74,9 +70,40 @@ export const api = {
   upload: <T>(path: string, form: FormData) => send<T>(`/api/v1${path}`, { method: "POST", body: form }),
 };
 
+/**
+ * Saves a file the server makes, such as an export, under the name it gives. Sent with a body, it is a POST. Asks for
+ * the password again when the action needs it, as other actions do.
+ */
+export async function downloadFile(path: string, body?: unknown, fallbackName = "download"): Promise<void> {
+  const init: RequestInit =
+    body === undefined
+      ? {}
+      : { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } };
+  const response = await fetch(`/api/v1${path}`, init);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    if (payload?.error?.code === "REAUTHENTICATION_REQUIRED" && askForPassword && (await askForPassword())) {
+      return downloadFile(path, body, fallbackName);
+    }
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? "REQUEST_FAILED",
+      payload?.error?.message ?? "The file could not be made. Please try again.",
+      payload?.error?.violations,
+    );
+  }
+  const name = /filename="?([^";]+)"?/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name ?? fallbackName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Session endpoints handled by the web server itself. */
 /**
- * A session comes back as cookies, so all a page ever learns is whether email confirmation, or an operator's
+ * A session comes back as cookies, so all a page ever learns is whether email confirmation, or the
  * authenticator code, is still needed.
  */
 export const session = {

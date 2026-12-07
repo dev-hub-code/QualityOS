@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { applyServerErrors } from "@/components/forms/apply-server-errors";
+import { SecondFactorStep } from "@/components/auth/second-factor-step";
 import { Field, FormError } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { api, hardNavigate, session } from "@/lib/api";
@@ -19,6 +20,7 @@ import type { InvitationPreview } from "@/lib/types";
 function AcceptForm({ token, preview }: { token: string; preview: InvitationPreview }) {
   const { existingAccount } = preview;
   const [formError, setFormError] = useState("");
+  const [secondFactor, setSecondFactor] = useState(false);
   const {
     register,
     handleSubmit,
@@ -32,15 +34,23 @@ function AcceptForm({ token, preview }: { token: string; preview: InvitationPrev
   async function onSubmit(values: AcceptInvitationValues) {
     setFormError("");
     try {
-      await session.post("accept-invitation", {
+      const result = await session.post("accept-invitation", {
         token,
         password: values.password,
         fullName: existingAccount ? undefined : values.fullName,
       });
-      hardNavigate("/dashboard");
+      if (result?.secondFactorRequired) {
+        setSecondFactor(true);
+        return;
+      }
+      hardNavigate(token.startsWith("platform.") ? "/start" : "/dashboard");
     } catch (error) {
       setFormError(applyServerErrors(error, setError));
     }
+  }
+
+  if (secondFactor) {
+    return <SecondFactorStep onBack={() => hardNavigate("/login")} />;
   }
 
   return (

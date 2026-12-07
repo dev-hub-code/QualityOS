@@ -3,7 +3,7 @@ Subject: Your ProductionOS authenticator was reset
 Your authenticator was reset
 
 Hello {{recipientName}},
-A Super Admin removed the authenticator app from your ProductionOS account. The next time you open the Control Center, you will be asked to set up a new one.
-If you did not ask for this, tell a Super Admin.
+The authenticator app was removed from your ProductionOS account. Signing in no longer asks for a code from it. You can set up a new one under My account.
+If you did not ask for this, change your password now and tell your administrator.
 
 Sign in: {{actionUrl}}

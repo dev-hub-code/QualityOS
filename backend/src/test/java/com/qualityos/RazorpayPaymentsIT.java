@@ -878,7 +878,7 @@ class RazorpayPaymentsIT extends AbstractIntegrationTest {
         as(register(), postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x")))
                 .andExpect(status().isForbidden());
         Session support = register();
-        makeOperator(support, "SUPPORT_ADMIN");
+        makeOperator(support, "SUPPORT_MANAGER");
         as(support, postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x")))
                 .andExpect(status().isForbidden());
         as(admin, postJson(path + "/refunds/" + refund + "/retry", Map.of("reason", "x"))).andExpect(status().isOk())

@@ -2,8 +2,20 @@ import { usesKind } from "@/lib/manufacturing";
 import type { ManufacturingModel } from "@/lib/types";
 import {
   Banknote,
+  Bug,
+  BriefcaseBusiness,
+  MessagesSquare,
+  CalendarCheck,
+  CalendarOff,
+  ShieldAlert,
+  UserCheck,
+  Handshake,
+  Percent,
+  TicketPercent,
+  UserPlus,
   BookOpen,
   Boxes,
+  Shapes,
   Building,
   Building2,
   CalendarClock,
@@ -47,6 +59,8 @@ import {
   SquareCheckBig,
   ShieldEllipsis,
   Siren,
+  Stamp,
+  Scale,
   Ruler,
   Tags,
   ToggleRight,
@@ -63,7 +77,10 @@ import {
   SlidersHorizontal,
   Megaphone,
   LifeBuoy,
+  Clock,
   HeartPulse,
+  KeyRound,
+  Database,
 } from "lucide-react";
 
 export const NAV_GROUPS = [
@@ -94,6 +111,11 @@ export interface NavItem {
   group?: NavGroup;
   /** Shown only when the organisation's manufacturing model uses this kind of definition. */
   definition?: "BOM" | "RECIPE";
+  /**
+   * Records beneath this page open to whoever the API lets read them, though the page itself is not theirs: a hiring
+   * manager's openings, and the candidates someone interviews.
+   */
+  recordsOpen?: boolean;
 }
 
 /**
@@ -466,7 +488,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     label: "Control Center",
-    href: "/platform/dashboard",
+    href: "/platform",
     icon: ShieldEllipsis,
     anyPermission: ["PLATFORM_ADMIN"],
     group: "Account and help",
@@ -478,11 +500,26 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Overview",
     items: [
+      { label: "Overview", href: "/platform/overview", icon: Gauge },
       {
         label: "Dashboard",
         href: "/platform/dashboard",
-        icon: LayoutDashboard,
+        icon: LayoutDashboard, anyPermission: ["PLATFORM_ANALYTICS_VIEW"]
       },
+    ],
+  },
+  {
+    heading: "Work",
+    items: [
+      { label: "My work", href: "/platform/workspace", icon: ListTodo },
+      { label: "Tasks", href: "/platform/tasks", icon: ClipboardList },
+      { label: "Approvals", href: "/platform/approvals", icon: Stamp },
+      { label: "Escalations", href: "/platform/escalations", icon: Siren },
+      { label: "My leave", href: "/platform/leave", icon: CalendarOff },
+      { label: "Attendance", href: "/platform/attendance", icon: CalendarCheck },
+      { label: "My interviews", href: "/platform/interviews", icon: MessagesSquare },
+      { label: "Workflows", href: "/platform/workflows", icon: Workflow, anyPermission: ["CC_WORKFLOW_MANAGE"] },
+      { label: "Decision rules", href: "/platform/decision-rules", icon: Scale, anyPermission: ["CC_DECISION_RULE_MANAGE"] },
     ],
   },
   {
@@ -491,64 +528,170 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
       {
         label: "Organisations",
         href: "/platform/organisations",
-        icon: Building,
+        icon: Building, anyPermission: ["PLATFORM_CUSTOMER_VIEW"]
       },
-      { label: "Subscriptions", href: "/platform/subscriptions", icon: Repeat },
-      { label: "Trials", href: "/platform/trials", icon: Hourglass },
-      { label: "Usage", href: "/platform/usage", icon: Gauge },
+      { label: "Subscriptions", href: "/platform/subscriptions", icon: Repeat, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
+      {
+        label: "Customer health",
+        href: "/platform/customer-health",
+        icon: HeartPulse,
+        anyPermission: ["PLATFORM_CUSTOMER_VIEW"],
+      },
+      { label: "Trials", href: "/platform/trials", icon: Hourglass, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
+      { label: "Usage", href: "/platform/usage", icon: Gauge, anyPermission: ["PLATFORM_USAGE_VIEW"] },
+    ],
+  },
+  {
+    heading: "Sales",
+    items: [
+      { label: "Pipeline", href: "/platform/sales", icon: Handshake, anyPermission: ["CC_SALES_WORK", "CC_SALES_VIEW_ALL"] },
+      { label: "Leads", href: "/platform/sales/leads", icon: UserPlus, anyPermission: ["CC_SALES_WORK", "CC_SALES_VIEW_ALL"] },
+      {
+        label: "Promotion codes",
+        href: "/platform/promotions",
+        icon: TicketPercent,
+        anyPermission: ["CC_PROMOTION_MANAGE", "PLATFORM_BILLING_VIEW", "PLATFORM_BILLING_MANAGE", "CC_SALES_VIEW_ALL"],
+      },
+      {
+        label: "Sales settings",
+        href: "/platform/sales-settings",
+        icon: Percent, anyPermission: ["CC_DECISION_RULE_MANAGE", "CC_SALES_WORK", "CC_SALES_VIEW_ALL", "CC_SALES_MANAGE"]
+      },
     ],
   },
   {
     heading: "Billing",
     items: [
-      { label: "Plans", href: "/platform/plans", icon: Tags },
-      { label: "Invoices", href: "/platform/invoices", icon: ReceiptText },
-      { label: "Payments", href: "/platform/payments", icon: Banknote },
+      { label: "Plans", href: "/platform/plans", icon: Tags, anyPermission: ["PLATFORM_PLAN_VIEW"] },
+      { label: "Invoices", href: "/platform/invoices", icon: ReceiptText, anyPermission: ["PLATFORM_BILLING_VIEW"] },
+      { label: "Payments", href: "/platform/payments", icon: Banknote, anyPermission: ["PLATFORM_BILLING_VIEW"] },
       {
         label: "Analytics",
         href: "/platform/analytics",
-        icon: ChartNoAxesCombined,
+        icon: ChartNoAxesCombined, anyPermission: ["PLATFORM_ANALYTICS_VIEW"]
+      },
+    ],
+  },
+  {
+    heading: "Data",
+    items: [
+      { label: "Reports", href: "/platform/reports", icon: FileChartColumn, anyPermission: ["PLATFORM_ANALYTICS_VIEW"] },
+      { label: "Segments", href: "/platform/segments", icon: Shapes, anyPermission: ["PLATFORM_ANALYTICS_VIEW"] },
+      {
+        label: "Report schedules",
+        href: "/platform/report-schedules",
+        icon: CalendarClock,
+        anyPermission: ["PLATFORM_ANALYTICS_VIEW"],
+      },
+      {
+        label: "Datasets",
+        href: "/platform/datasets",
+        icon: Database,
+        anyPermission: [
+          "PLATFORM_ANALYTICS_VIEW",
+          "CC_DATASET_REQUEST",
+          "PLATFORM_BILLING_MANAGE",
+          "PLATFORM_CUSTOMER_MANAGE",
+          "CC_SLA_MANAGE",
+          "CC_SALES_MANAGE",
+        ],
       },
     ],
   },
   {
     heading: "Configuration",
     items: [
-      { label: "Features", href: "/platform/features", icon: ToggleRight },
+      { label: "Features", href: "/platform/features", icon: ToggleRight, anyPermission: ["PLATFORM_PLAN_VIEW"] },
       {
         label: "Platform settings",
         href: "/platform/settings",
-        icon: SlidersHorizontal,
+        icon: SlidersHorizontal, anyPermission: ["PLATFORM_SYSTEM_VIEW"]
       },
       {
         label: "Announcements",
         href: "/platform/announcements",
-        icon: Megaphone,
+        icon: Megaphone, anyPermission: ["PLATFORM_SUPPORT_VIEW"]
       },
     ],
   },
   {
     heading: "Operations",
     items: [
-      { label: "Support", href: "/platform/support", icon: LifeBuoy },
-      { label: "Notifications", href: "/platform/notifications", icon: Bell },
-      { label: "Email log", href: "/platform/email-logs", icon: Mail },
-      { label: "Jobs", href: "/platform/jobs", icon: Timer },
+      { label: "Support", href: "/platform/support", icon: LifeBuoy, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },
+      {
+        label: "Knowledge base",
+        href: "/platform/knowledge-base",
+        icon: BookOpen,
+        anyPermission: ["PLATFORM_SUPPORT_VIEW", "PLATFORM_SUPPORT_WORK", "CC_KB_PUBLISH"],
+      },
+      { label: "Support settings", href: "/platform/support-settings", icon: Clock, anyPermission: ["CC_SLA_MANAGE"] },
+      { label: "Notifications", href: "/platform/notifications", icon: Bell, anyPermission: ["PLATFORM_BILLING_VIEW"] },
+      { label: "Email log", href: "/platform/email-logs", icon: Mail, anyPermission: ["PLATFORM_SUPPORT_VIEW"] },
+      { label: "Jobs", href: "/platform/jobs", icon: Timer, anyPermission: ["PLATFORM_SYSTEM_VIEW"] },
       { label: "System health", href: "/status", icon: HeartPulse },
+    ],
+  },
+  {
+    heading: "Organization",
+    items: [
+      { label: "Departments", href: "/platform/departments", icon: Building, anyPermission: ["CC_ORG_VIEW", "CC_ORG_MANAGE", "CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      { label: "Teams", href: "/platform/teams", icon: Boxes, anyPermission: ["CC_ORG_VIEW", "CC_ORG_MANAGE", "CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      { label: "Employees", href: "/platform/employees", icon: HardHat, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      { label: "Hierarchy", href: "/platform/hierarchy", icon: GitBranch, anyPermission: ["CC_EMPLOYEE_VIEW", "CC_EMPLOYEE_MANAGE"] },
+      {
+        label: "Performance",
+        href: "/platform/performance",
+        icon: Gauge,
+        anyPermission: ["CC_PERFORMANCE_VIEW", "CC_PERFORMANCE_OWN", "CC_PERFORMANCE_MANAGE"],
+      },
+      { label: "HR settings", href: "/platform/hr-settings", icon: CalendarDays, anyPermission: ["CC_LEAVE_MANAGE"] },
+      {
+        label: "Openings",
+        href: "/platform/recruitment",
+        icon: BriefcaseBusiness,
+        anyPermission: ["CC_RECRUIT_WORK", "CC_RECRUIT_MANAGE", "CC_HIRING_APPROVE"],
+        recordsOpen: true,
+      },
     ],
   },
   {
     heading: "Security",
     items: [
+      { label: "Incidents", href: "/platform/security/incidents", icon: ShieldAlert },
+      {
+        label: "Vulnerabilities",
+        href: "/platform/security/vulnerabilities",
+        icon: Bug,
+        anyPermission: ["CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_SECURITY_MANAGE"],
+      },
+      {
+        label: "Sign-ins",
+        href: "/platform/security/sign-ins",
+        icon: KeyRound,
+        anyPermission: ["CC_SECURITY_VIEW", "CC_SECURITY_WORK", "CC_SECURITY_MANAGE"],
+      },
+      {
+        label: "Access reviews",
+        href: "/platform/access-reviews",
+        icon: UserCheck,
+        anyPermission: ["CC_ACCESS_REVIEW", "CC_ACCESS_REVIEW_MANAGE"],
+      },
       {
         label: "Operators",
         href: "/platform/operators",
         icon: UserCog,
         anyPermission: ["PLATFORM_AUDIT_VIEW"],
       },
+      { label: "Roles", href: "/platform/roles", icon: KeyRound, anyPermission: ["CC_ROLE_VIEW"] },
       {
         label: "Audit log",
         href: "/platform/audit-logs",
+        icon: ScrollText,
+        anyPermission: ["PLATFORM_AUDIT_VIEW"],
+      },
+      {
+        label: "Control Center audit",
+        href: "/platform/control-center-audit",
         icon: ScrollText,
         anyPermission: ["PLATFORM_AUDIT_VIEW"],
       },
@@ -587,9 +730,19 @@ export function leavesWorkspace(
   );
 }
 
+/** An operator's team decides which page they start on. A Control Center page, and never one they cannot open. */
+export function controlCenterHome(permissions: readonly string[]): string {
+  const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+  return (
+    visibleNavItems(permissions, items).find(({ href }) =>
+      href.startsWith("/platform/"),
+    )?.href ?? "/settings"
+  );
+}
+
 export function landingPage(permissions: readonly string[]): string {
   return permissions.includes("PLATFORM_ADMIN")
-    ? "/platform/dashboard"
+    ? controlCenterHome(permissions)
     : "/dashboard";
 }
 
@@ -636,6 +789,17 @@ export function forManufacturingModel(
 }
 
 /** The one link to highlight: the longest href that the path is, or sits under. */
+/**
+ * The Control Center page a user may not open at this address, if any. A convenience only: the backend refuses every
+ * request on its own.
+ */
+export function refusedPage(pathname: string, permissions: readonly string[]): NavItem | undefined {
+  const items = CONTROL_CENTER_NAV.flatMap((section) => section.items);
+  const page = items.find((item) => item.href === activeNavHref(pathname, items));
+  if (!page || (page.recordsOpen && pathname !== page.href)) return undefined;
+  return visibleNavItems(permissions, [page]).length === 0 ? page : undefined;
+}
+
 export function activeNavHref(
   pathname: string,
   items: readonly NavItem[],

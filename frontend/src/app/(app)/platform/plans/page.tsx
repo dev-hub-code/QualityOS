@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatMoney } from "@/components/billing/subscription-banner";
 import { PageHeader, QueryState, Section, useRefresh } from "@/components/records/parts";
+import { HeldActions } from "@/components/platform/held-actions";
 import { PlanComparison } from "@/components/platform/plan-comparison";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ const money = (value: number | null) => (value === null ? "Custom" : formatMoney
 
 export default function PlatformPlansPage() {
   const billing = usePermission("PLATFORM_BILLING_MANAGE");
+  const seesBilling = usePermission("PLATFORM_BILLING_VIEW");
   const refresh = useRefresh();
   const [editing, setEditing] = useState<Plan | null>(null);
   const [adding, setAdding] = useState(false);
@@ -139,6 +141,7 @@ export default function PlatformPlansPage() {
       <Section title="Compare plans">
         <PlanComparison plans={data.filter((plan) => !plan.archivedAt)} features={catalogue} />
       </Section>
+      {seesBilling && <HeldActions />}
       {adding && (
         <RecordDialog
           title="New plan"

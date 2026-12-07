@@ -16,5 +16,7 @@ public record UpdateOrganizationRequest(
         @NotBlank @Size(max = 16) String locale,
         @Size(max = 1000) String address,
         @Pattern(regexp = "^\\s*$|^\\s*\\+?[0-9 ()-]{6,20}\\s*$", message = "must be a phone number") String contactPhone,
-        @NotNull Long version) {
+        @NotNull Long version,
+        // The state, for an organisation without a GSTIN: its place of supply on invoices.
+        @Pattern(regexp = "^$|^[0-9]{2}$", message = "must be a state code") String stateCode) {
 }

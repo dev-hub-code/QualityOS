@@ -33,20 +33,72 @@ public final class Permissions {
     public static final String RECALL_CLOSE = "RECALL_CLOSE";
     public static final String REPORT_VIEW = "REPORT_VIEW";
     public static final String SUBSCRIPTION_MANAGE = "SUBSCRIPTION_MANAGE";
-    /** Not a role permission: held by those listed in platform_admins, whichever organisation they sign in to. */
+    /**
+     * Not a role permission: held by those listed in platform_admins, whichever organisation they sign in to. The other
+     * PLATFORM_ and CC_ permissions come from the roles in the control_center schema.
+     */
     public static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
     public static final String PLATFORM_BILLING_MANAGE = "PLATFORM_BILLING_MANAGE";
     public static final String PLATFORM_CUSTOMER_MANAGE = "PLATFORM_CUSTOMER_MANAGE";
     public static final String PLATFORM_OPERATOR_MANAGE = "PLATFORM_OPERATOR_MANAGE";
     public static final String PLATFORM_AUDIT_VIEW = "PLATFORM_AUDIT_VIEW";
     public static final String PLATFORM_SETTINGS_MANAGE = "PLATFORM_SETTINGS_MANAGE";
-    /** What each platform role adds to PLATFORM_ADMIN, which on its own only reads. */
-    public static final Map<String, Set<String>> PLATFORM_ROLES = Map.of(
-            "SUPER_ADMIN", Set.of(PLATFORM_BILLING_MANAGE, PLATFORM_CUSTOMER_MANAGE, PLATFORM_OPERATOR_MANAGE,
-                    PLATFORM_AUDIT_VIEW, PLATFORM_SETTINGS_MANAGE),
-            "BILLING_ADMIN", Set.of(PLATFORM_BILLING_MANAGE),
-            "SUPPORT_ADMIN", Set.of(PLATFORM_CUSTOMER_MANAGE),
-            "READ_ONLY_AUDITOR", Set.of(PLATFORM_AUDIT_VIEW));
+    public static final String PLATFORM_CUSTOMER_VIEW = "PLATFORM_CUSTOMER_VIEW";
+    public static final String PLATFORM_PLAN_VIEW = "PLATFORM_PLAN_VIEW";
+    public static final String PLATFORM_BILLING_VIEW = "PLATFORM_BILLING_VIEW";
+    public static final String PLATFORM_USAGE_VIEW = "PLATFORM_USAGE_VIEW";
+    public static final String PLATFORM_ANALYTICS_VIEW = "PLATFORM_ANALYTICS_VIEW";
+    public static final String PLATFORM_SUPPORT_VIEW = "PLATFORM_SUPPORT_VIEW";
+    public static final String PLATFORM_SYSTEM_VIEW = "PLATFORM_SYSTEM_VIEW";
+    public static final String PLATFORM_SECOND_FACTOR_RESET = "PLATFORM_SECOND_FACTOR_RESET";
+    /** Tickets and emails: what everyone in Support does. Changing a customer's account is PLATFORM_CUSTOMER_MANAGE. */
+    public static final String PLATFORM_SUPPORT_WORK = "PLATFORM_SUPPORT_WORK";
+    /** Invoices and payments: what everyone in Finance does. The rest of billing is PLATFORM_BILLING_MANAGE. */
+    public static final String PLATFORM_INVOICE_MANAGE = "PLATFORM_INVOICE_MANAGE";
+    public static final String PLATFORM_TRIAL_MANAGE = "PLATFORM_TRIAL_MANAGE";
+    public static final String PLATFORM_ANALYTICS_EXPORT = "PLATFORM_ANALYTICS_EXPORT";
+    public static final String CC_ROLE_VIEW = "CC_ROLE_VIEW";
+    public static final String CC_ROLE_MANAGE = "CC_ROLE_MANAGE";
+    public static final String CC_ORG_VIEW = "CC_ORG_VIEW";
+    public static final String CC_ORG_MANAGE = "CC_ORG_MANAGE";
+    public static final String CC_EMPLOYEE_VIEW = "CC_EMPLOYEE_VIEW";
+    public static final String CC_EMPLOYEE_MANAGE = "CC_EMPLOYEE_MANAGE";
+    public static final String CC_TASK_CREATE = "CC_TASK_CREATE";
+    public static final String CC_TASK_VIEW = "CC_TASK_VIEW";
+    public static final String CC_TASK_MANAGE = "CC_TASK_MANAGE";
+    public static final String CC_WORKFLOW_MANAGE = "CC_WORKFLOW_MANAGE";
+    public static final String CC_APPROVAL_REQUEST = "CC_APPROVAL_REQUEST";
+    public static final String CC_APPROVE = "CC_APPROVE";
+    public static final String CC_APPROVAL_VIEW = "CC_APPROVAL_VIEW";
+    public static final String CC_DECISION_RULE_MANAGE = "CC_DECISION_RULE_MANAGE";
+    public static final String CC_TICKET_ASSIGN = "CC_TICKET_ASSIGN";
+    public static final String CC_SLA_MANAGE = "CC_SLA_MANAGE";
+    public static final String CC_KB_PUBLISH = "CC_KB_PUBLISH";
+    public static final String CC_PROMOTION_MANAGE = "CC_PROMOTION_MANAGE";
+    public static final String CC_HR_RECORD_VIEW = "CC_HR_RECORD_VIEW";
+    public static final String CC_HR_RECORD_MANAGE = "CC_HR_RECORD_MANAGE";
+    public static final String CC_HR_PAY_MANAGE = "CC_HR_PAY_MANAGE";
+    public static final String CC_LEAVE_MANAGE = "CC_LEAVE_MANAGE";
+    public static final String CC_ATTENDANCE_MANAGE = "CC_ATTENDANCE_MANAGE";
+    public static final String CC_HR_ROLE_ASSIGN = "CC_HR_ROLE_ASSIGN";
+    public static final String CC_RECRUIT_WORK = "CC_RECRUIT_WORK";
+    public static final String CC_RECRUIT_MANAGE = "CC_RECRUIT_MANAGE";
+    public static final String CC_HIRING_APPROVE = "CC_HIRING_APPROVE";
+    public static final String CC_RECRUIT_SETTINGS = "CC_RECRUIT_SETTINGS";
+    public static final String CC_SECURITY_VIEW = "CC_SECURITY_VIEW";
+    public static final String CC_SECURITY_WORK = "CC_SECURITY_WORK";
+    public static final String CC_SECURITY_MANAGE = "CC_SECURITY_MANAGE";
+    public static final String CC_SECURITY_POLICY_MANAGE = "CC_SECURITY_POLICY_MANAGE";
+    public static final String CC_RISK_ACCEPT = "CC_RISK_ACCEPT";
+    public static final String CC_ACCESS_REVIEW = "CC_ACCESS_REVIEW";
+    public static final String CC_ACCESS_REVIEW_MANAGE = "CC_ACCESS_REVIEW_MANAGE";
+    public static final String CC_ACCOUNT_SIGN_OUT = "CC_ACCOUNT_SIGN_OUT";
+    public static final String CC_SALES_WORK = "CC_SALES_WORK";
+    public static final String CC_SALES_VIEW_ALL = "CC_SALES_VIEW_ALL";
+    public static final String CC_SALES_MANAGE = "CC_SALES_MANAGE";
+    public static final String CC_DISCOUNT_APPROVE = "CC_DISCOUNT_APPROVE";
+    public static final String CC_DATASET_REQUEST = "CC_DATASET_REQUEST";
+
     /**
      * Never held in a support session, even one the organisation lets make changes: who has access, billing, costs,
      * and every approval, closure and sign-off. Those are the organisation's own people's decisions.
@@ -57,7 +109,7 @@ public final class Permissions {
     /** Whether a support session that may make changes holds this permission. A new approval is left out by its name. */
     public static boolean supportMayHold(String code) {
         return !NEVER_BY_SUPPORT.contains(code) && !code.endsWith("_APPROVE") && !code.endsWith("_CLOSE")
-                && !code.startsWith("PLATFORM_");
+                && !code.startsWith("PLATFORM_") && !code.startsWith("CC_");
     }
 
     public static final String CALIBRATION_MANAGE = "CALIBRATION_MANAGE";
@@ -128,7 +180,94 @@ public final class Permissions {
         public static final String RECALL_CLOSE = "hasAuthority('RECALL_CLOSE')";
         public static final String REPORT_VIEW = "hasAuthority('REPORT_VIEW')";
         public static final String SUBSCRIPTION_MANAGE = "hasAuthority('SUBSCRIPTION_MANAGE')";
+        public static final String PLATFORM_SUPPORT_WORK = "hasAuthority('PLATFORM_SUPPORT_WORK')";
+        public static final String PLATFORM_INVOICE_MANAGE = "hasAuthority('PLATFORM_INVOICE_MANAGE')";
+        public static final String PLATFORM_ANALYTICS_EXPORT = "hasAuthority('PLATFORM_ANALYTICS_EXPORT')";
+        public static final String CC_ROLE_VIEW = "hasAuthority('CC_ROLE_VIEW')";
+        public static final String CC_ROLE_LIST = "hasAnyAuthority('CC_ROLE_VIEW', 'PLATFORM_OPERATOR_MANAGE')";
+        public static final String CC_ROLE_MANAGE = "hasAuthority('CC_ROLE_MANAGE')";
+        public static final String CC_ORG_LIST =
+                "hasAnyAuthority('CC_ORG_VIEW', 'CC_ORG_MANAGE', 'CC_EMPLOYEE_VIEW', 'CC_EMPLOYEE_MANAGE')";
+        public static final String CC_ORG_MANAGE = "hasAuthority('CC_ORG_MANAGE')";
+        public static final String CC_EMPLOYEE_LIST = "hasAnyAuthority('CC_EMPLOYEE_VIEW', 'CC_EMPLOYEE_MANAGE')";
+        public static final String CC_EMPLOYEE_MANAGE = "hasAuthority('CC_EMPLOYEE_MANAGE')";
+        public static final String CC_TASK_CREATE = "hasAuthority('CC_TASK_CREATE')";
+        /** Choosing who has a task: whoever starts tasks or manages them. */
+        public static final String CC_TASK_PEOPLE = "hasAnyAuthority('CC_TASK_CREATE', 'CC_TASK_MANAGE')";
+        /** Where a task, a workflow, an approval request or a rule can be placed. */
+        public static final String CC_TASK_PLACES = "hasAnyAuthority('CC_TASK_CREATE', 'CC_TASK_MANAGE', 'CC_WORKFLOW_MANAGE', "
+                + "'CC_APPROVAL_REQUEST', 'CC_DECISION_RULE_MANAGE')";
+        public static final String CC_WORKFLOW_MANAGE = "hasAuthority('CC_WORKFLOW_MANAGE')";
+        /** Whoever manages the sales or the recruitment pipeline's stages; which one is checked by the pipeline. */
+        public static final String CC_PIPELINE_STAGES = "hasAnyAuthority('CC_SALES_MANAGE', 'CC_RECRUIT_SETTINGS')";
+        /** Whoever works deals or candidates; which one is checked by the pipeline. */
+        public static final String CC_PIPELINE_WORK = "hasAnyAuthority('CC_SALES_WORK', 'CC_RECRUIT_WORK')";
+        public static final String CC_PERFORMANCE_MANAGE = "hasAuthority('CC_PERFORMANCE_MANAGE')";
+        public static final String CC_APPROVAL_REQUEST = "hasAuthority('CC_APPROVAL_REQUEST')";
+        public static final String CC_DECISION_RULE_MANAGE = "hasAuthority('CC_DECISION_RULE_MANAGE')";
+        public static final String CC_SLA_MANAGE = "hasAuthority('CC_SLA_MANAGE')";
+        public static final String CC_TICKET_ASSIGN = "hasAuthority('CC_TICKET_ASSIGN')";
+        public static final String CC_KB_PUBLISH = "hasAuthority('CC_KB_PUBLISH')";
+        public static final String CC_PROMOTION_MANAGE = "hasAuthority('CC_PROMOTION_MANAGE')";
+        /** Whoever writes promotion codes, billing, and whoever reads all of sales. */
+        public static final String CC_PROMOTION_READ = "hasAnyAuthority('CC_PROMOTION_MANAGE', 'PLATFORM_BILLING_VIEW', "
+                + "'PLATFORM_BILLING_MANAGE', 'CC_SALES_VIEW_ALL')";
+        public static final String CC_PROMOTION_STATE = "hasAnyAuthority('CC_PROMOTION_MANAGE', 'PLATFORM_BILLING_MANAGE')";
+        /** Everyone in support reads the knowledge base, customer articles and internal ones. */
+        public static final String CC_KB_READ =
+                "hasAnyAuthority('PLATFORM_SUPPORT_VIEW', 'PLATFORM_SUPPORT_WORK', 'CC_KB_PUBLISH')";
+        public static final String CC_SALES_WORK = "hasAuthority('CC_SALES_WORK')";
+        public static final String CC_SALES_READ = "hasAnyAuthority('CC_SALES_WORK', 'CC_SALES_VIEW_ALL')";
+        public static final String CC_SALES_MANAGE = "hasAuthority('CC_SALES_MANAGE')";
+        public static final String CC_DISCOUNT_APPROVE = "hasAuthority('CC_DISCOUNT_APPROVE')";
+        /** Records are read through the database, which also lets each person read their own. */
+        public static final String CC_HR_RECORD_READ = "hasAnyAuthority('CC_HR_RECORD_VIEW', 'CC_HR_RECORD_MANAGE')";
+        public static final String CC_HR_RECORD_MANAGE = "hasAuthority('CC_HR_RECORD_MANAGE')";
+        public static final String CC_HR_PAY_MANAGE = "hasAuthority('CC_HR_PAY_MANAGE')";
+        public static final String CC_LEAVE_MANAGE = "hasAuthority('CC_LEAVE_MANAGE')";
+        public static final String CC_ATTENDANCE_MANAGE = "hasAuthority('CC_ATTENDANCE_MANAGE')";
+        public static final String CC_HR_ROLE_ASSIGN = "hasAuthority('CC_HR_ROLE_ASSIGN')";
+        public static final String CC_RECRUIT_READ =
+                "hasAnyAuthority('CC_RECRUIT_WORK', 'CC_RECRUIT_MANAGE', 'CC_HIRING_APPROVE')";
+        public static final String CC_RECRUIT_WORK = "hasAuthority('CC_RECRUIT_WORK')";
+        public static final String CC_RECRUIT_MANAGE = "hasAuthority('CC_RECRUIT_MANAGE')";
+        /** Decided through the approvals of slice 2b, which ask the database who may decide. */
+        public static final String CC_HIRING_APPROVE = "hasAuthority('CC_HIRING_APPROVE')";
+        public static final String CC_RECRUIT_SETTINGS = "hasAuthority('CC_RECRUIT_SETTINGS')";
+        public static final String CC_SECURITY_READ =
+                "hasAnyAuthority('CC_SECURITY_VIEW', 'CC_SECURITY_WORK', 'CC_SECURITY_MANAGE')";
+        public static final String CC_SECURITY_WORK = "hasAuthority('CC_SECURITY_WORK')";
+        public static final String CC_SECURITY_MANAGE = "hasAuthority('CC_SECURITY_MANAGE')";
+        public static final String CC_SECURITY_POLICY_MANAGE = "hasAuthority('CC_SECURITY_POLICY_MANAGE')";
+        /** Decided through the approvals of slice 2b, which ask the database who may decide. */
+        public static final String CC_RISK_ACCEPT = "hasAuthority('CC_RISK_ACCEPT')";
+        public static final String CC_ACCESS_REVIEW_READ = "hasAnyAuthority('CC_ACCESS_REVIEW', 'CC_ACCESS_REVIEW_MANAGE')";
+        public static final String CC_ACCESS_REVIEW = "hasAuthority('CC_ACCESS_REVIEW')";
+        public static final String CC_ACCESS_REVIEW_MANAGE = "hasAuthority('CC_ACCESS_REVIEW_MANAGE')";
+        public static final String CC_ACCOUNT_SIGN_OUT = "hasAuthority('CC_ACCOUNT_SIGN_OUT')";
+        public static final String CC_DISCOUNT_LIMITS_READ =
+                "hasAnyAuthority('CC_SALES_WORK', 'CC_SALES_VIEW_ALL', 'CC_DECISION_RULE_MANAGE')";
+        public static final String PLATFORM_EXTEND =
+                "hasAnyAuthority('PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'PLATFORM_TRIAL_MANAGE')";
         public static final String PLATFORM_ADMIN = "hasAuthority('PLATFORM_ADMIN')";
+        public static final String PLATFORM_CUSTOMER_VIEW = "hasAuthority('PLATFORM_CUSTOMER_VIEW')";
+        public static final String PLATFORM_PLAN_VIEW = "hasAuthority('PLATFORM_PLAN_VIEW')";
+        public static final String PLATFORM_BILLING_VIEW = "hasAuthority('PLATFORM_BILLING_VIEW')";
+        public static final String PLATFORM_USAGE_VIEW = "hasAuthority('PLATFORM_USAGE_VIEW')";
+        public static final String PLATFORM_ANALYTICS_VIEW = "hasAuthority('PLATFORM_ANALYTICS_VIEW')";
+        /** Reading the dataset catalogue and its openings: analysts, those who ask for openings, and the data's owners. */
+        public static final String CC_DATASET_LIST = "hasAnyAuthority('PLATFORM_ANALYTICS_VIEW', 'CC_DATASET_REQUEST', "
+                + "'PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'CC_SLA_MANAGE', 'CC_SALES_MANAGE')";
+        public static final String CC_DATASET_REQUEST = "hasAuthority('CC_DATASET_REQUEST')";
+        /** Deciding is checked against the dataset's owning permission in the database. */
+        public static final String CC_DATASET_DECIDE =
+                "hasAnyAuthority('PLATFORM_BILLING_MANAGE', 'PLATFORM_CUSTOMER_MANAGE', 'CC_SLA_MANAGE', 'CC_SALES_MANAGE')";
+        public static final String CC_DATASET_CLOSE = "hasAnyAuthority('CC_DATASET_REQUEST', 'PLATFORM_BILLING_MANAGE', "
+                + "'PLATFORM_CUSTOMER_MANAGE', 'CC_SLA_MANAGE', 'CC_SALES_MANAGE')";
+        public static final String PLATFORM_SUPPORT_VIEW = "hasAuthority('PLATFORM_SUPPORT_VIEW')";
+        public static final String PLATFORM_SYSTEM_VIEW = "hasAuthority('PLATFORM_SYSTEM_VIEW')";
+        public static final String PLATFORM_SECOND_FACTOR_RESET =
+                "hasAuthority('PLATFORM_SECOND_FACTOR_RESET')";
         public static final String PLATFORM_BILLING_MANAGE = "hasAuthority('PLATFORM_BILLING_MANAGE')";
         public static final String PLATFORM_CUSTOMER_MANAGE = "hasAuthority('PLATFORM_CUSTOMER_MANAGE')";
         public static final String PLATFORM_OPERATOR_MANAGE = "hasAuthority('PLATFORM_OPERATOR_MANAGE')";

@@ -57,6 +57,7 @@ export interface Organization {
   locale: string;
   address: string | null;
   contactPhone: string | null;
+  stateCode: string | null;
   onboarded: boolean;
   version: number;
 }
@@ -102,6 +103,8 @@ export interface Member {
   status: "ACTIVE" | "INACTIVE";
   roles: { id: string; code: string; name: string }[];
   facilityIds: string[];
+  /** Whether they have two-factor authentication on. */
+  secondFactor: boolean;
 }
 
 export interface Attachment {
@@ -672,7 +675,13 @@ export interface Ncr extends NcrSummary {
   capaRequired: boolean;
   /** A CAPA raised on this NCR must have its fix verified. */
   effectivenessRequired: boolean;
-  capas: { id: string; capaNumber: string; title: string; status: string; linkNote: string | null }[];
+  capas: {
+    id: string;
+    capaNumber: string;
+    title: string;
+    status: string;
+    linkNote: string | null;
+  }[];
   history: StatusChange[];
 }
 
@@ -824,7 +833,12 @@ export interface ReversalSummary {
   acceptedQuantity: string;
   rejectedQuantity: string;
   /** The same quantities by unit, such as "400 LTR · 5 PCS". The numbers above add up lines of any unit. */
-  labels: { dispatched: string; reversed: string; pending: string; remaining: string };
+  labels: {
+    dispatched: string;
+    reversed: string;
+    pending: string;
+    remaining: string;
+  };
 }
 
 /** One entry of the organisation's own audit trail. {@code actor} is null for an event the system raised itself. */
@@ -916,8 +930,18 @@ export interface CorrectionDetail extends CorrectionSummary {
     originalValue: string | null;
     correctedValue: string;
   }[];
-  approvals: { approverId: string; approverName: string | null; note: string | null; at: string }[];
-  impact: { inspected: boolean; batches: string[]; customers: string[]; transferredLots: string[] } | null;
+  approvals: {
+    approverId: string;
+    approverName: string | null;
+    note: string | null;
+    at: string;
+  }[];
+  impact: {
+    inspected: boolean;
+    batches: string[];
+    customers: string[];
+    transferredLots: string[];
+  } | null;
   decisionNote: string | null;
   appliedAt: string | null;
 }
@@ -1532,6 +1556,15 @@ export interface PlatformDashboard {
   months: PlatformMonth[];
 }
 
+export interface UsageTotals {
+  organisations: number;
+  users: number;
+  facilities: number;
+  storageBytes: number;
+  inspections: number;
+  attachments: number;
+}
+
 export interface OrganisationDetail {
   tenantId: string;
   name: string;
@@ -1545,16 +1578,28 @@ export interface OrganisationDetail {
   suspendedAt: string | null;
   suspensionReason: string | null;
   subscription: Subscription;
+  /** Null for a team that does not see usage. Invoices, payments and activity are empty the same way. */
   usage: {
     inspections: number;
     ncrs: number;
     capas: number;
     attachments: number;
     attachmentBytes: number;
-  };
+  } | null;
   invoices: Invoice[];
   payments: Payment[];
   activity: { action: string; entityType: string; occurredAt: string }[];
+  /** Set once closed: its data is erased on eraseAfter, unless reopened first. */
+  closure: OrganisationClosure | null;
+  /** Whether the reader may close, reopen and export it: a Super Admin. */
+  mayClose: boolean;
+}
+
+export interface OrganisationClosure {
+  closedAt: string;
+  reason: string;
+  eraseAfter: string;
+  erasedAt: string | null;
 }
 
 export interface Subscription {
@@ -1607,6 +1652,10 @@ export interface Invoice {
   prorationCredit: number | null;
   prorationNote: string | null;
   extraDays: number;
+  /** The promotion code it was raised with, its percentage, and what it took off before GST. */
+  promotionCode: string | null;
+  promotionPercent: number | null;
+  promotionDiscount: number | null;
   /** Raised on its own to renew the paid period. */
   renewal: boolean;
 }
@@ -1775,21 +1824,171 @@ export interface PlatformAnalytics {
   months: PlatformMonth[];
 }
 
+/** A Control Center role. Roles are data: nothing here or in the code depends on a particular one existing. */
+export interface ControlCenterRole {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  superAdmin: boolean;
+  active: boolean;
+  version: number;
+  holders: number;
+  permissions: string[];
+  /** Whether the reader may give it to someone. */
+  assignable: boolean;
+  /** Whether the reader holds it, and so may not change it. */
+  held: boolean;
+  /** Only a Super Admin gives, takes away or changes it: Super Admin, marked so, or holding a privileged permission. */
+  privileged: boolean;
+  /** Marked privileged by a Super Admin, whatever it holds. */
+  markedPrivileged: boolean;
+}
+
+/** A privileged role given by someone other than a Super Admin, for a Super Admin to keep or remove. */
+export interface CeilingReviewItem {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  email: string;
+  roleCode: string;
+  roleName: string;
+  scope: string;
+  grantedBy: string | null;
+  grantedAt: string;
+  flaggedAt: string;
+}
+
+export interface ControlCenterPermission {
+  code: string;
+  area: string;
+  description: string;
+  /** Whether a role holding it can be given over one department or team only. */
+  scopable: boolean;
+  /** Whether holding it makes a role privileged. */
+  privileged: boolean;
+}
+
+export type RoleScope = "ORGANISATION" | "DEPARTMENT" | "TEAM";
+
+export interface Department {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  headId: string | null;
+  headName: string | null;
+  active: boolean;
+  version: number;
+  employees: number;
+}
+
+export interface Team {
+  id: string;
+  departmentId: string;
+  name: string;
+  description: string | null;
+  leadId: string | null;
+  leadName: string | null;
+  active: boolean;
+  version: number;
+  employees: number;
+}
+
+export type EmploymentStatus =
+  "PROBATION" | "ACTIVE" | "ON_LEAVE" | "NOTICE_PERIOD" | "EXITED";
+
+export interface EmployeeEntry {
+  id: string;
+  employeeNumber: string;
+  fullName: string;
+  email: string;
+  designation: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  managerId: string | null;
+  managerName: string | null;
+  status: EmploymentStatus;
+  joinedOn: string;
+  hasAccess: boolean;
+}
+
+export interface Employee extends EmployeeEntry {
+  exitedOn: string | null;
+  version: number;
+  /** Whether there is an account, whose address this then is. */
+  linked: boolean;
+  editable: boolean;
+  /** Null to someone who may not read roles. */
+  roles: string[] | null;
+}
+
+export interface EmployeeHistoryEntry {
+  sequence: number;
+  kind: string;
+  effectiveOn: string;
+  fullName: string;
+  email: string;
+  designation: string | null;
+  departmentName: string | null;
+  teamName: string | null;
+  managerName: string | null;
+  status: EmploymentStatus;
+  reason: string;
+  changedBy: string | null;
+  changedAt: string;
+}
+
+export interface HierarchyEntry {
+  id: string;
+  fullName: string;
+  designation: string | null;
+  managerId: string | null;
+  departmentName: string | null;
+  teamName: string | null;
+  status: EmploymentStatus;
+}
+
+export interface OperatorInvitation {
+  id: string;
+  email: string;
+  roleName: string;
+  expiresAt: string;
+}
+
+/** A page of operators, how many match in all, and whether whoever asked is a Super Admin. */
+export interface OperatorList {
+  total: number;
+  viewerSuperAdmin: boolean;
+  items: PlatformOperator[];
+}
+
 export interface PlatformOperator {
   userId: string;
   email: string;
   fullName: string;
-  role: string;
+  roles: string[];
+  roleNames: string[];
+  /** One for each role, in the same order. */
+  scopes: RoleScope[];
+  superAdmin: boolean;
   addedAt: string;
   deactivatedAt: string | null;
   addedBy: string | null;
   lastActivity: string | null;
-  /** Whether the operator has an authenticator app: without one, the Control Center is closed to them. */
+  /** Whether the operator has set up an authenticator app, which is their choice. */
   secondFactor: "NONE" | "PENDING" | "ENROLLED";
 }
 
 export interface SecondFactorState {
   state: "NONE" | "PENDING" | "ENROLLED";
+  recoveryCodesLeft: number;
+}
+
+export interface RecoveryCodes {
+  codes: string[];
 }
 
 export interface SecondFactorEnrolment {
@@ -3132,4 +3331,1491 @@ export interface ItemUnits {
   stockUnitId: string;
   conversions: UnitConversion[];
   enterableUnitIds: string[];
+}
+
+/** The Control Center's first page. A part is null when the reader may not read what it counts everywhere. */
+export interface ControlCenterOverview {
+  customers: {
+    organisations: number;
+    active: number;
+    trials: number;
+    grace: number;
+    readOnly: number;
+  } | null;
+  billing: {
+    unpaidInvoices: number;
+    unpaid: number;
+    overdueInvoices: number;
+  } | null;
+  support: {
+    open: number;
+    inProgress: number;
+    waitingForCustomer: number;
+  } | null;
+  people: {
+    employees: number;
+    onProbation: number;
+    onLeave: number;
+    onNotice: number;
+    unplaced: number;
+    joinedThisMonth: number;
+    leftThisMonth: number;
+    departments: { id: string; name: string; count: number }[];
+  } | null;
+  organisation: {
+    departments: number;
+    departmentsWithoutHead: number;
+    teams: number;
+    teamsWithoutLead: number;
+  } | null;
+  access: {
+    roles: number;
+    inactiveRoles: number;
+    unusedRoles: number;
+    permissions: number;
+  } | null;
+  security: {
+    operators: number;
+    withoutAuthenticator: number;
+    openInvitations: number;
+    changesThisWeek: number;
+  } | null;
+}
+
+export type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+export type StateCategory = "OPEN" | "ACTIVE" | "DONE" | "CANCELLED";
+
+export interface TaskEntry {
+  id: string;
+  number: string;
+  title: string;
+  priority: TaskPriority;
+  stateName: string;
+  stateCategory: StateCategory;
+  workflowName: string;
+  departmentName: string | null;
+  teamName: string | null;
+  dueOn: string | null;
+  assignees: string[];
+  createdByName: string;
+  updatedAt: string;
+}
+
+export interface Task {
+  id: string;
+  number: string;
+  title: string;
+  description: string | null;
+  priority: TaskPriority;
+  workflowId: string;
+  workflowName: string;
+  stateId: string;
+  stateName: string;
+  stateCategory: StateCategory;
+  departmentId: string | null;
+  departmentName: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  dueOn: string | null;
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  version: number;
+  /** VIEW, WORK (they started it or have it) or MANAGE. */
+  access: "VIEW" | "WORK" | "MANAGE";
+  mayAssign: boolean;
+  assignees: { id: string; name: string; since: string }[];
+  nextStates: TaskNextState[];
+  /** A move asked for and waiting for approval; while it waits the task makes no other move. */
+  pendingMove: PendingMove | null;
+}
+
+/** A move the task can make from where it is, and what it needs. `allowed`: whether the reader holds its permission. */
+export interface TaskNextState {
+  id: string;
+  name: string;
+  category: StateCategory;
+  permission: string | null;
+  noteRequired: boolean;
+  approvalRule: string | null;
+  allowed: boolean;
+}
+
+export interface PendingMove {
+  stateName: string;
+  requestId: string;
+  requestNumber: string;
+  requestedBy: string;
+  requestedAt: string;
+  note: string | null;
+  mine: boolean;
+}
+
+/** A task on a board, with the version a move from the board is made against. */
+export interface BoardCard {
+  id: string;
+  number: string;
+  title: string;
+  priority: TaskPriority;
+  stateId: string;
+  dueOn: string | null;
+  assignees: string[];
+  departmentName: string | null;
+  version: number;
+  /** The state a move waiting for approval would take it to. */
+  waitingFor: string | null;
+  closedAt: string | null;
+}
+
+export interface TaskBoard {
+  workflow: Workflow;
+  cards: BoardCard[];
+  truncated: boolean;
+}
+
+export interface TaskComment {
+  id: string;
+  author: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface TaskFile {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  removable: boolean;
+}
+
+export interface TaskActivity {
+  id: number;
+  kind:
+    | "CREATED"
+    | "CHANGED"
+    | "MOVED"
+    | "ASSIGNED"
+    | "COMMENTED"
+    | "FILE_ADDED"
+    | "FILE_REMOVED"
+    | "MOVE_REQUESTED"
+    | "MOVE_REFUSED"
+    | "MOVE_WITHDRAWN"
+    | "MOVE_LAPSED";
+  actor: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  occurredAt: string;
+}
+
+export interface PersonOption {
+  id: string;
+  fullName: string;
+  departmentName: string | null;
+}
+
+export interface WorkflowState {
+  id?: string;
+  code: string;
+  name: string;
+  category: StateCategory;
+  initial: boolean;
+  tasks?: number;
+  next: string[];
+  /** Holders of this permission, reaching a task's department or team, are told when it arrives here. */
+  notifyPermission?: string | null;
+  /** What the moves out of this state need, for those that need anything. */
+  rules?: MoveRule[];
+}
+
+export interface MoveRule {
+  to: string;
+  permission: string | null;
+  noteRequired: boolean;
+  approvalRuleId: string | null;
+  approvalRuleName?: string | null;
+}
+
+export interface WorkflowPermission {
+  code: string;
+  area: string;
+  description: string;
+  scopable: boolean;
+}
+
+export interface Workflow {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  isDefault: boolean;
+  active: boolean;
+  version: number;
+  tasks: number;
+  states: WorkflowState[];
+}
+
+/** A department, or one of its teams when `teamId` is set. */
+export interface TaskPlace {
+  departmentId: string;
+  departmentName: string;
+  teamId: string | null;
+  teamName: string | null;
+}
+
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+
+export interface ApprovalEntry {
+  id: string;
+  number: string;
+  title: string;
+  ruleName: string;
+  status: ApprovalStatus;
+  departmentName: string | null;
+  teamName: string | null;
+  requestedByName: string;
+  approvals: number;
+  approvalsNeeded: number;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface Approval {
+  id: string;
+  number: string;
+  title: string;
+  details: string | null;
+  ruleId: string;
+  ruleName: string;
+  approverPermission: string;
+  approvalsNeeded: number;
+  selfApproval: boolean;
+  status: ApprovalStatus;
+  departmentId: string | null;
+  departmentName: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  requestedBy: string;
+  requestedByName: string;
+  createdAt: string;
+  decidedAt: string | null;
+  /** VIEW, ASKED (whoever asked) or DECIDE (theirs to decide). */
+  access: "VIEW" | "ASKED" | "DECIDE";
+  mayDecide: boolean;
+  mayWithdraw: boolean;
+  actions: {
+    action: "APPROVED" | "REJECTED" | "WITHDRAWN";
+    actor: string;
+    note: string | null;
+    actedAt: string;
+  }[];
+  escalations: {
+    escalatedTo: string | null;
+    escalatedAt: string;
+    acknowledgedAt: string | null;
+  }[];
+}
+
+export interface ApprovalRule {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  approverPermission: string;
+  approvalsNeeded: number;
+  selfApproval: boolean;
+  active: boolean;
+  version: number;
+  requests: number;
+  /** False for rules only a record asks for, such as a discount. */
+  askedDirectly: boolean;
+}
+
+export interface ApproverPermission {
+  code: string;
+  area: string;
+  description: string;
+  scopable: boolean;
+}
+
+export interface EscalationRule {
+  id: string;
+  subject: "APPROVAL" | "TASK";
+  departmentId: string | null;
+  departmentName: string | null;
+  afterHours: number;
+  /** Hours an escalation may wait to be seen before it goes a level up; null never. */
+  againAfterHours: number | null;
+  active: boolean;
+  version: number;
+  escalations: number;
+}
+
+export interface Escalation {
+  id: string;
+  subject: "APPROVAL" | "TASK" | "TICKET";
+  requestId: string | null;
+  taskId: string | null;
+  ticketId: string | null;
+  number: string;
+  title: string;
+  /** 1 when first escalated; 2 and 3 when the one before was not seen in time. */
+  level: number;
+  waitingOnName: string | null;
+  escalatedToName: string | null;
+  escalatedAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedByName: string | null;
+  mayAcknowledge: boolean;
+}
+
+export interface EscalationNote {
+  escalatedTo: string | null;
+  escalatedAt: string;
+  acknowledgedAt: string | null;
+}
+
+export interface ControlCenterNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface ControlCenterNotificationPreference {
+  type: string;
+  name: string;
+  description: string;
+  emailEnabled: boolean;
+}
+
+export interface SupportSla {
+  firstResponseDue: string | null;
+  firstRespondedAt: string | null;
+  firstResponseBreached: boolean;
+  resolutionDue: string;
+  resolvedAt: string | null;
+  resolutionBreached: boolean;
+  paused: boolean;
+}
+
+export interface SupportDeskEntry {
+  id: string;
+  number: string;
+  tenantId: string;
+  organisation: string;
+  subject: string;
+  status: string;
+  raisedByCustomer: boolean;
+  category: string;
+  categoryName: string;
+  priority: string;
+  severity: string;
+  triaged: boolean;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  sla: SupportSla;
+  updatedAt: string;
+}
+
+export interface SupportDeskTicket extends SupportDeskEntry {
+  openedBy: string;
+  createdAt: string;
+  version: number;
+  detailsVersion: number;
+}
+
+export interface SupportActivity {
+  kind: string;
+  actor: string | null;
+  detail: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface SupportAssignee {
+  id: string;
+  fullName: string;
+  openTickets: number;
+  me: boolean;
+}
+
+export interface SlaPolicy {
+  priority: string;
+  firstResponseMinutes: number;
+  resolutionMinutes: number;
+  /** Warn whoever has the ticket once this share of a target's working time is used. */
+  warnPercent: number;
+  /** Working minutes after a miss before it is escalated; null never. */
+  escalateAfterMinutes: number | null;
+  /** Hours an escalation may wait to be seen before it goes a level up; null never. */
+  escalateAgainHours: number | null;
+  version: number;
+  updatedAt: string;
+}
+
+export interface WorkingDay {
+  weekday: number;
+  opens: string;
+  closes: string;
+}
+
+export interface SupportHoliday {
+  date: string;
+  name: string;
+}
+
+export interface SalesLead {
+  id: string;
+  number: string;
+  company: string;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  source: string;
+  status: string;
+  notes: string | null;
+  tenantId: string | null;
+  organisation: string | null;
+  ownerId: string;
+  ownerName: string;
+  opportunityId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SalesOpportunity {
+  id: string;
+  number: string;
+  name: string;
+  company: string;
+  leadId: string | null;
+  leadNumber: string | null;
+  tenantId: string | null;
+  organisation: string | null;
+  stage: string;
+  value: number;
+  expectedCloseOn: string | null;
+  lostReason: string | null;
+  closedAt: string | null;
+  ownerId: string;
+  ownerName: string;
+  proposals: number;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SalesStage {
+  stage: string;
+  deals: number;
+  value: number;
+}
+
+export interface SalesActivity {
+  id: string;
+  kind: string;
+  body: string;
+  occurredAt: string;
+  author: string;
+}
+
+export interface SalesPerson {
+  id: string;
+  fullName: string;
+  me: boolean;
+}
+
+export interface SalesPlan {
+  code: string;
+  name: string;
+  monthlyPrice: number | null;
+  annualPrice: number | null;
+}
+
+export interface ProposalApproval {
+  requestId: string;
+  number: string;
+  ruleName: string;
+  status: string;
+  decidedAt: string | null;
+}
+
+export interface SalesProposal {
+  id: string;
+  number: string;
+  opportunityId: string;
+  opportunityNumber: string;
+  opportunityName: string;
+  company: string;
+  planCode: string;
+  planName: string;
+  billingPeriod: "MONTHLY" | "ANNUAL";
+  listPrice: number;
+  discountPercent: number;
+  netPrice: number;
+  validUntil: string | null;
+  notes: string | null;
+  status: string;
+  submittedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  approvals: ProposalApproval[];
+}
+
+export interface DiscountLimit {
+  ruleId: string;
+  ruleCode: string;
+  ruleName: string;
+  approverPermission: string;
+  abovePercent: number;
+  version: number;
+}
+
+export interface HrRecord {
+  employeeId: string;
+  fullName: string;
+  dateOfBirth: string | null;
+  personalEmail: string | null;
+  personalPhone: string | null;
+  address: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  version: number;
+  updatedAt: string | null;
+  /** False for HR who may not read pay: the pay fields are then null. */
+  payVisible: boolean;
+  payGrade: string | null;
+  annualCtc: number | null;
+  payVersion: number | null;
+  editable: boolean;
+  payEditable: boolean;
+}
+
+export interface HrDocument {
+  id: string;
+  kind: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export interface HrHoliday {
+  date: string;
+  name: string;
+}
+
+export interface LeaveType {
+  code: string;
+  name: string;
+  annualDays: number | null;
+  paid: boolean;
+  active: boolean;
+  position: number;
+  version: number;
+}
+
+export interface LeaveBalance {
+  leaveType: string;
+  name: string;
+  paid: boolean;
+  entitled: number | null;
+  adjusted: number;
+  taken: number;
+  pending: number;
+  remaining: number | null;
+}
+
+export interface LeaveRequestEntry {
+  id: string;
+  number: string;
+  employeeId: string;
+  employeeName: string;
+  leaveType: string;
+  leaveTypeName: string;
+  startsOn: string;
+  endsOn: string;
+  halfDay: boolean;
+  days: number;
+  reason: string | null;
+  status: string;
+  approverId: string | null;
+  approverName: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  version: number;
+  decidable: boolean;
+}
+
+export interface AttendanceDay {
+  day: string;
+  kind: string;
+  checkedInAt: string | null;
+  checkedOutAt: string | null;
+  workedMinutes: number | null;
+  corrected: boolean;
+  correctedReason: string | null;
+  leaveNumber: string | null;
+  holiday: string | null;
+  version: number | null;
+}
+
+export interface HrRole {
+  code: string;
+  name: string;
+  held: boolean;
+  changeable: boolean;
+}
+
+export interface SecurityIncident {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  category: string;
+  severity: string;
+  status: string;
+  organisationId: string | null;
+  organisation: string | null;
+  detectedAt: string;
+  containedAt: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  rootCause: string | null;
+  lessons: string | null;
+  reportedBy: string;
+  reportedByName: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SecurityActivity {
+  kind: string;
+  body: string;
+  actor: string | null;
+  createdAt: string;
+}
+
+export interface Vulnerability {
+  id: string;
+  number: string;
+  title: string;
+  description: string | null;
+  severity: string;
+  cvss: number | null;
+  asset: string;
+  source: string;
+  status: string;
+  foundOn: string;
+  dueOn: string;
+  overdue: boolean;
+  fixedAt: string | null;
+  fixNote: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  reportedByName: string;
+  exceptionStatus: string | null;
+  exceptionExpiresOn: string | null;
+  createdAt: string;
+  version: number;
+}
+
+export interface VulnerabilityPolicy {
+  severity: string;
+  fixDays: number;
+  version: number;
+}
+
+export interface SecurityPerson {
+  id: string;
+  fullName: string;
+  me: boolean;
+}
+
+export interface SignIn {
+  id: string;
+  userId: string | null;
+  email: string;
+  outcome: string;
+  secondFactor: boolean;
+  lockedAccount: boolean;
+  address: string;
+  device: string;
+  operator: boolean;
+  occurredAt: string;
+}
+
+export interface SignInAlert {
+  id: string;
+  number: string;
+  rule: string;
+  userId: string | null;
+  email: string | null;
+  address: string;
+  device: string | null;
+  detail: string;
+  status: string;
+  note: string | null;
+  incidentId: string | null;
+  incidentNumber: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** Never anything of an organisation's data: only how many the account belongs to. */
+export interface SignInAccount {
+  id: string;
+  email: string;
+  status: string;
+  operator: boolean;
+  organisations: number;
+  secondFactor: boolean;
+  lastSignIn: string | null;
+  sessions: number;
+  sessionsEndedAt: string | null;
+}
+
+export interface SignInAlertDetail {
+  alert: SignInAlert;
+  account: SignInAccount | null;
+  recent: SignIn[];
+}
+
+export interface SignInSettings {
+  retentionDays: number;
+  stuffingAccounts: number;
+  stuffingMinutes: number;
+  version: number;
+}
+
+export interface AccessReview {
+  id: string;
+  number: string;
+  name: string;
+  status: string;
+  dueOn: string | null;
+  startedBy: string;
+  startedAt: string;
+  closedAt: string | null;
+  items: number;
+  decided: number;
+  revoked: number;
+}
+
+export interface AccessReviewItem {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  department: string | null;
+  roleCode: string;
+  roleName: string;
+  scope: string;
+  grantedAt: string | null;
+  decision: string | null;
+  note: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decidable: boolean;
+  revocable: boolean;
+}
+
+export interface Opening {
+  id: string;
+  number: string;
+  title: string;
+  description: string | null;
+  departmentId: string;
+  department: string;
+  hiringManagerId: string | null;
+  hiringManager: string | null;
+  headcount: number;
+  hired: number;
+  budgetMin: number | null;
+  budgetMax: number;
+  status: string;
+  requestId: string | null;
+  raisedBy: string;
+  closedAt: string | null;
+  closeNote: string | null;
+  candidates: number;
+  activeCandidates: number;
+  createdAt: string;
+  version: number;
+}
+
+export interface Candidate {
+  id: string;
+  number: string;
+  openingId: string;
+  openingNumber: string;
+  openingTitle: string;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  source: string;
+  referredBy: string | null;
+  referredByName: string | null;
+  notes: string | null;
+  stage: string;
+  stageChangedAt: string;
+  closedAt: string | null;
+  closeReason: string | null;
+  resumeFileName: string | null;
+  resumeSizeBytes: number | null;
+  employeeId: string | null;
+  erasedAt: string | null;
+  addedBy: string;
+  createdAt: string;
+  version: number;
+}
+
+export interface PanelSeat {
+  employeeId: string;
+  employeeName: string;
+  rating: number | null;
+  recommendation: string | null;
+  notes: string | null;
+  submittedAt: string | null;
+  me: boolean;
+  hidden: boolean;
+}
+
+export interface Interview {
+  id: string;
+  round: string;
+  mode: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: string;
+  version: number;
+  panel: PanelSeat[];
+}
+
+export interface JobOffer {
+  id: string;
+  annualCtc: number;
+  joinsOn: string;
+  status: string;
+  requestId: string | null;
+  madeBy: string;
+  settledAt: string | null;
+  createdAt: string;
+  version: number;
+  aboveBudget: boolean;
+}
+
+export interface CandidateDetail {
+  candidate: Candidate;
+  interviews: Interview[];
+  offers: JobOffer[];
+  activity: { body: string; actor: string | null; createdAt: string }[];
+}
+
+export interface MyInterview {
+  id: string;
+  candidateId: string;
+  candidateNumber: string;
+  candidateName: string | null;
+  openingTitle: string;
+  round: string;
+  mode: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: string;
+  submitted: boolean;
+}
+
+export interface RecruitmentPerson {
+  id: string;
+  fullName: string;
+  department: string | null;
+}
+
+/** Title and text are the published version's, or the draft's before it was first published. */
+export interface KbArticle {
+  id: string;
+  number: string;
+  title: string;
+  summary: string | null;
+  body: string;
+  audience: string;
+  category: string;
+  categoryName: string;
+  status: string;
+  revision: number | null;
+  publishedAt: string | null;
+  workingStatus: string | null;
+  workingRevision: number | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  reviewMonths: number;
+  reviewDueOn: string | null;
+  retiredAt: string | null;
+  retiredNote: string | null;
+  tickets: number;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  /** The reader owns it, and so says when it has been reviewed. */
+  owned: boolean;
+}
+
+export interface KbVersion {
+  id: string;
+  revision: number;
+  title: string;
+  summary: string | null;
+  body: string;
+  audience: string;
+  category: string;
+  status: string;
+  startedBy: string;
+  editedBy: string;
+  submittedAt: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  mine: boolean;
+}
+
+export interface KbArticleDetail {
+  article: KbArticle;
+  versions: KbVersion[];
+}
+
+export interface KbTicketArticle {
+  id: string;
+  number: string;
+  title: string;
+  summary: string | null;
+  audience: string;
+  categoryName: string;
+  linked: boolean;
+  tickets: number;
+}
+
+export interface HelpArticle {
+  id: string;
+  number: string;
+  title: string;
+  summary: string | null;
+  body: string | null;
+  category: string;
+  categoryName: string;
+  publishedAt: string;
+}
+
+/** A promotion code. Plans and cycles are null for any. Mine: the reader wrote or changed it. */
+export interface Promotion {
+  id: string;
+  number: string;
+  code: string;
+  description: string;
+  percent: number;
+  startsOn: string;
+  endsOn: string | null;
+  maxUses: number | null;
+  uses: number;
+  paidUses: number;
+  discountGiven: number;
+  planIds: string[] | null;
+  planNames: string[] | null;
+  cycles: string[] | null;
+  status: string;
+  createdBy: string;
+  editedBy: string;
+  submittedAt: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  liveAt: string | null;
+  endedBy: string | null;
+  endedAt: string | null;
+  endedNote: string | null;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface PromotionRedemption {
+  id: string;
+  organisation: string;
+  invoiceNumber: string;
+  planName: string;
+  listPrice: number;
+  discount: number;
+  invoiceStatus: string;
+  createdAt: string;
+}
+
+export interface PromotionDetail {
+  promotion: Promotion;
+  redemptions: PromotionRedemption[];
+}
+
+export interface PromotionOffer {
+  code: string;
+  percent: number;
+  planIds: string[] | null;
+  cycles: string[] | null;
+  endsOn: string | null;
+}
+
+export type DatasetColumnType =
+  "TEXT" | "NUMBER" | "MONTH" | "DATE" | "BOOLEAN";
+
+export interface DatasetColumn {
+  name: string;
+  label: string;
+  type: DatasetColumnType;
+  description: string;
+}
+
+/** A fixed set of columns over Control Center data, read only by roles it is opened to. */
+export interface Dataset {
+  code: string;
+  name: string;
+  description: string;
+  grain: string;
+  ownerPermission: string;
+  /** The area of the permission whose holders decide who reads it. */
+  ownerArea: string;
+  readable: boolean;
+  /** Whether the reader decides who reads it. */
+  owns: boolean;
+  columns: DatasetColumn[];
+}
+
+export type DatasetAccessStatus = "REQUESTED" | "OPEN" | "REFUSED" | "CLOSED";
+
+export interface DatasetAccess {
+  id: string;
+  datasetCode: string;
+  datasetName: string;
+  roleId: string;
+  roleCode: string;
+  roleName: string;
+  status: DatasetAccessStatus;
+  requestedBy: string;
+  requestReason: string;
+  requestedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  closedBy: string | null;
+  closedAt: string | null;
+  closedReason: string | null;
+  mayDecide: boolean;
+  mayClose: boolean;
+  version: number;
+}
+
+export interface DatasetRole {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export type FilterOp =
+  | "EQ"
+  | "NE"
+  | "GT"
+  | "GTE"
+  | "LT"
+  | "LTE"
+  | "CONTAINS"
+  | "EMPTY"
+  | "NOT_EMPTY"
+  | "IN_SEGMENT"
+  | "NOT_IN_SEGMENT";
+export type MeasureFn = "COUNT" | "SUM" | "AVG" | "MIN" | "MAX";
+export type ReportChart = "NONE" | "BAR" | "LINE";
+
+export interface ReportFilter {
+  column: string;
+  op: FilterOp;
+  value?: string | null;
+}
+
+export interface ReportDefinition {
+  columns?: string[] | null;
+  filters?: ReportFilter[] | null;
+  groupBy?: string | null;
+  measure?: { fn: MeasureFn; column?: string | null } | null;
+  chart?: ReportChart | null;
+  /** Months to forecast after the line of the dataset's months, 1 to 12. */
+  forecastMonths?: number | null;
+  /** A second column: each group's figure for each of its values. */
+  splitBy?: string | null;
+}
+
+export interface SavedReport {
+  id: string;
+  number: string;
+  name: string;
+  description: string | null;
+  datasetCode: string;
+  datasetName: string;
+  definition: ReportDefinition;
+  shared: boolean;
+  owner: string;
+  mine: boolean;
+  /** Whether its dataset is open to the reader, so that it can be run. */
+  readable: boolean;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export type ReportCell = string | number | boolean | null;
+
+export interface DatasetReportResult {
+  datasetCode: string;
+  from: string;
+  to: string;
+  grouped: boolean;
+  chart: ReportChart;
+  columns: { name: string; label: string; type: DatasetColumnType }[];
+  rows: ReportCell[][];
+  /** The dataset's rows after the filters. */
+  sourceRows: number;
+  /** Only the first rows are shown; an export carries them all. */
+  truncated: boolean;
+  forecast: ReportForecast | null;
+  /** A split report's chart: at most eight series, the last perhaps all the other values together. */
+  series: ReportSeries[] | null;
+  /** For the chart: a group, the index of its series, and the figure. */
+  chartRows: [ReportCell, number, ReportCell][] | null;
+}
+
+export interface ReportSeries {
+  value: ReportCell;
+  other: boolean;
+}
+
+export interface ForecastPoint {
+  month: string;
+  value: number;
+  low: number;
+  high: number;
+}
+
+/** A straight-line trend over the report's complete months, with an 80% range. */
+export interface ReportForecast {
+  method: "LINEAR_TREND";
+  months: number;
+  /** Complete months the line is drawn through. */
+  basedOn: number;
+  firstMonth: string | null;
+  lastMonth: string | null;
+  points: ForecastPoint[];
+  /** How far off the method was over the last three known months, as a share of them, in percent. */
+  backtestError: number | null;
+  /** The current month: shown, not used. */
+  partialMonth: string | null;
+  /** Why there is no forecast. */
+  note: string | null;
+}
+
+/** A named group of organisations: in a month, those with a row of the dataset meeting every condition. */
+export interface Segment {
+  id: string;
+  number: string;
+  name: string;
+  description: string | null;
+  datasetCode: string;
+  datasetName: string;
+  conditions: ReportFilter[];
+  shared: boolean;
+  owner: string;
+  mine: boolean;
+  readable: boolean;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface SegmentResult {
+  datasetCode: string;
+  from: string;
+  to: string;
+  month: string;
+  sizes: { month: string; organisations: number }[];
+  members: { organisation: string; rows: number }[];
+}
+
+export interface StageWeight {
+  stage: string;
+  weightPercent: number;
+  version: number;
+  updatedAt: string;
+}
+
+export interface AnalyticsExport {
+  id: string;
+  reportId: string | null;
+  reportName: string | null;
+  datasetCode: string;
+  datasetName: string;
+  from: string;
+  to: string;
+  exportedBy: string;
+  reason: string;
+  rows: number;
+  fileName: string;
+  createdAt: string;
+  expiresAt: string;
+  /** Whether its file can still be downloaded: for seven days. */
+  available: boolean;
+  mine: boolean;
+}
+
+export type ScheduleFrequency = "WEEKLY" | "MONTHLY";
+
+/** A person's subscription to a report. Each run is an export of theirs. */
+export interface ReportSchedule {
+  id: string;
+  reportId: string;
+  reportNumber: string;
+  reportName: string;
+  datasetCode: string;
+  datasetName: string;
+  subscriber: string;
+  mine: boolean;
+  frequency: ScheduleFrequency;
+  /** Complete months each run covers; one for a weekly run. */
+  months: number;
+  reason: string;
+  status: "ACTIVE" | "PAUSED";
+  pausedReason: string | null;
+  pausedAt: string | null;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  lastExportId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** Sales deals or recruitment candidates: the two pipelines with steps of their own. */
+export type PipelineKind = "OPPORTUNITY" | "CANDIDATE";
+
+/** A named step within one open status of a pipeline. */
+export interface PipelineStage {
+  id: string;
+  pipeline: PipelineKind;
+  status: string;
+  name: string;
+  position: number;
+  active: boolean;
+  version: number;
+  /** How many records are at it now. */
+  records: number;
+}
+
+/** Where one record is: its status, its step, and the steps of its status it could be put at. */
+export interface RecordPlace {
+  status: string;
+  stageId: string | null;
+  stageName: string | null;
+  version: number;
+  open: boolean;
+  choices: { id: string; name: string }[];
+}
+
+export interface PipelineCard {
+  id: string;
+  number: string;
+  title: string | null;
+  /** A deal's company, or a candidate's opening. */
+  detail: string | null;
+  status: string;
+  stageId: string | null;
+  value: number | null;
+  ownerName: string | null;
+  since: string | null;
+  version: number;
+}
+
+export interface PipelineBoardData {
+  pipeline: PipelineKind;
+  stages: PipelineStage[];
+  cards: PipelineCard[];
+  truncated: boolean;
+}
+
+/** A fixed measure of department performance. No department code: measured for every department and team. */
+export interface PerformanceMeasure {
+  code: string;
+  departmentCode: string | null;
+  name: string;
+  description: string;
+  unit: "COUNT" | "PERCENT" | "HOURS" | "DAYS" | "RUPEES";
+  better: "HIGHER" | "LOWER";
+}
+
+/** A department as a whole (no team), or one of its teams, that the reader may see. */
+export interface PerformanceUnit {
+  departmentId: string;
+  departmentCode: string;
+  departmentName: string;
+  teamId: string | null;
+  teamName: string | null;
+}
+
+export interface PerformanceOverview {
+  units: PerformanceUnit[];
+  measures: PerformanceMeasure[];
+}
+
+/** One measure's figure for a month, "YYYY-MM". No value: nothing to measure. */
+export interface PerformanceFigure {
+  month: string;
+  soFar: boolean;
+  value: number | null;
+  basis: number | null;
+  /** The target it had, if any, and whether it was met: as recorded, or as it stands this month. */
+  targetComparison: "AT_LEAST" | "AT_MOST" | null;
+  targetValue: number | null;
+  met: boolean | null;
+}
+
+/** A target set for a department and measure from a month on. NONE: no target from then. */
+export interface PerformanceTarget {
+  measureCode: string;
+  comparison: "AT_LEAST" | "AT_MOST" | "NONE";
+  value: number | null;
+  fromMonth: string;
+  setBy: string;
+  setAt: string;
+  reason: string;
+}
+
+export interface PerformanceScorecard {
+  unit: PerformanceUnit;
+  months: string[];
+  lines: { measure: PerformanceMeasure; figures: PerformanceFigure[] }[];
+}
+
+/** Something still with an employee, to hand over before they leave. */
+export interface OpenWork {
+  kind: "TASK" | "TICKET" | "LEAD" | "DEAL" | "VULNERABILITY" | "INCIDENT" | "OPENING" | "INTERVIEW" | "ESCALATION";
+  id: string;
+  number: string | null;
+  title: string | null;
+  link: string;
+  since: string;
+}
+
+/** A privileged role held for 90 days at a time, or waiting for a second Super Admin to approve it. */
+export interface PrivilegedRoleItem {
+  id: string | null;
+  employeeId: string;
+  employeeName: string;
+  roleCode: string;
+  roleName: string;
+  scope: string;
+  grantedAt: string | null;
+  expiresAt: string | null;
+  waitingKind: "GRANT" | "RENEW" | null;
+  waitingApprovalId: string | null;
+  waitingApproval: string | null;
+}
+
+/** An entry of the Control Center's own audit log. {@code actor} is "System" for what a job did. */
+export interface ControlCenterAuditEntry {
+  id: string;
+  occurredAt: string;
+  actor: string | null;
+  action: string;
+  department: string | null;
+  entityType: string;
+  entityId: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string;
+  ipAddress: string | null;
+  correlationId: string | null;
+}
+
+/** An export of the Control Center audit log; its file is kept for seven days. */
+export interface AuditExport {
+  id: string;
+  filters: Record<string, string>;
+  exportedBy: string;
+  reason: string;
+  rowCount: number;
+  fileName: string;
+  createdAt: string;
+  expiresAt: string;
+  available: boolean;
+  mine: boolean;
+}
+
+export type HealthLevel = "HEALTHY" | "WATCH" | "AT_RISK";
+
+/** A paying organisation's health, worked out each day, with the reasons and who follows it up. */
+export interface CustomerHealth {
+  tenantId: string;
+  organisation: string;
+  plan: string | null;
+  level: HealthLevel;
+  reasons: { code: string; label: string }[];
+  levelSince: string;
+  assessedAt: string;
+  followUp: { employeeId: string; name: string; note: string | null; since: string } | null;
+  version: number;
+}
+
+export interface CustomerHealthList {
+  total: number;
+  counts: { healthy: number; watch: number; atRisk: number };
+  items: CustomerHealth[];
+}
+
+export interface FollowUpChoice {
+  employeeId: string;
+  name: string;
+}
+
+/** The customer's rating of their resolved request; it may be given or changed until changeUntil. */
+export interface RequestRating {
+  score: number | null;
+  comment: string | null;
+  ratedAt: string | null;
+  changeUntil: string | null;
+  canRate: boolean;
+}
+
+/** A customer's rating of a ticket, as Support sees it. */
+export interface TicketRating {
+  score: number;
+  comment: string | null;
+  ratedBy: string;
+  ratedAt: string;
+  changedAt: string;
 }

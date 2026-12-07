@@ -1,13 +1,39 @@
 # Database Schema
 
-> The migrations were consolidated into V1 to V11, one file per module, before the first deployment. The schema did not
-> change. V numbers in the sections for phases 5, 9 and 10 and the Control Center mean the original files, which remain
-> in git history before that change. Every other V number, from Organisation settings (V15) on, is a file in
-> `backend/src/main/resources/db/migration`. The latest is V87.
+The migrations in `backend/src/main/resources/db/migration` are one file per module. They were consolidated from 87 files
+in December 2026, before the first deployment. The schema and starting data did not change.
 
-`V1__foundation.sql` adds extensions, application role privileges and shared functions.
-`V2__identity_and_tenancy.sql` adds the Phase 2 tables. Later phases below are the target design, and each
-table is created by the phase that uses it.
+| File | Module |
+|---|---|
+| `V1__foundation` | Extensions, application role access and shared functions |
+| `V2__identity_and_tenancy` | Tenants, users, roles, permissions, sign-in protection, tenant settings and audit logs |
+| `V3__master_data` | Facilities and calendars, suppliers, products, materials, units, purchasing, stock transfers and attachments |
+| `V4__inspection` | Templates, sampling, inspections, approval and disposition |
+| `V5__notifications_email_and_jobs` | Notifications, email delivery, invitations, account tokens and scheduled jobs |
+| `V6__ncr_capa` | Non-conformances, corrective actions and their links |
+| `V7__traceability` | Batches, finished products, dispatch, reversals, recalls and corrections |
+| `V8__calibration_and_audit` | Instruments, calibration, impact reviews and quality audits |
+| `V9__subscriptions_and_billing` | Plans, subscriptions, invoices, payments, credit notes and refunds |
+| `V10__manufacturing_setup` | Work centres, machines, BOMs, recipes, routings and process parameters |
+| `V11__production` | Plans, work orders, shop floor, quality gates, rework, completion and downtime |
+| `V12__control_center` | Operators, features, usage, announcements, settings and second factor |
+| `V13__support` | Support tickets, notes and time-limited support access |
+| `V14__reporting` | Report exports |
+| `V15__default_privileges` | What the application role may do with tables added later. Later files start at V16 |
+| `V16__second_factor_for_everyone` | The second factor for any user, and recovery codes |
+| `V17__platform_teams` | The platform's teams, and what each may read |
+| `V18__platform_team_roles` | Invitations, and the reserved organisation invited users belong to. Its levels and HR role are replaced by V19 |
+| `V19__control_center_access` | The `control_center` schema: permissions, roles, employees, who holds which role, and their audit events |
+| `V20__control_center_organisation` | Departments, teams, positions and their history, and roles limited to a department or team |
+| `V21__control_center_roles_dashboard` | The sixteen default roles, and the figures of the Control Center's first page |
+
+A foreign key or trigger that needs a later module's table or function is in that later file.
+
+> **V numbers in the rest of this document, and in the other documents, are history.** They name the files before the
+> consolidation, which remain in git history. A database made from them cannot be migrated by these files: Flyway
+> refuses it. Make a new database instead.
+
+Later phases below are the target design.
 
 ## Conventions
 
@@ -37,7 +63,8 @@ The brief's tables are included. **Bold** tables are additions, with the reason 
 for GRN, NCR, CAPA), `suppliers`, `supplier_contacts`, `product_categories`, `products`, `materials`,
 `material_specifications`, `purchase_orders`, `purchase_order_items`, `material_receipts`,
 `material_receipt_items`, **`units_of_measure`** (configurable UoM), **`production_lines`**, **`shifts`**,
-**`supplier_categories`**, **`product_revisions`**, **`product_materials`** (mapping).
+**`supplier_categories`**, **`product_revisions`**, **`product_specifications`** (nominal value and limits, or text, per
+product), **`product_materials`** (mapping).
 Sub-records are audited against their parent: departments, production lines and shifts against the facility
 (`DEPARTMENT_ADDED`, `PRODUCTION_LINE_ARCHIVED`, `SHIFT_ADDED`, and so on), contacts against the supplier
 (`SUPPLIER_CONTACT_ADDED`, `SUPPLIER_CONTACT_REMOVED`), material mappings against the product (`PRODUCT_MATERIAL_ADDED`,
@@ -209,6 +236,225 @@ has given out nothing, so that a released batch can go on hold after some of it 
 `platform_operator_change` and `platform_mark_reauthenticated` can, and each checks the caller at the database.
 `email_delivery_logs.notification_id` links attempts to a notification. `subscription_invoices.overdue_notified_at`
 keeps an invoice from being chased twice.
+
+**V19** moves roles out of `platform_admins`, which now says only who may enter the Control Center, into the `control_center`
+schema. Nothing there has a tenant, and the application role has no rights on its tables: it may call only functions that check
+the caller. `platform_*` functions ask `control_center.require(permission)` instead of naming roles. The migration stops if an operator is a
+team Member or in HR, or if there are operators and no active Super Admin. V18's open invitations are withdrawn. An older
+backend cannot run on this schema, so deploy it with a stop.
+
+**V20** adds `departments`, `teams` and `employee_history` to that schema, positions to `employees`, `scope` to `employee_roles` and
+`platform_invitations`, `scopable` to `permissions` and `department_id` to `audit_events`. A foreign key on team and department together
+keeps a team inside its department. `control_center.reach(permissions)` says how far the caller holds any of them, and
+`require` counts only what is held over the whole organisation. Four `platform_*` functions change shape, so deploy it with a stop.
+
+**V21** adds the default roles. Support, Sales, Security and Data analytics are renamed in place to Support Manager, Sales Manager,
+Security Manager and Senior Data Scientist, keeping their permissions, holders and invitations; it stops if a role already
+uses one of those codes or names. `control_center.overview()` counts the first page, leaving out each part the caller does not
+hold over the whole organisation. `role_list()` also returns `held`, so it is dropped and made again: deploy with a stop.
+
+**V22** adds work: `workflows`, `workflow_states` and `workflow_transitions`, seeded with the default Standard workflow; `tasks`,
+numbered `T-000001` from `task_numbers`, whose state belongs to its workflow and whose team to its department by composite foreign
+keys; `task_assignments`, whose ended rows are kept; `task_comments`, which are only ever added; `task_files`, whose storage key must
+start `control-center/`; and `task_activity`. RLS is on and the application role has no rights on any of them. `task_access()` says
+what the caller may do with a task, and every `task_*` and `workflow_*` function asks it. `version` on tasks and workflows makes a
+stale change answer `STALE`. Adds `CC_TASK_CREATE`, `CC_TASK_VIEW`, `CC_TASK_MANAGE` and `CC_WORKFLOW_MANAGE`, the Department Lead
+role, and `CC_TASK_CREATE` to every default role and Finance. Nothing existing changes shape, so it deploys without a stop.
+
+**V23** adds decisions: `approval_rules`, seeded with General approval; `approval_requests`, numbered `A-000001`, which copy their
+rule's approver permission, approvals needed and whether self-approval is allowed; `approval_actions`, only ever added to; and
+`escalation_rules`, seeded for approvals (48 hours) and tasks (24 hours late), with `escalations`, one per thing and rule. Triggers
+refuse a decision by whoever asked unless the request allows it, a decision on a decided request, a second decision by one
+person (with a unique index), and any change to a decision or a decided request, whoever the caller. `escalate_due()` is called
+by the escalation job with no user and only records what is due. `task_access()` also gives VIEW to whoever a task was escalated
+to. Adds `CC_APPROVAL_REQUEST`, `CC_APPROVE`, `CC_APPROVAL_VIEW` and `CC_DECISION_RULE_MANAGE` to the catalogue and to default
+roles. Nothing existing changes shape, so it deploys without a stop.
+
+**V24** adds Control Center notifications: `notification_types` (the seven with a source), `notifications`, one per employee and
+event, with its email status (`NONE`, `PENDING`, `SENT`, `SKIPPED`, `FAILED`) and retry time, and `notification_preferences`,
+which keeps only a choice about email. Triggers on `task_assignments`, `task_comments`, `task_activity` (moves),
+`approval_requests` (new and decided), `escalations` and `employee_roles` (deferred to commit, one notice per change) raise them
+through `notify()`. The application role reaches them through `notification_page`, `notification_unread`, `notification_read`,
+`notification_preferences`, `notification_preference_set`, and, for the email job, `notification_emails_due` and
+`notification_email_result`. Nothing existing changes shape.
+
+**V25** adds the support desk beside `support_tickets`: `ticket_details` (number `TK-000001`, category, priority, severity),
+`ticket_assignments`, `ticket_sla` (the targets each ticket was given, due times, when they were met or missed, and time
+stood still), `ticket_activity`, `ticket_categories`, `sla_policies`, `support_hours` and `support_holidays`. Triggers on
+`support_tickets` (opened, status) and `support_notes` (shared replies) keep the clocks, whoever writes them.
+`business_add()` and `business_minutes()` count working time in India. `sla_breaches_due()` is called by the service level
+job with no user. Adds `CC_TICKET_ASSIGN` and `CC_SLA_MANAGE`, and three notification types. Existing tickets are given
+details and clocks timed from the upgrade. Nothing existing changes shape.
+
+**V26** adds sales: `leads`, `opportunities`, `sales_activities`, `proposals` (with `net_price` generated), and
+`proposal_approvals` linking each submission to the approval requests it made, plus `discount_limits` naming, for each
+discount approval rule, the percentage above which it applies. `approval_rules` gains `asked_directly`, false for the two
+discount rules, and `approval_create` refuses those. A trigger on `proposals` refuses a price change after submission, any
+approved, sent or accepted proposal without its approvals, and deletion, for every caller; a trigger on
+`approval_requests` moves the proposal when its requests are decided. Leads and deals name an organisation in
+`organisation_id`. Adds `CC_SALES_WORK`, `CC_SALES_VIEW_ALL`, `CC_SALES_MANAGE` and `CC_DISCOUNT_APPROVE`, and two
+notification types. Nothing existing changes shape.
+
+**V27** adds HR: `hr_records` and `hr_pay` (one row per employee, made on first save), `hr_documents`, `hr_holidays`,
+`leave_types`, `leave_adjustments`, `leave_requests` (number `LV-000001`; a check constraint refuses anyone deciding
+their own) and `attendance` (one row per person and day, India time). `roles` gains `hr_assignable`, true for Senior HR,
+Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
+`CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
+
+**V50** adds customers' ratings of resolved support requests: `control_center.ticket_ratings` (1 to 5, a comment, who
+rated and when; it goes with the ticket); the notification type `TICKET_POOR_RATING`; Support's measure `SATISFIED`;
+the Support dataset's columns `rating` and `ratingComment`; the functions `customer_support_rating`,
+`customer_support_rate` and `control_center.support_ticket_rating`; and `performance_compute` again, with the new
+measure.
+
+**V49** adds customer health: `control_center.customer_health` (each paying organisation's level, reasons, since when,
+and who follows it up, with a note) and `control_center.customer_health_months` (the level at each month's end, for
+the Usage dataset's new columns `health` and `healthReasons`); an index on `refresh_tokens (tenant_id, created_at)`;
+the notification types `CUSTOMER_AT_RISK` and `CUSTOMER_FOLLOW_UP`; and the functions `customer_health_now`,
+`customer_health_assess`, `customer_health_page`, `customer_follow_up_choices`, `customer_follow_up` and
+`health_reason_label`.
+
+**V48** adds the index `ix_audit_logs_user_time` on `audit_logs (user_id, occurred_at DESC)`, for each operator's last
+action, and replaces `platform_operators()` with `platform_operator_page(search, state, limit, offset)`, which also
+returns how many match and whether the reader is a Super Admin.
+
+**V47** adds what a GST return needs: `tenants.state_code`, the state of an organisation without a GSTIN; the table
+`billing_number_series` and the function `billing_number(prefix)`, which number invoices and credit notes in one
+series for the platform each financial year; a read policy `credit_note_scan` for the platform's own functions, as
+invoices have; and `platform_gst_invoices(from, to)` and `platform_gst_credit_notes(from, to)`.
+
+**V46** adds closing, exporting and erasing an organisation: `tenants.status` may be `CLOSED`, with `closed_at`,
+`closure_reason`, `erase_after` and `erased_at`; the table `control_center.organisation_data_scope` and a policy
+`organisation_data` on every organisation table, which let the owning functions reach one organisation's rows; the
+delete guards on history tables let erasure through; references that form a loop (an audit finding and its
+non-conformance) are checked at the end of a transaction when deferred; the permission `CC_ORGANISATION_CLOSE_APPROVE`,
+the approval rule `ORGANISATION_CLOSURE` and the held action `ORG_CLOSE`; and the functions `organisation_close`,
+`organisation_reopen`, `organisation_tables`, `organisation_export_tables`, `organisation_export_rows`,
+`organisation_export_profile`, `organisation_export_record`, `organisation_files`, `organisation_erase_due` and
+`organisation_erase`.
+
+**V45** adds approval of refunds above a limit and of changes to plans in use: the tables `money_approval_settings`
+(the refund limit, ₹25,000 to start) and `held_actions` (what is held, its request as JSON, its approval request and
+what became of it, one waiting per invoice, payment or plan), the approval rules `REFUND_ABOVE_LIMIT` and
+`PLAN_CHANGE`, the notification type `HELD_ACTION_FAILED`, and the functions `refund_limit`, `refund_limit_get`,
+`refund_limit_set`, `held_action_ask`, `held_action_waiting`, `held_action_approved`, `held_action_finish` and
+`held_action_list`, with a trigger that marks a held action refused or withdrawn with its request.
+
+**V44** adds searching and exporting the Control Center audit log: the table `audit_exports` (filters, reason, row
+count and the file, kept seven days), indexes on `audit_events` by action, record and actor, and the functions
+`audit_actor`, `audit_search` (which replaces `audit_page`), `audit_export_record`, `audit_export_list`,
+`audit_export_file` and `audit_export_erase_due`.
+
+**V43** adds approval and a term for privileged roles: the table `role_grants` (a privileged role waiting to be given
+or renewed, with its approval request and outcome), `employee_roles.expires_at`, `warned_days` and `grant_id`, the
+permission `CC_PRIVILEGED_ROLE_APPROVE`, the approval rule `PRIVILEGED_ROLE`, the notification types `ROLE_EXPIRING`
+and `ROLE_EXPIRED`, a BEFORE INSERT trigger on `employee_roles` that holds back a privileged role given by someone, and
+the functions `role_term`, `approval_about`, `role_grant_ask`, `privileged_roles_due`, `privileged_role_list` and
+`role_renew`. `deciders_of` now includes the Super Admins for a permission no other role holds, and neither it nor
+`approval_access` lets someone decide a role for themselves.
+
+**V42** adds handing over a leaver's work: the functions `employee_open_work`, `employee_work_of`, `may_take_over` and
+`employee_hand_over`, the notification type `WORK_HANDED_OVER`, and `employee_change` refusing an exit with
+`HAS_OPEN_WORK` while anything open is still the employee's. No table changes.
+
+**V41** adds targets: `performance_targets` (a department's target for a measure from a month on, `AT_LEAST`, `AT_MOST`
+or `NONE`, with who set it and why, unique by department, measure and month); `performance_figures` gains
+`target_comparison`, `target_value` and `met`, as recorded; the notification type `PERFORMANCE_TARGET_MISSED`; the
+functions `performance_target_for`, `performance_met`, `performance_miss_recipients`, `performance_target_save` and
+`performance_targets_of`, with `performance_record_due` and `performance_scorecard` replaced; and the `PERFORMANCE`
+dataset (`ds_performance`).
+
+**V40** adds department performance: `performance_measures` (each measure, its unit and whether higher or lower is
+better; with a department code, only that department's), `performance_figures` (each complete month's figure for each
+department and team and measure, with how many records a share or median is of, recorded once by a job and unique by
+month, department, team and measure); the permissions `CC_PERFORMANCE_VIEW` (scopable), `CC_PERFORMANCE_OWN` and
+`CC_PERFORMANCE_MANAGE`; and the functions `performance_compute`, `performance_record_due`, `performance_units`,
+`performance_measure_list`, `performance_scorecard` and `working_day_after`.
+
+**V39** adds steps within a stage: `pipeline_stages` (a named step of `OPPORTUNITY` or `CANDIDATE`, within one of its
+open statuses, ordered, at most ten active in each, unique by name in its status); `opportunities` and `candidates` gain
+`stage_pipeline` and `sub_stage_id`, a foreign key to a step of the same pipeline and status, kept by a trigger that
+starts a record at its status's first step and clears it when it leaves; the functions `pipeline_stage_list`,
+`pipeline_stage_save`, `pipeline_stage_delete`, `pipeline_record`, `pipeline_board` and `pipeline_place`; and the Sales
+dataset column `subStage`.
+
+**V38** adds rules to workflows: `workflow_transitions` gains `needs_permission`, `needs_note` and `approval_rule_id`;
+`workflow_states` gains `notify_permission`; `task_move_requests` (a move waiting for, or decided by, its approval request,
+at most one waiting for each task, with its outcome: `MOVED`, `REFUSED`, `WITHDRAWN` or `LAPSED`), resolved by a trigger
+on `approval_requests`; `task_board`; the activity kinds `MOVE_REQUESTED`, `MOVE_REFUSED`, `MOVE_WITHDRAWN`,
+`MOVE_LAPSED`; and the notification types `TASK_ARRIVED` and `TASK_MOVE_LAPSED`. `task_move` checks a move's rules and
+`workflow_save` saves them.
+
+**V37** completes the report builder: `subscription_history` (each subscription's plan, billing cycle, status and
+cancellation from a moment on, kept by a trigger on `subscriptions` whoever changes it, and started with every
+subscription's state when it was applied); `subscription_as_of` and `plan_as_of`, which the Customers and Usage datasets
+use to show plans and limits as they stood at each month's end, rebuilt from paid invoices before the history began, with
+a new `planAsOf` column; `report_schedules` (a person's weekly or monthly subscription to a report, one per report and
+person, `ACTIVE` or `PAUSED` with the reason), run by the `report-schedules` job as each subscriber through
+`report_schedules_due`, `report_schedule_ran` and `report_schedule_pause`; and the notification types `REPORT_DELIVERED`
+and `REPORT_SCHEDULE_PAUSED`. A report's second grouping column is worked out by the application and adds nothing here.
+
+**V36** adds forecasts and segments: `sales_stage_weights` (each open stage's weight, a later stage never below an
+earlier one, changed by `CC_SALES_MANAGE` with a reason and audited); the Sales dataset gains `organisation` and
+`weightedValue` (in full once won, nothing once lost); every `ds_*` row carries its organisation's key as `_org`, which is
+not a column; `segments` (number `SG-000001`, conditions on one dataset, private or shared, soft-deleted), read through
+`segment_list` only by their maker or, shared, by those their dataset is open to. Forecasts are worked out by the
+application and add nothing here.
+
+**V35** adds SLA automation: `sla_policies` gains `warn_percent`, `escalate_after_minutes` and `escalate_again_hours`;
+`ticket_sla` records when each target was warned about; `escalation_rules` gains `again_after_hours`; `escalations` gains
+`ticket_id`, `level` (1 to 3) and `previous_id`, and its rule is empty for a ticket; `task_reminders` records the reminders
+sent for each due day. The existing jobs' functions, `sla_breaches_due` and `escalate_due`, do the new work.
+
+**V34** adds analytics: `datasets` and `dataset_columns` (four fixed datasets, each with the permission that owns it),
+`dataset_access` (a dataset asked for, opened, refused or closed for a role), `report_definitions` and `analytics_exports`
+(every export, its file erased after seven days by a daily job). `dataset_rows` returns a dataset's rows as JSON only to
+a Super Admin or a holder of a role it is open to; the `ds_*` functions behind it are not callable by the application.
+New permission `CC_DATASET_REQUEST` (Senior Data Scientist, Business Administrator).
+
+**V33** adds the assignment ceiling: `permissions.privileged` (eight access-control permissions), `roles.privileged` (marked
+by a Super Admin) and `role_privileged()`. `may_grant` refuses a privileged role to anyone but a Super Admin; access reviews
+use `may_grant_within`, the check without the ceiling. `employee_roles` gains `ceiling_flagged_at`, `ceiling_kept_by` and
+`ceiling_kept_at`, listing privileged roles given by someone other than a Super Admin until one keeps or removes them.
+
+**V32** adds promotion codes: `promotions` (`PR-000001`; a check that nobody makes live a code they wrote or changed)
+and `promotion_redemptions` (each invoice a code was used on, with the organisation's name and the invoice's status, kept
+by a trigger on `subscription_invoices` so uses are counted without reading other organisations' invoices).
+`subscription_invoices` gains `promotion_code`, `promotion_percent` and `promotion_discount`, checked to be exactly that
+percentage of the list price. Adds `CC_PROMOTION_MANAGE` for the Sales Manager and two notification types. Customers
+reach codes through `promotion_check` and `promotion_redeem` only.
+
+**V31** adds the knowledge base: `kb_articles` (`KB-000001`, with owner, review interval and next review),
+`kb_versions` (every version; at most one published and one being worked on, and a check that nobody publishes what
+they wrote) and `kb_ticket_links`. Adds `CC_KB_PUBLISH` for the Senior Support Engineer and Support Manager, and three
+notification types. Customers read published customer articles through `kb_help_page` and `kb_help_get` only.
+
+**V30** adds sign-in monitoring: `sign_ins` (every attempt to sign in with its address and device; the application role
+may only insert), `control_center.sign_in_alerts` (`SA-000001`, raised by a trigger on `sign_ins`),
+`control_center.sign_in_settings` (alert counts and how many days sign-ins are kept) and `users.sessions_ended_at`
+(access tokens issued before it are refused). Adds `CC_ACCOUNT_SIGN_OUT` for the Security Manager and one notification
+type.
+
+**V29** adds recruitment: `openings` (`OP-000001`, each tied to its approval request), `candidates` (`CA-000001`; one per
+email and opening; erasing empties everything personal, which a check constraint holds), `interviews`, `interview_panel`
+(one scorecard each), `offers` (one live per candidate), `candidate_activity` and `recruitment_settings` (how many months
+candidates not hired are kept). Adds four permissions, the approval rules `OPENING` and `OFFER_ABOVE_BUDGET`, two
+notification types, and a trigger applying decided openings and offers. Nothing existing changes shape.
+
+**V28** adds security: `incidents` (number `SI-000001`; a check constraint refuses closing without a root cause) with
+`incident_activity`, `vulnerabilities` (`VN-000001`) with `vulnerability_activity`, `vulnerability_policies` (days to fix
+each severity), `risk_exceptions` (each tied to an approval request; at most one asked or holding per vulnerability),
+`access_reviews` (`AR-000001`; one open at a time) and `access_review_items` (a check constraint refuses anyone deciding
+their own line). Adds seven permissions, the approval rule `RISK_EXCEPTION`, four notification types, and a trigger that
+applies a decided risk exception. Nothing existing changes shape.
+
+## Second factor
+
+`user_second_factors` has one row per user with an authenticator: the authenticator secret, encrypted by the application with
+`SECOND_FACTOR_KEY`, `confirmed_at` once a code has proved it, and `last_used_step`, so that a code works once. It belongs
+to the account and has no `tenant_id`. `user_recovery_codes` holds hashes of the unused recovery codes, which go with it.
+The application role has no rights on either table and reaches them only through the `second_factor_*`,
+`member_second_factor*` and `platform_*_second_factor_reset` functions.
 
 ## Control Center console (V25)
 
@@ -384,5 +630,4 @@ Every new tenant-owned table has row-level security enabled and forced.
 | V86 | `received_amount`, `received_currency` and `review_reason` on `gateway_orders`. A blank legal name becomes none. MRR counts the price agreed, before credit |
 | V87 | `platform_dashboard` and `platform_analytics` give gross collected, refunded and net collected apart |
 
-V85 and V86 also backfill existing rows. V85 locks the billing tables while it runs: see the migration rehearsal in
-[DEPLOYMENT.md](DEPLOYMENT.md).
+V85 and V86 also backfilled existing rows, which the consolidated files do not need to do.

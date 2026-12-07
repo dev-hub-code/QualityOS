@@ -9,7 +9,11 @@ import com.qualityos.subscription.dto.SubscriptionDtos.RefundView;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteResponse;
 import com.qualityos.common.audit.AuditService;
+import com.qualityos.common.config.CorrelationIdFilter;
 import com.qualityos.common.exception.BusinessRuleException;
+import com.qualityos.common.exception.ErrorCode;
+import com.qualityos.common.exception.QualityOsException;
+import com.qualityos.subscription.dto.SubscriptionDtos.ReasonRequest;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.tenant.TenantContext;
@@ -33,7 +37,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,6 +63,7 @@ public class PlatformService {
     private final PlatformStepUp stepUp;
     private final TransactionTemplate tx;
     private final BillingRefunds refunds;
+    private final JsonMapper json;
 
     PlatformService(
             SubscriptionPlanRepository plans,
@@ -68,8 +75,10 @@ public class PlatformService {
             FeatureDefinitionRepository featureDefinitions,
             PlatformStepUp stepUp,
             PlatformTransactionManager transactionManager,
-            BillingRefunds refunds) {
+            BillingRefunds refunds,
+            JsonMapper json) {
         this.refunds = refunds;
+        this.json = json;
         this.plans = plans;
         this.catalogue = catalogue;
         this.subscriptions = subscriptions;
@@ -87,9 +96,29 @@ public class PlatformService {
                 .toList());
     }
 
-    /** Existing invoices keep the figures they were issued with. */
-    public PlanResponse savePlan(UUID id, SavePlanRequest request) {
+    /**
+     * Existing invoices keep the figures they were issued with. A plan organisations are on changes only once another
+     * Billing Admin approves.
+     */
+    public Held<PlanResponse> savePlan(UUID id, SavePlanRequest request) {
         stepUp.require();
+        long on = catalogue.impact(id).subscribers();
+        if (on > 0) {
+            SubscriptionPlan plan = tx.execute(status -> {
+                SubscriptionPlan found = plans.findById(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Plan", id.toString()));
+                catalogue.requireCurrent(found, request.version());
+                catalogue.requireReasonWhenInUse(found, request.reason());
+                return found;
+            });
+            return hold("PLAN_SAVE", null, id, null, request, "Change the plan " + plan.getName() + ", which "
+                    + on + (on == 1 ? " organisation is" : " organisations are") + " on", request.reason());
+        }
+        return Held.now(savePlanNow(id, request));
+    }
+
+    /** As approved, or when nobody is on the plan. */
+    PlanResponse savePlanNow(UUID id, SavePlanRequest request) {
         return tx.execute(status -> {
             SubscriptionPlan plan = plans.findById(id)
                     .orElseThrow(() -> new ResourceNotFoundException("Plan", id.toString()));
@@ -168,8 +197,19 @@ public class PlatformService {
         return inside(tenant, () -> subscriptions.settle(invoice, PROVIDER_MANUAL, request));
     }
 
-    public CreditNoteResponse issueCreditNote(UUID tenant, UUID invoice, CreditNoteRequest request) {
+    /** Above the refund limit, waits for another Billing Admin's approval. */
+    public Held<CreditNoteResponse> issueCreditNote(UUID tenant, UUID invoice, CreditNoteRequest request) {
         stepUp.require();
+        if (request.amount().compareTo(refundLimit()) > 0) {
+            return hold("CREDIT_NOTE", tenant, invoice, request.amount(), request,
+                    "Credit note of " + request.amount().toPlainString() + " on invoice " + invoiceNumber(tenant, invoice)
+                            + " for " + organisationName(tenant), request.reason());
+        }
+        return Held.now(issueCreditNoteNow(tenant, invoice, request));
+    }
+
+    /** As approved, or within the limit. */
+    CreditNoteResponse issueCreditNoteNow(UUID tenant, UUID invoice, CreditNoteRequest request) {
         CreditNoteResponse note = inside(tenant, "CREDIT_NOTE", request.reason(), () -> refunds.issue(invoice, request));
         // Committed first, so the credit note and its refund exist whatever Razorpay answers, or if it never does.
         if (note.refund() != null && "PENDING".equals(note.refund().status())) {
@@ -203,8 +243,22 @@ public class PlatformService {
                         row.getString("refund_status"), row.getString("refund_failure"))));
     }
 
-    public RefundView refundUnapplied(UUID tenant, UUID order, RefundRequest request) {
+    /** Above the refund limit, waits for another Billing Admin's approval. */
+    public Held<RefundView> refundUnapplied(UUID tenant, UUID order, RefundRequest request) {
         stepUp.require();
+        UnappliedPayment payment = unappliedPayments().stream()
+                .filter(found -> found.orderId().equals(order) && found.tenantId().equals(tenant)).findFirst()
+                .orElse(null);
+        if (payment != null && payment.amount() != null && payment.amount().compareTo(refundLimit()) > 0) {
+            return hold("REFUND_PAYMENT", tenant, order, payment.amount(), request, "Refund "
+                    + payment.amount().toPlainString() + " " + payment.currency() + " paid on order "
+                    + payment.gatewayOrderId() + " by " + payment.organisation(), request.reason());
+        }
+        return Held.now(refundUnappliedNow(tenant, order, request));
+    }
+
+    /** As approved, or within the limit. */
+    RefundView refundUnappliedNow(UUID tenant, UUID order, RefundRequest request) {
         outside(tenant, () -> {
             refunds.learnReceived(order);
             return null;
@@ -228,8 +282,8 @@ public class PlatformService {
         return inside(tenant, () -> subscriptions.previewCustom(plan, cycle, amount));
     }
 
-    public SubscriptionResponse extend(UUID tenant, int days, String reason) {
-        return inside(tenant, "EXTEND", reason, () -> subscriptions.extend(days));
+    public SubscriptionResponse extend(UUID tenant, int days, String reason, boolean trialOnly) {
+        return inside(tenant, "EXTEND", reason, () -> subscriptions.extend(days, trialOnly));
     }
 
     public SubscriptionResponse endTrial(UUID tenant, String reason) {
@@ -265,7 +319,86 @@ public class PlatformService {
         });
     }
 
-    /** Runs in one transaction with its audit row, in the organisation's own trail. */
+    /**
+     * Closing an organisation waits for a second Super Admin. Once approved, it is closed at once: members are locked out,
+     * the subscription is cancelled, support access ends, and its data is erased 90 days later unless it is reopened.
+     */
+    public Held<String> closeOrganisation(UUID tenant, String reason) {
+        stepUp.require();
+        if (tenant.equals(TenantContext.getCurrentTenantId())) {
+            throw new BusinessRuleException("You cannot close the organisation you are signed in to.");
+        }
+        String status = inside(tenant, () -> jdbc.query("SELECT status FROM tenants WHERE id = ?",
+                (rows, row) -> rows.getString(1), tenant)).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Organisation", tenant.toString()));
+        if ("CLOSED".equals(status)) {
+            throw new ConflictException("This organisation is already closed.");
+        }
+        return hold("ORG_CLOSE", tenant, tenant, null, new ReasonRequest(reason), "Close " + organisationName(tenant)
+                + " and erase its data 90 days later", reason);
+    }
+
+    /** Carries out an approved closing, as the Super Admin who approved it. */
+    public String closeOrganisationNow(UUID tenant, ReasonRequest request) {
+        closure(tx.execute(status -> jdbc.queryForObject("SELECT control_center.organisation_close(?, ?, NULL, ?)",
+                String.class, tenant, request.reason(), MDC.get(CorrelationIdFilter.MDC_KEY))));
+        return "Closed " + organisationName(tenant) + "; its data is erased in 90 days unless it is reopened";
+    }
+
+    /** Until its data is erased, a Super Admin can undo closing it. */
+    public void reopenOrganisation(UUID tenant, String reason) {
+        stepUp.require();
+        closure(tx.execute(status -> jdbc.queryForObject("SELECT control_center.organisation_reopen(?, ?, NULL, ?)",
+                String.class, tenant, reason, MDC.get(CorrelationIdFilter.MDC_KEY))));
+    }
+
+    private static void closure(String outcome) {
+        switch (String.valueOf(outcome)) {
+            case "OK" -> { }
+            case "NOT_SUPER" -> throw new QualityOsException(ErrorCode.FORBIDDEN,
+                    "Only a Super Admin closes or reopens an organisation.");
+            case "REASON" -> throw new BusinessRuleException("Say why, in up to 500 characters.");
+            case "UNKNOWN" -> throw new ResourceNotFoundException("Organisation", "");
+            case "CLOSED" -> throw new ConflictException("This organisation is already closed.");
+            case "NOT_CLOSED" -> throw new ConflictException("This organisation is not closed.");
+            case "ERASED" -> throw new ConflictException("This organisation's data has been erased; it cannot be reopened.");
+            case "OWN" -> throw new BusinessRuleException("You belong to this organisation, so you cannot close it.");
+            default -> throw new IllegalStateException("Unexpected outcome " + outcome);
+        }
+    }
+
+    private BigDecimal refundLimit() {
+        return tx.execute(status -> jdbc.queryForObject("SELECT control_center.refund_limit()", BigDecimal.class));
+    }
+
+    private String invoiceNumber(UUID tenant, UUID invoice) {
+        return inside(tenant, () -> jdbc.query("SELECT invoice_number FROM subscription_invoices WHERE id = ?",
+                (rows, row) -> rows.getString(1), invoice)).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice", invoice.toString()));
+    }
+
+    private String organisationName(UUID tenant) {
+        return inside(tenant, () -> jdbc.query("SELECT name FROM tenants WHERE id = ?", (rows, row) -> rows.getString(1),
+                tenant)).stream().findFirst().orElse("the organisation");
+    }
+
+    /** Holds an action for a second person's approval, with all it needs to be carried out once approved. */
+    private <T> Held<T> hold(String kind, UUID tenant, UUID subject, BigDecimal amount, Object request, String summary,
+            String reason) {
+        String outcome = tx.execute(status -> jdbc.queryForObject(
+                "SELECT control_center.held_action_ask(?, ?, ?, ?, ?::jsonb, ?, ?, NULL, ?)", String.class, kind, tenant,
+                subject, amount, json.writeValueAsString(request), summary, reason,
+                MDC.get(com.qualityos.common.config.CorrelationIdFilter.MDC_KEY)));
+        if ("WAITING".equals(outcome)) {
+            throw new ConflictException("Another change to this already waits for approval.");
+        }
+        if ("NOT_SUPER".equals(outcome)) {
+            throw new QualityOsException(ErrorCode.FORBIDDEN, "Only a Super Admin closes an organisation.");
+        }
+        String[] made = outcome.split(":");
+        return Held.waiting(new Held.Waiting(UUID.fromString(made[1]), UUID.fromString(made[2]), made[3], summary));
+    }
+
     private <T> T inside(UUID tenant, String action, String reason, Supplier<T> work) {
         return inside(tenant, () -> {
             T result = work.get();
@@ -279,6 +412,7 @@ public class PlatformService {
         return TenantContext.callAs(tenant, TenantContext.getCurrentUserId(), work);
     }
 
+    /** Runs in one transaction under the organisation, so that its audit row joins the organisation's own trail. */
     private <T> T inside(UUID tenant, Supplier<T> work) {
         UUID admin = TenantContext.getCurrentUserId();
         return TenantContext.callAs(tenant, admin, () -> tx.execute(status -> work.get()));

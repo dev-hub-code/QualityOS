@@ -88,14 +88,14 @@ fields are allow-listed per endpoint. `data` is a `PageResponse`:
 | `POST /public/webhooks/razorpay` | Razorpay only, checked by the `X-Razorpay-Signature` HMAC of the raw body with `RAZORPAY_WEBHOOK_SECRET`; `404` when no secret is set. Reach it through the web app at `/api/webhooks/razorpay`. A payment or order event makes ProductionOS ask Razorpay about that order; a refund event, which names our order in its notes and our refund in its receipt, makes it ask where that refund stands |
 | `GET /subscription/credit-notes` | The organisation's credit notes, newest first, each with its refund |
 | `GET /subscription/credit-notes/{id}/pdf` | The credit note as a PDF |
-| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Razorpay, or ending a period that is not the current one; `409` for a bank reference already used |
+| `POST /platform/organisations/{tenantId}/invoices/{invoiceId}/credit-notes` | Billing operators, with step-up. Takes `amount` (before GST), `reason`, `refundBy` (`GATEWAY` or `BANK`), `reference` and `refundedOn` for a bank refund, and `endAccess`. `422` for an unpaid invoice, more than is left, a gateway refund of an invoice not paid through Razorpay, or ending a period that is not the current one; `409` for a bank reference already used. Above the refund limit it waits for a second person: `202` with `heldActionId`, `approvalId`, `approval` and `summary`; `409` when one already waits for the invoice |
 | `GET /platform/organisations/{tenantId}/credit-notes`, `GET .../credit-notes/{id}/pdf` | The same, for an organisation |
 | `POST /platform/organisations/{tenantId}/refunds/{refundId}/refresh` | Asks Razorpay where a pending refund stands. If Razorpay never received it, it is sent again under the same reference |
 | `POST /platform/organisations/{tenantId}/refunds/{refundId}/retry` | Billing operators, with step-up. Takes `reason`, `refundBy` (`GATEWAY` or `BANK`), and `reference` and `refundedOn` for a bank refund. Makes a credit note's failed refund again; the failed one is kept |
 | `GET /platform/organisations/{tenantId}/invoices/{invoiceId}/creditable` | What is left of a paid invoice to credit, before GST |
 | `GET /platform/organisations/{tenantId}/invoice-preview` | Billing operators. `planId`, `cycle`, optional `amount`. What raising an invoice would bill: `listPrice`, `credit`, `creditNote`, `extraDays`, `amount`, `taxAmount`, `total` and the invoice it `replaces`. Changes nothing |
 | `GET /platform/unapplied-payments` | Gateway orders in `NEEDS_REVIEW` or `REFUND_PENDING`, across organisations, each with `status`, and `refundStatus` and `refundFailure` for its latest refund |
-| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Razorpay is asked. It becomes `REFUNDED` only when Razorpay says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Razorpay, the refund stays `PENDING` and the answer is `200` |
+| `POST /platform/organisations/{tenantId}/gateway-orders/{orderId}/refund` | Takes `reason`. Refunds a `NEEDS_REVIEW` order whole through Razorpay; `409` otherwise. The order moves to `REFUND_PENDING` and the refund is committed before Razorpay is asked. It becomes `REFUNDED` only when Razorpay says the refund went through, and goes back to `NEEDS_REVIEW` when it failed. With no answer from Razorpay, the refund stays `PENDING` and the answer is `200`. Above the refund limit, `202` with the approval it waits for |
 | `GET /auth/me` | User, current organisation, whether it has a subscription, permissions and memberships. An addition to the brief |
 
 Access token: RS256, 15 minutes, with claims `sub` and `tid` (tenant). Membership and permissions are
@@ -113,7 +113,7 @@ proxy refuses token-carrying endpoints, and refuses writes from another origin.
 | 4 (built) | `/inspection-templates` (plus `GET /{id}/aql-switching` for where each series of lots stands (per supplier, or production lots: `state`, `recentResults`, `switchingScore`, `mayReduce`, tightened counts) and `POST /{id}/aql-switching` with `supplierId`, `state` and `reason` for a manager's switch (`TEMPLATE_MANAGE`; reduced only with a score of 30, a discontinued series resumes only on tightened, audited as `AQL_SWITCHED`); `inspectionLevel` takes `I`, `II`, `III` or `S1` to `S4`; an AQL inspection's `specification` carries `severity`, `codeLetter`, `aql`, `inspectionLevel` and `rejectionNumber`, and under double sampling (a version's `doubleSampling`) a `secondSample` with `sampleSize`, `acceptanceNumber` and `rejectionNumber` counting both samples; submitting an inconclusive first sample answers `200` with the inspection still `IN_PROGRESS`, `secondSampleDrawn` true and the sample size grown, audited as `INSPECTION_SECOND_SAMPLE`, and starting one in a discontinued series is `422`; `PUT /{id}` for the `name`, `materialId` and `productId`, audited as `TEMPLATE_UPDATED`; inspections already started keep their specification; `/{id}/versions`, `/{id}/publish`), `/inspections` (plus `/{id}/execute`, `/submit`, `/approve`, `/send-back`, `/disposition`, `/cancel`, and `GET /{id}/report.pdf`, the report as a PDF built from the frozen specification, named `<inspection number>.pdf`), `/material-receipts/awaiting-inspection`. A draft's `samplingType` is `FIXED`, `PERCENTAGE`, `FULL` or `AQL`. `AQL` takes `aql`, one of the standard columns from `0.010` to `10`, and `inspectionLevel` (`I`, `II`, `III`), and ignores `acceptanceNumber`. Each inspection then takes its sample size and acceptance number from the ISO 2859-1 single sampling plan for normal inspection for its lot size, rounded up to whole units, and the specification records that acceptance number. Under AQL a sample with any failed parameter is one nonconforming unit, and more than the acceptance number fails the inspection |
 | 5 (built) | `/auth/password-reset/{request,confirm}`, `/auth/verify-email`, `/auth/resend-verification`, `/auth/verification-status`, `/auth/invitations/{preview,accept}`, `/invitations` (plus `/{id}/resend`, `/{id}/revoke`), `/notifications` (plus `/unread-count`, `/{id}/read`, `/read-all`, `/preferences`, and `/stream`: server-sent events, one `notifications` event when the stream opens and whenever the signed-in user's inbox changes after a commit, including reads in another tab. The event names nothing; the page reads the inbox as usual. A comment every 25 s keeps it open, it closes after 30 minutes and the browser reconnects, and a user keeps at most 5 open, the oldest closed first. Connections are held in each instance's memory, so with several instances a change reaches only pages connected to the one that made it, and the others catch up at the 5-minute poll). `POST /users` is removed: people join by invitation |
 | 6 (built) | `/ncrs` (plus `/{id}/assign`, `/containment`, `/investigation`, `/request-verification`, `/send-back`, `/close`, `/reject`, `/cancel`), `/capas` (plus `/{id}/start-analysis`, `/analysis`, `/finish-analysis`, `/actions`, `/actions/{actionId}/complete`, `/start-implementation`, `/submit-verification`, `/verify`, `/close`, `/cancel`), `/defect-categories`, `/quality/assignees` |
-| 7 (built) | `/production-batches` (plus `/{id}/consume`, `/{id}/consumptions/{consumptionId}/reverse`, `/complete`, `/serials`), `/customers` (plus `GET /{id}`, archived ones included), `/dispatches` (plus `GET /{id}`, `?customerId=` on the list, `/{id}/reverse` for a dispatch that never happened, `/{id}/reversals`, `/{id}/reversal-summary`), `/dispatch-reversals`, `/material-corrections` (plus `/{id}/submit`, `/approve`, `/reject`, `/cancel`), `/batches/{id}/correction-history`, `/traceability/search`, `/traceability/batches/{batchNumber}`, `/traceability/products/{productId}`, `/material-receipts/released-lots`. `POST /{id}/consume` takes an optional `uomId`: the quantity is converted to the lot's or batch's own unit, and what was typed is kept on the entry. `POST /material-corrections` takes an optional `uomId` too: the quantity is converted to the lot's unit, or the corrected lot's when one is named, and the change shows both. Moved to a lot in another unit with no quantity, the same amount is converted to it. `POST /inspections` now takes `productionBatchId` or `returnItemId` in place of `receiptItemId`. `templateId` is optional: without it the one fitting template is used. `GET /inspections/applicable-templates?receiptItemId=|productionBatchId=|returnItemId=` lists the fitting templates and the suggested one. A production batch takes IPQC while in progress, FQC once completed, and an optional OQC once released while it has stock left to ship. An OQC covers that remaining quantity. Accepting it keeps the batch `RELEASED`, `HOLD` puts it `ON_HOLD` until the OQC is decided, `REJECT` makes it `REJECTED`, and `REWORK` sends it back for a new FQC. While an OQC is open on a batch, a dispatch from it is `422` ("Batch … is in outgoing inspection …") |
+| 7 (built) | `/production-batches` (plus `/{id}/consume`, `/{id}/consumptions/{consumptionId}/reverse`, `/complete`, `/serials`), `/customers` (plus `GET /{id}`, archived ones included), `/dispatches` (plus `GET /{id}`, `?customerId=` on the list, `/{id}/reverse` for a dispatch that never happened, `/{id}/reversals`, `/{id}/reversal-summary`), `/dispatch-reversals`, `/material-corrections` (plus `/{id}/submit`, `/approve`, `/reject`, `/cancel`), `/batches/{id}/correction-history`, `/traceability/search`, `/traceability/batches/{batchNumber}`, `/traceability/products/{productId}`, `/material-receipts/released-lots`. `POST /{id}/consume` takes an optional `uomId`: the quantity is converted to the lot's or batch's own unit, and what was typed is kept on the entry. `POST /material-corrections` takes an optional `uomId` too: the quantity is converted to the lot's unit, or the corrected lot's when one is named, and the change shows both. Moved to a lot in another unit with no quantity, the same amount is converted to it. `POST /inspections` now takes `productionBatchId` or `returnItemId` in place of `receiptItemId`. `templateId` is optional: without it the one fitting template is used. `GET /inspections/applicable-templates?receiptItemId=\|productionBatchId=\|returnItemId=` lists the fitting templates and the suggested one. A production batch takes IPQC while in progress, FQC once completed, and an optional OQC once released while it has stock left to ship. An OQC covers that remaining quantity. Accepting it keeps the batch `RELEASED`, `HOLD` puts it `ON_HOLD` until the OQC is decided, `REJECT` makes it `REJECTED`, and `REWORK` sends it back for a new FQC. While an OQC is open on a batch, a dispatch from it is `422` ("Batch … is in outgoing inspection …") |
 | 8 | `/instruments`, `/calibrations`, `/audits` |
 | 9 | `/analytics/dashboard`, `/analytics/supplier-quality`, `/analytics/inspection-trends`, `/analytics/defect-analysis`, `/reports/{type}` |
 | 10 | `/subscription`, `/platform/plans` |
@@ -147,8 +147,9 @@ unverified sign-in is off. Local Docker Compose enforces it too. Integration tes
 
 | Endpoint | Access | Result |
 |---|---|---|
-| `PUT /organizations/{id}` | `TENANT_MANAGE` | The profile: `name`, `legalName`, `gstin`, `industry`, `countryCode`, `timezone`, `currency`, `locale` (always `en-IN`; the app and its email are English only), `address`, `contactPhone` (optional, digits with an optional `+`, spaces, brackets or dashes, 6 to 20 characters), `version`. The Control Center's organisation page shows the contact number |
+| `PUT /organizations/{id}` | `TENANT_MANAGE` | The profile: `name`, `legalName`, `gstin`, `industry`, `countryCode`, `timezone`, `currency`, `locale` (always `en-IN`; the app and its email are English only), `address`, `contactPhone` (optional, digits with an optional `+`, spaces, brackets or dashes, 6 to 20 characters), `stateCode` (optional, a two-digit GST state code; it must match the GSTIN's state when both are given, and is the place of supply on invoices when there is no GSTIN), `version`. The Control Center's organisation page shows the contact number |
 | `GET /organizations/current/settings` | Any member | `singlePersonReview`, `selfReviewInEffect`, `activeMembers`, `capaRequiredFrom`, `effectivenessRequiredFrom`, `actionEvidenceRequired`, `capaEscalationDays`, `version` (null until first saved) |
+| `GET /organizations/current/export` | `TENANT_MANAGE` | A ZIP of everything the organisation holds: `organisation.json` (the organisation and its members), `data/<table>.json` for each kind of record it has, and `files/` with its attachments. Password and key hashes, tokens and sealed values are left out. Audited as `ORGANIZATION_EXPORTED` |
 | `GET /organizations/current/logo` | Any member | The organisation's logo as `image/png` or `image/jpeg`, with an `ETag` (a matching `If-None-Match` is `304`) and `nosniff`. `404` when there is none |
 | `POST /organizations/current/logo` | `TENANT_MANAGE` | Multipart `file`, up to 256 KB. Only PNG and JPEG are taken, recognised by their content whatever name or type is claimed, so an SVG is `422`. Replaces any earlier logo. Returns `contentType`, `sizeBytes`, `updatedAt`. Every email for the organisation then shows it, attached inline as `cid:logo`; account emails carry none. Its PDF reports show it at the top, embedded; invoices, which ProductionOS issues, do not. Audited as `ORGANIZATION_LOGO_UPDATED` |
 | `DELETE /organizations/current/logo` | `TENANT_MANAGE` | `204`. Audited as `ORGANIZATION_LOGO_REMOVED` |
@@ -357,7 +358,8 @@ Reading `/api/v1/subscription` needs only membership. Everything else here needs
 |---|---|---|
 | GET | `/api/v1/subscription` | Plan, state (`TRIAL`, `ACTIVE`, `GRACE`, `READ_ONLY`), usage and limits |
 | GET | `/api/v1/subscription/plans` | Plans on offer |
-| POST | `/api/v1/subscription/plan` | Raises an invoice, voiding any open one. Takes effect when paid. Also how to renew. Another plan, chosen while a paid period runs, is charged less the unused value (`listPrice`, `prorationCredit`, `prorationNote`); a credit that covers it settles the invoice at once (`PAID`, total 0) and the rest is `extraDays`. Invoices raised on their own to renew have `renewal: true` |
+| POST | `/api/v1/subscription/plan` | Raises an invoice, voiding any open one. Takes effect when paid. Also how to renew. Another plan, chosen while a paid period runs, is charged less the unused value (`listPrice`, `prorationCredit`, `prorationNote`); a credit that covers it settles the invoice at once (`PAID`, total 0) and the rest is `extraDays`. Invoices raised on their own to renew have `renewal: true`. Takes `promotionCode`, which takes its percentage off the list price before any credit (`promotionCode`, `promotionPercent`, `promotionDiscount`); 422 when it cannot be used |
+| GET | `/api/v1/subscription/promotions/{code}?cycle=` | Whether the organisation can use a code: `{ code, percent, planIds, cycles, endsOn }` (null for any), or 422 saying why not |
 | POST | `/api/v1/subscription/cancel`, `/resume` | Cancelling runs to the end of the period |
 | GET | `/api/v1/subscription/invoices`, `/invoices/{id}/pdf`, `/payments` | Billing history |
 
@@ -375,7 +377,9 @@ choice of organisation, and the work runs under that organisation's tenant conte
 
 | Method | Path | Result |
 |---|---|---|
-| GET, PUT | `/api/v1/platform/plans`, `/plans/{id}` | Prices, limits, features, trial and grace days. A plan with subscribers needs `reason` |
+| GET, PUT | `/api/v1/platform/plans`, `/plans/{id}` | Prices, limits, features, trial and grace days. A plan with subscribers needs `reason`, and its change waits for a second person: `202` with `heldActionId`, `approvalId`, `approval` and `summary` |
+| GET | `/api/v1/platform/held-actions` | `PLATFORM_BILLING_VIEW`. With `tenantId`, an organisation's held refunds and credit notes; without, held plan changes. Newest first: `summary`, `requestedBy`, `status` (`WAITING`, `DONE`, `FAILED`, `REFUSED`, `WITHDRAWN`), `result`, `approval` |
+| GET, PUT | `/api/v1/platform/refund-limit` | `amount` and `version`. Changing it takes `version`, `amount` and `reason`, Super Admin only (`403` otherwise), `409` when stale |
 | POST | `/api/v1/platform/plans` | New plan from `code` and `name`, out of sale |
 | POST | `/api/v1/platform/plans/{id}/duplicate` | Copy of a plan's terms, out of sale |
 | POST | `/api/v1/platform/plans/{id}/active` | Offers or withdraws a plan. Needs `version` and `reason` |
@@ -391,9 +395,14 @@ choice of organisation, and the work runs under that organisation's tenant conte
 | POST | `/api/v1/platform/organisations/{id}/trial/end` | Ends a running trial, so grace starts now. Needs `reason` |
 | POST | `/api/v1/platform/organisations/{id}/cancel`, `/resume` | Needs `reason` |
 | POST | `/api/v1/platform/organisations/{id}/suspend`, `/reactivate` | Needs `reason`. 204. Records are untouched |
+| POST | `/api/v1/platform/organisations/{id}/close` | Super Admin, with `reason` and the password again. Waits for a second Super Admin: `202` with `heldActionId`, `approvalId`, `approval` and `summary`; `403` for anyone else, `409` when it is closed or a closing already waits |
+| POST | `/api/v1/platform/organisations/{id}/reopen` | Super Admin, with `reason` and the password again. 204; `409` when it is not closed or its data was erased |
+| POST | `/api/v1/platform/organisations/{id}/export` | Super Admin, with `reason` and the password again. A ZIP of everything the organisation holds, secrets left out. Audited as `ORGANISATION_EXPORTED` |
+| GET | `/api/v1/platform/organisations/{id}` | Also `closure` (`closedAt`, `reason`, `eraseAfter`, `erasedAt`), null when open, and `mayClose` |
 | GET | `/api/v1/platform/organisations/{id}/invoices/{invoiceId}`, `/pdf` | One invoice with its GST detail, or its PDF |
 | GET | `/api/v1/platform/invoices` | `q`, `status`, `overdue`, `from`, `to`, `min`, `max`, `page`, `size`. Includes paid and outstanding |
 | GET | `/api/v1/platform/invoices/export` | The same filters as CSV, up to 5,000 rows. Leaves an audit event |
+| GET | `/api/v1/platform/invoices/gst-return?month=2026-11` | `PLATFORM_BILLING_VIEW`. A ZIP for GSTR-1: `b2b.csv`, `b2cl.csv`, `b2cs.csv`, `cdnr.csv`, `cdnur.csv`, `hsn(b2b).csv`, `hsn(b2c).csv`, `docs.csv` in the offline tool's layout, `register.csv`, `review.csv` and `README.txt`. Audited as `GST_RETURN_EXPORTED` |
 | GET | `/api/v1/platform/payments` | `q` (reference, invoice, organisation), `status`, `from`, `to`, `page`, `size` |
 | GET | `/api/v1/platform/trials/summary` | Trials ending in 3 and 7 days, converted this month, conversion rate |
 | GET | `/api/v1/platform/analytics`, `/analytics/export` | `from`, `to`. Business figures, or as CSV. The export leaves an audit event |
@@ -408,8 +417,411 @@ choice of organisation, and the work runs under that organisation's tenant conte
 To make someone a platform administrator, an operator runs this as a database superuser:
 
 ```sql
-INSERT INTO platform_admins (user_id) SELECT id FROM users WHERE email = 'someone@example.com';
+SELECT control_center.bootstrap_operator(id, 'SUPER_ADMIN') FROM users WHERE email = 'someone@example.com';
 ```
+
+## Control Center access
+
+Under `/api/v1/control-center`. A change needs the password again, like the critical actions below. Breaking a rule of
+[PLATFORM_ADMIN.md](PLATFORM_ADMIN.md#operator-roles) is refused with 422, and a stale `version` or a taken code or name with 409.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /roles` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Every role with its permissions, how many hold it, whether the caller may give it (`assignable`) and whether the caller holds it (`held`) |
+| `POST /roles` | `CC_ROLE_MANAGE` | `code`, `name`, `description`, `permissions`, `reason` |
+| `PUT /roles/{id}` | `CC_ROLE_MANAGE` | `version`, `name`, `description`, `active`, `permissions`, `reason`. An inactive role gives nothing |
+| `PUT /roles/{id}/privileged` | `CC_ROLE_MANAGE`, and a Super Admin | `version`, `privileged`, `reason`. Marks a role privileged or not; holding a privileged permission keeps it so. Each role in `GET /roles` has `privileged` and `markedPrivileged` |
+| `GET /roles/ceiling-review` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles given by someone other than a Super Admin. Empty for anyone but a Super Admin |
+| `POST /roles/ceiling-review/{assignmentId}` | `CC_ROLE_MANAGE`, and a Super Admin | `decision: KEEP\|REMOVE`, `reason`. Removing someone's only role is refused |
+| `GET /roles/privileged-holders` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | Privileged roles held for 90 days (`id`, `expiresAt`) and those waiting to be given (`id` null), each with any waiting approval (`waitingKind: GRANT\|RENEW`, `waitingApprovalId`, `waitingApproval`). Empty for anyone but a Super Admin |
+| `POST /roles/privileged-holders/{assignmentId}/renew` | `CC_ROLE_MANAGE`, a Super Admin, password again | `{ reason }`: asks another Super Admin to approve 90 days more from approval. 409 while one waits; 403 for one's own |
+| `GET /permissions` | `CC_ROLE_VIEW` or `PLATFORM_OPERATOR_MANAGE` | What a role can be given, with `privileged` when holding it makes a role privileged |
+| `GET /audit-logs` | `PLATFORM_AUDIT_VIEW` | The Control Center's own log, newest first, with the department: `page`, `size` up to 100. Filters `actor` (part of an email or name, or `system`), `action` (its start), `entityType`, `entityId` (exact), `departmentId`, `from` and `to` (days in India time, both included). `actor` is `System` for what a job did |
+| `POST /audit-logs/exports` | `PLATFORM_AUDIT_VIEW`, password again | The same filters and a `reason`: a CSV of up to 50,000 entries (422 above that), kept seven days. 201 with the export. Audited as `AUDIT_EXPORTED` |
+| `GET /audit-logs/exports` | `PLATFORM_AUDIT_VIEW` | One's own exports, a Super Admin's everyone's: `filters`, `reason`, `rowCount`, `fileName`, `expiresAt`, `available`, `mine` |
+| `GET /audit-logs/exports/{id}/file` | `PLATFORM_AUDIT_VIEW` | The CSV, only for whoever exported it and only while kept; 404 otherwise |
+
+`PUT /api/v1/platform/operators/{id}` takes `roles`, the codes of every role to hold. Left out, they stay as they are.
+`role`, for one only, still works.
+
+`scopes`, such as `{"HR_MANAGER": "DEPARTMENT"}`, limits a role to the holder's `DEPARTMENT` or `TEAM`. A role left out of it keeps its
+scope, or reaches the whole `ORGANISATION` when it is new. Adding or inviting someone takes one `scope`. A scope that would give nothing is refused.
+
+## Control Center dashboard
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/dashboard` | Being an operator | The first page's figures, counted now. Each part is `null` unless the caller holds what it counts over the whole organisation |
+
+| Part | Shown with | Figures |
+|---|---|---|
+| `customers` | `PLATFORM_CUSTOMER_VIEW` | `organisations`, `active`, `trials`, `grace`, `readOnly` |
+| `billing` | `PLATFORM_BILLING_VIEW` | `unpaidInvoices`, `unpaid`, `overdueInvoices` |
+| `support` | `PLATFORM_SUPPORT_VIEW` | `open`, `inProgress`, `waitingForCustomer` tickets |
+| `people` | `CC_EMPLOYEE_VIEW` or `CC_EMPLOYEE_MANAGE` | `employees` (not exited), `onProbation`, `onLeave`, `onNotice`, `unplaced`, `joinedThisMonth`, `leftThisMonth`, `departments` with their counts |
+| `organisation` | `CC_ORG_VIEW` or `CC_ORG_MANAGE` | Active `departments` and `teams`, and those `WithoutHead` or `WithoutLead` |
+| `access` | `CC_ROLE_VIEW` | Active `roles`, `inactiveRoles`, `unusedRoles` (held by no active operator), `permissions` |
+| `security` | `PLATFORM_AUDIT_VIEW` | Active `operators`, those `withoutAuthenticator`, `openInvitations`, Control Center `changesThisWeek` |
+
+A role held over a department or a team opens no part.
+
+## Control Center work
+
+Tasks are reached by whoever started them or has them, with no permission, and by `CC_TASK_VIEW` (read) or `CC_TASK_MANAGE`
+(work on and reassign) as far as those roles reach. A task the caller cannot reach answers 404. Changes carry `version`; a stale one
+answers 409 and nothing is saved.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/tasks` | Being an operator | Paged. `view` `ALL` (default), `MINE` (with me) or `CREATED`; `category` `OPEN`, `ACTIVE`, `DONE`, `CANCELLED` or `UNFINISHED`; `q`, `departmentId`, `assigneeId` |
+| `POST /api/v1/control-center/tasks` | `CC_TASK_CREATE` | `title`, `description`, `workflowId` (default workflow if left out), `priority` `LOW`–`URGENT`, `departmentId`, `teamId`, `dueOn`, `assigneeIds` |
+| `GET /api/v1/control-center/tasks/board?workflowId=&view=&departmentId=&q=` | Being an operator | One workflow's tasks the reader sees (the default workflow if none is named), not finished or finished in the last 14 days, at most 300: `{ workflow, cards: [{ id, number, title, priority, stateId, dueOn, assignees, version, waitingFor }], truncated }` |
+| `GET /api/v1/control-center/tasks/{id}` | Reaching it | With `access` (`VIEW`, `WORK`, `MANAGE`), `mayAssign`, `assignees`, `nextStates` (each with `permission`, `noteRequired`, `approvalRule` and `allowed`, whether the reader holds the permission there) and `pendingMove` (`stateName`, `requestId`, `requestNumber`, `requestedBy`, `note`, `mine`), or null |
+| `PUT /api/v1/control-center/tasks/{id}` | Working on it | `version` and the fields above but workflow and assignees |
+| `POST /api/v1/control-center/tasks/{id}/move` | Working on it | `version`, `stateId`, `note`. Only to a state the workflow allows from the current one (422 otherwise); 403 without the move's permission over the task's department or team; 422 without a note the move needs, or when its approval rule is switched off or for another department; 409 while another move waits for approval. A move needing approval raises an approval request and leaves the task where it is |
+| `PUT /api/v1/control-center/tasks/{id}/assignees` | Started it, or `CC_TASK_MANAGE` over it | `version`, `assigneeIds` |
+| `GET`, `POST /api/v1/control-center/tasks/{id}/comments` | Reaching it; working on it to add | `body`. Never changes the task's version |
+| `GET`, `POST /api/v1/control-center/tasks/{id}/files` | Reaching it; working on it to add | Multipart `file`, checked by content |
+| `GET`, `DELETE /api/v1/control-center/task-files/{fileId}` | Reaching its task; whoever added it or manages the task to remove | Removing hides it and keeps it |
+| `GET /api/v1/control-center/tasks/{id}/activity` | Reaching it | Every change, oldest first, with `before` and `after` |
+| `GET /api/v1/control-center/task-people?q=` | `CC_TASK_CREATE` or `CC_TASK_MANAGE` | People a task can be given to: names and departments only |
+| `GET /api/v1/control-center/task-places` | `CC_TASK_CREATE`, `CC_TASK_MANAGE` or `CC_WORKFLOW_MANAGE` | Active departments and teams |
+| `GET /api/v1/control-center/workflows` | Being an operator | Every workflow, its states, how many tasks are in each, the moves out of each, and their `rules` and `notifyPermission` |
+| `GET /api/v1/control-center/workflows/permissions` | `CC_WORKFLOW_MANAGE` | The permissions a move or a state can name |
+| `POST /api/v1/control-center/workflows` | `CC_WORKFLOW_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `states` (`code`, `name`, `category`, `initial`, `next`, `notifyPermission`, `rules: [{ to, permission, noteRequired, approvalRuleId }]`), `reason`. A rule is for a move the state makes, at most one each; its approval rule must be active, asked for directly, and for the workflow's department or any (422) |
+| `PUT /api/v1/control-center/workflows/{id}` | `CC_WORKFLOW_MANAGE`, password again | `version`, `active` and the fields above but `code`. Refuses removing a state with tasks, switching off the default, or taking away a move a task waits for approval to make (422) |
+
+When a move's approval is decided, the task moves if it is still where it was and the move is still allowed; otherwise the
+move lapses and whoever asked is told (`TASK_MOVE_LAPSED`). Refused or withdrawn (`POST /approvals/{id}/withdraw`), the
+task stays. Whoever may decide the request reads the task. When a task arrives in a state with a `notifyPermission`, its
+holders reaching the task's department or team are told (`TASK_ARRIVED`). History adds `MOVE_REQUESTED`, `MOVE_REFUSED`,
+`MOVE_WITHDRAWN` and `MOVE_LAPSED`.
+
+## Control Center decisions
+
+Requests are reached by whoever asked, by whoever holds the rule's approver permission as far as it reaches, by
+`CC_APPROVAL_VIEW` as far as it reaches, and by whoever a request was escalated to. One the caller cannot reach answers 404.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/approvals` | Being an operator | Paged. `view` `DECIDE` (waiting for my decision), `MINE` (asked by me) or `ALL`; `status`, `q` |
+| `POST /api/v1/control-center/approvals` | `CC_APPROVAL_REQUEST` | `ruleId`, `title`, `details`, `departmentId`, `teamId` |
+| `GET /api/v1/control-center/approvals/{id}` | Reaching it | With `access` (`VIEW`, `ASKED`, `DECIDE`), `mayDecide`, `mayWithdraw`, `actions` and `escalations` |
+| `POST /api/v1/control-center/approvals/{id}/decision` | The rule's approver permission over it | `decision` `APPROVED` or `REJECTED`, `note` (needed to reject). Whoever asked: 403 unless the rule allows. Already decided: 409 |
+| `POST /api/v1/control-center/approvals/{id}/withdraw` | Whoever asked | Optional `note`, while it waits |
+| `GET /api/v1/control-center/approval-rules` | Being an operator | Every rule, to choose one when asking |
+| `GET /api/v1/control-center/approval-rules/permissions` | `CC_DECISION_RULE_MANAGE` | The permissions a rule can name |
+| `POST /api/v1/control-center/approval-rules` | `CC_DECISION_RULE_MANAGE`, password again | `code`, `name`, `description`, `departmentId`, `approverPermission`, `approvalsNeeded` (1–5), `selfApproval`, `reason` |
+| `PUT /api/v1/control-center/approval-rules/{id}` | `CC_DECISION_RULE_MANAGE`, password again | `version`, `active` and the fields above but `code`. For requests made afterwards |
+| `GET /api/v1/control-center/escalation-rules` | `CC_DECISION_RULE_MANAGE` | Every escalation rule, with how many it has escalated |
+| `POST /api/v1/control-center/escalation-rules` | `CC_DECISION_RULE_MANAGE`, password again | `subject` `APPROVAL` or `TASK`, `departmentId`, `afterHours` (1–2160), `againAfterHours` (1–720, or empty for never), `reason`. One per subject and place (409) |
+| `PUT /api/v1/control-center/escalation-rules/{id}` | `CC_DECISION_RULE_MANAGE`, password again | `version`, `afterHours`, `againAfterHours`, `active`, `reason`. An escalation not marked seen within `againAfterHours` goes a level up, at most to the third |
+| `GET /api/v1/control-center/escalations` | Being an operator; `CC_DECISION_RULE_MANAGE` for `view=ALL` | Paged. `view` `MINE` (escalated to me, default) or `ALL`; `open=true` for those not yet seen. Each has `subject` (`APPROVAL`, `TASK` or `TICKET`), `requestId`, `taskId` or `ticketId`, and `level` (1 to 3) |
+| `POST /api/v1/control-center/escalations/{id}/acknowledge` | Whoever it was escalated to | Marks it seen |
+| `GET /api/v1/control-center/tasks/{id}/escalations` | Reaching the task | When it was escalated, to whom, and whether seen |
+
+## Control Center support desk
+
+Beside the console's ticket API (`/api/v1/platform/support/tickets`, which keeps notes, replies and status). Times are
+ISO instants; targets are working minutes.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/support/tickets?view=MINE\|UNASSIGNED\|ALL&search=&status=&priority=&category=&breached=&tenantId=&page=&size=` | `PLATFORM_SUPPORT_VIEW` | The queue: running tickets first, soonest due first |
+| `GET /api/v1/control-center/support/tickets/{id}` | `PLATFORM_SUPPORT_VIEW` | One ticket with its triage, assignee and `sla` |
+| `GET /api/v1/control-center/support/tickets/{id}/activity` | `PLATFORM_SUPPORT_VIEW` | Triage, assignment and missed targets |
+| `GET /api/v1/control-center/support/tickets/{id}/rating` | `PLATFORM_SUPPORT_VIEW` | The customer's rating: `score` (1–5), `comment`, `ratedBy`, `ratedAt`, `changedAt`; `null` data when there is none |
+| `PUT /api/v1/control-center/support/tickets/{id}/triage` | `PLATFORM_SUPPORT_WORK` | `{ version, category, priority, severity }`; 409 when stale |
+| `PUT /api/v1/control-center/support/tickets/{id}/assignee` | `PLATFORM_SUPPORT_WORK` | `{ employeeId }` or `{}` for nobody; others' tickets need `CC_TICKET_ASSIGN` (403) |
+| `GET /api/v1/control-center/support/categories` | `PLATFORM_SUPPORT_VIEW` | Categories |
+| `GET /api/v1/control-center/support/assignees` | `PLATFORM_SUPPORT_WORK` | Who can have tickets, their open count, and `me` |
+| `GET /api/v1/control-center/support/sla-policies` | `PLATFORM_SUPPORT_VIEW` | Targets for each priority, with `warnPercent`, `escalateAfterMinutes` and `escalateAgainHours` |
+| `PUT /api/v1/control-center/support/sla-policies/{priority}` | `CC_SLA_MANAGE`, step-up | `{ version, firstResponseMinutes, resolutionMinutes, warnPercent (50–95), escalateAfterMinutes (0–27000 working minutes after a miss, empty for never), escalateAgainHours (1–720, empty for never), reason }` |
+| `GET` / `PUT /api/v1/control-center/support/hours` | `PLATFORM_SUPPORT_VIEW` / `CC_SLA_MANAGE`, step-up | The working week: `{ days: [{ weekday, opens, closes }], reason }` |
+| `GET` / `POST /api/v1/control-center/support/holidays` | `PLATFORM_SUPPORT_VIEW` / `CC_SLA_MANAGE`, step-up | `{ date, name, reason }`; 409 when already a holiday |
+| `DELETE /api/v1/control-center/support/holidays/{date}?reason=` | `CC_SLA_MANAGE`, step-up | Remove a holiday (204) |
+
+## Control Center sales
+
+Money is in rupees. Leads and deals answer 404 to an executive who does not own them; changing someone else's is 403.
+Stale versions are 409; rule breaks 422.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/sales/leads?view=MINE\|ALL&status=&search=&page=&size=` | `CC_SALES_WORK` or `CC_SALES_VIEW_ALL` | Leads, latest first |
+| `POST /api/v1/control-center/sales/leads` | `CC_SALES_WORK` | `{ company, contactName, email, phone, source, notes, tenantId, ownerId }`; another owner needs `CC_SALES_MANAGE` |
+| `GET` / `PUT /api/v1/control-center/sales/leads/{id}` | read / `CC_SALES_WORK` | One lead; change it with `{ version, ..., status }` |
+| `POST /api/v1/control-center/sales/leads/{id}/convert` | `CC_SALES_WORK` | `{ version, name, value, expectedCloseOn }`: the new deal (201) |
+| `GET /api/v1/control-center/sales/opportunities?view=&stage=OPEN\|PROSPECTING\|...&search=&page=&size=` | read | Deals |
+| `POST /api/v1/control-center/sales/opportunities` | `CC_SALES_WORK` | `{ name, company, tenantId, value, expectedCloseOn, ownerId }` |
+| `GET` / `PUT /api/v1/control-center/sales/opportunities/{id}` | read / `CC_SALES_WORK` | `{ version, name, value, expectedCloseOn, tenantId, stage, lostReason }`; `WON` comes only from a proposal |
+| `PUT /api/v1/control-center/sales/{leads\|opportunities}/{id}/owner` | `CC_SALES_MANAGE` | `{ ownerId }`, someone in sales |
+| `GET` / `POST /api/v1/control-center/sales/{leads\|opportunities}/{id}/activities` | read / `CC_SALES_WORK` | `{ kind: CALL\|EMAIL\|MEETING\|NOTE, body, occurredAt }` |
+| `GET /api/v1/control-center/sales/pipeline?view=` | read | Deals and value in each stage |
+| `GET /api/v1/control-center/sales/people` | read | Who works in sales, and `me` |
+| `GET /api/v1/control-center/sales/plans` | `CC_SALES_WORK` | Plans a proposal can offer, with list prices |
+| `GET` / `POST /api/v1/control-center/sales/opportunities/{id}/proposals` | read / `CC_SALES_WORK` | `{ planCode, billingPeriod, listPrice (only for a plan with none), discountPercent, validUntil, notes }` |
+| `GET` / `PUT /api/v1/control-center/sales/proposals/{id}` | read / `CC_SALES_WORK` | One proposal with the `approvals` of its latest submission; change a draft or refused one with `{ version, ... }` |
+| `POST /api/v1/control-center/sales/proposals/{id}/submit` | `CC_SALES_WORK` | `{ version }`: asks for every approval the discount needs, or approves it at once |
+| `POST /api/v1/control-center/sales/proposals/{id}/status` | `CC_SALES_WORK` | `{ version, status: SENT\|ACCEPTED\|DECLINED\|WITHDRAWN }`; accepting wins the deal |
+| `GET /api/v1/control-center/sales/discount-limits` | `CC_SALES_WORK`, `CC_SALES_VIEW_ALL` or `CC_DECISION_RULE_MANAGE` | The limits |
+| `PUT /api/v1/control-center/sales/discount-limits/{ruleId}` | `CC_DECISION_RULE_MANAGE`, step-up | `{ version, abovePercent, reason }` |
+| `GET /api/v1/control-center/sales/stage-weights` | `CC_SALES_WORK` or `CC_SALES_VIEW_ALL` | Each open stage's weight (`PROSPECTING`, `DEMO`, `PROPOSAL`, `NEGOTIATION`) |
+| `PUT /api/v1/control-center/sales/stage-weights/{stage}` | `CC_SALES_MANAGE`, step-up | `{ version, weightPercent, reason }`, 0 to 100; 422 when a later stage would be weighted below an earlier one. Audited as `SALES_STAGE_WEIGHT_CHANGED` |
+
+`GET /api/v1/control-center/approval-rules` now gives each rule `askedDirectly`; a rule that is not cannot be asked for
+with `POST /api/v1/control-center/approvals` (422).
+
+## Control Center HR
+
+Leave, attendance and one's own record need only Control Center access; the database answers with what is the caller's,
+their direct reports', or, for HR, everyone's. Another person's file answers 404 to whoever may not read it.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/hr/me` | operator | One's own personal file, with pay |
+| `GET /api/v1/control-center/hr/records/{employeeId}` | the person, `CC_HR_RECORD_VIEW` | The file; pay fields null and `payVisible` false without `CC_HR_PAY_MANAGE` |
+| `PUT /api/v1/control-center/hr/records/{employeeId}` | `CC_HR_RECORD_MANAGE` | `{ version, dateOfBirth, personalEmail, personalPhone, address, emergencyContactName, emergencyContactPhone, reason }` |
+| `PUT /api/v1/control-center/hr/records/{employeeId}/pay` | `CC_HR_PAY_MANAGE`, step-up | `{ version, payGrade, annualCtc, reason }`; one's own is 403 |
+| `GET` / `POST /api/v1/control-center/hr/records/{employeeId}/documents` | read / `CC_HR_RECORD_MANAGE` | Multipart `file` and `kind` (`OFFER_LETTER`, `CONTRACT`, `ID_PROOF`, `ADDRESS_PROOF`, `EDUCATION`, `OTHER`) |
+| `GET` / `DELETE /api/v1/control-center/hr/documents/{id}` | read / `CC_HR_RECORD_MANAGE` | Download (attachment, `no-store`); remove with `?reason=` |
+| `GET /api/v1/control-center/hr/holidays?year=` | operator | HR's holidays |
+| `POST` / `DELETE /api/v1/control-center/hr/holidays[/{date}]` | `CC_LEAVE_MANAGE`, step-up | `{ date, name, reason }`; remove with `?reason=` |
+| `GET /api/v1/control-center/hr/leave-types` | operator | Types and their days a year (`null`: no limit) |
+| `POST` / `PUT /api/v1/control-center/hr/leave-types[/{code}]` | `CC_LEAVE_MANAGE`, step-up | `{ code, name, annualDays, paid, reason }` / `{ version, name, annualDays, paid, active, reason }` |
+| `GET /api/v1/control-center/hr/leave/balances?employeeId=&year=` | the person, their manager, `CC_LEAVE_MANAGE` | Entitled, adjusted, taken, waiting and left for each type |
+| `POST /api/v1/control-center/hr/leave/adjustments` | `CC_LEAVE_MANAGE` | `{ employeeId, leaveType, year, days, reason }`; one's own is 403 |
+| `GET /api/v1/control-center/hr/leave?view=MINE\|DECIDE\|TEAM\|ALL&status=&employeeId=` | operator; `ALL` needs `CC_LEAVE_MANAGE` | Requests, each saying whether the caller decides it |
+| `POST /api/v1/control-center/hr/leave` | operator | `{ leaveType, startsOn, endsOn, halfDay, reason }` |
+| `POST /api/v1/control-center/hr/leave/{id}/decision` | the manager, or HR when none | `{ version, decision: APPROVED\|REJECTED, note }` (a note to refuse) |
+| `POST /api/v1/control-center/hr/leave/{id}/cancel` | the person, or HR | `{ version, note }` |
+| `GET /api/v1/control-center/hr/attendance?employeeId=&month=` | the person, their manager, `CC_ATTENDANCE_MANAGE` | Each day of the month |
+| `POST /api/v1/control-center/hr/attendance/check-in` / `check-out` | operator | Today, India time |
+| `PUT /api/v1/control-center/hr/attendance/{employeeId}/{day}` | `CC_ATTENDANCE_MANAGE` | `{ checkedInAt, checkedOutAt, reason }`; one's own is 403 |
+| `GET` / `PUT /api/v1/control-center/hr/roles/{employeeId}[/{role}]` | `CC_HR_ROLE_ASSIGN` | HR roles and whether they hold them; `{ hold, reason }` |
+
+## Control Center recruitment
+
+Openings and candidates answer each reader with only what they may read: recruiting everything, a hiring manager their
+openings' candidates, an interviewer the candidates they interview. Anyone else gets 404.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/recruitment/openings?view=ACTIVE\|ALL&search=` | operator | Openings the caller may read |
+| `POST /api/v1/control-center/recruitment/openings` | `CC_RECRUIT_MANAGE` | `{ title, description, departmentId, hiringManagerId, headcount, budgetMin, budgetMax }`; waits for approval |
+| `GET /api/v1/control-center/recruitment/openings/{id}` | reader | The opening, with counts and its approval |
+| `POST /api/v1/control-center/recruitment/openings/{id}/cancel` | `CC_RECRUIT_MANAGE` | `{ version, note }`; refused while an offer is out |
+| `POST /api/v1/control-center/recruitment/openings/{id}/candidates` | `CC_RECRUIT_WORK` | `{ fullName, email, phone, source, referredBy, notes }`; only on an open opening |
+| `GET /api/v1/control-center/recruitment/candidates?openingId=&stage=&search=` | operator | Candidates the caller may read |
+| `GET /api/v1/control-center/recruitment/candidates/{id}` | reader | `{ candidate, interviews, offers, activity }`; scores hidden until the reader gives theirs, offers only to recruiting and the hiring manager |
+| `PUT /api/v1/control-center/recruitment/candidates/{id}` | `CC_RECRUIT_WORK` | `{ version, fullName, email, phone, notes }` |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/stage` | `CC_RECRUIT_WORK` | `{ version, stage: APPLIED\|SCREENING\|INTERVIEW\|REJECTED\|WITHDRAWN, reason }` |
+| `POST` / `GET /api/v1/control-center/recruitment/candidates/{id}/resume` | `CC_RECRUIT_WORK` / reader | Multipart `file`; download as an attachment, `no-store` |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/interviews` | `CC_RECRUIT_WORK` | `{ round, mode, scheduledAt, durationMinutes, panel: [employeeId] }` |
+| `POST /api/v1/control-center/recruitment/interviews/{id}/cancel` | `CC_RECRUIT_WORK` | `{ version }` |
+| `POST /api/v1/control-center/recruitment/interviews/{id}/scorecard` | a panel member | `{ rating: 1..5, recommendation, notes }`; once, after it starts |
+| `GET /api/v1/control-center/recruitment/interviews/mine?upcoming=` | operator | Interviews the caller is on |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/offers` | `CC_RECRUIT_MANAGE` | `{ annualCtc, joinsOn }`; above budget waits for `CC_HIRING_APPROVE` |
+| `POST /api/v1/control-center/recruitment/offers/{id}/settle` | `CC_RECRUIT_MANAGE` | `{ version, outcome: ACCEPTED\|DECLINED\|WITHDRAWN, note }` |
+| `POST /api/v1/control-center/recruitment/candidates/{id}/employee` | `CC_EMPLOYEE_MANAGE`, step-up | `{ workEmail, reason }`; from the joining day |
+| `GET` / `PUT /api/v1/control-center/recruitment/settings` | recruiting / `CC_RECRUIT_SETTINGS`, step-up | `{ version, retentionMonths, reason }` |
+| `GET /api/v1/control-center/recruitment/people` | recruiting | Employees to name as hiring manager, referrer or interviewer |
+
+## Control Center pipeline steps
+
+`{pipeline}` is `OPPORTUNITY` (sales deals) or `CANDIDATE` (recruitment candidates); any other is 404. Keeping steps
+needs `CC_SALES_MANAGE` for deals and `CC_RECRUIT_SETTINGS` for candidates.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/v1/control-center/pipelines/{pipeline}/stages` | Being an operator | Every step: `{ id, pipeline, status, name, position, active, version, records }` |
+| `POST /api/v1/control-center/pipelines/{pipeline}/stages` | Keeping its steps, password again | `{ status, name, position?, reason }`; an open status only, at most ten active in each (422), names unique in their status (409) |
+| `PUT /api/v1/control-center/pipelines/{pipeline}/stages/{id}` | Keeping its steps, password again | `{ version, name, position, active, reason }`. Switched off, its records move to the status's next step |
+| `DELETE /api/v1/control-center/pipelines/{pipeline}/stages/{id}?version=&reason=` | Keeping its steps, password again | Only when nothing is at it (422) |
+| `GET /api/v1/control-center/pipelines/{pipeline}/records/{id}` | Reading the record | `{ status, stageId, stageName, version, open, choices: [{ id, name }] }` |
+| `PUT /api/v1/control-center/pipelines/{pipeline}/records/{id}` | Working on the record | `{ version, status, stageId? }`. Another status follows the record's own rules: no winning a deal here, no offer for a candidate (422) |
+| `GET /api/v1/control-center/pipelines/{pipeline}/board?view=&openingId=` | Reading deals or candidates | Open records the reader sees, at most 300: `{ pipeline, stages, cards: [{ id, number, title, detail, status, stageId, value, ownerName, since, version }], truncated }` |
+
+## Control Center department performance
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/v1/control-center/performance` | Being an operator | `{ units: [{ departmentId, departmentCode, departmentName, teamId, teamName }], measures: [{ code, departmentCode, name, description, unit, better }] }`: the departments (no team) and teams the reader may see, and every measure. `unit` is `COUNT`, `PERCENT`, `HOURS`, `DAYS` or `RUPEES`; `better` is `HIGHER` or `LOWER` |
+| `GET /api/v1/control-center/performance/departments/{departmentId}?teamId=&months=` | Seeing it | `months` 1 to 12, 12 by default. `{ unit, months: ["YYYY-MM", ...], lines: [{ measure, figures: [{ month, soFar, value, basis }] }] }`: every month asked for and this one, so far. A month not recorded has no figure; `value` null is nothing to measure; `basis` is how many records a share or median is of. 404 for a department or team the reader does not see. Each figure also has `targetComparison` (`AT_LEAST`, `AT_MOST` or null), `targetValue` and `met` (null without a target or a value) |
+| `GET /api/v1/control-center/performance/departments/{departmentId}/targets` | Seeing the department as a whole | Every target set: `[{ measureCode, comparison, value, fromMonth, setBy, setAt, reason }]` |
+| `PUT /api/v1/control-center/performance/departments/{departmentId}/targets` | `CC_PERFORMANCE_MANAGE`, password again | `{ measureCode, comparison: AT_LEAST\|AT_MOST\|NONE, value, fromMonth: "YYYY-MM", reason }`. 422 for someone in the department, a measure not the department's, a share above 100, or a month before this one. Answers with the department's targets |
+
+A department that missed a target last month is told once the month is recorded (`PERFORMANCE_TARGET_MISSED`): its head
+and everyone holding `CC_PERFORMANCE_MANAGE` outside it, or the Super Admins when nobody holding it is outside it. The
+`PERFORMANCE` dataset is opened and read like the others.
+
+## Control Center promotion codes
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/promotions?status=DRAFT\|IN_REVIEW\|LIVE\|PAUSED\|ENDED&search=` | promotion reader | Codes, with uses, paid uses and the discount given on paid invoices |
+| `POST /api/v1/control-center/promotions` | `CC_PROMOTION_MANAGE` | `{ code, description, percent (0.01–50), startsOn, endsOn, maxUses, planIds, cycles }`; a draft. 409 when the code is taken |
+| `GET /api/v1/control-center/promotions/{id}` | promotion reader | `{ promotion, redemptions }`; `mine` when the reader wrote or changed it |
+| `PUT /api/v1/control-center/promotions/{id}` | `CC_PROMOTION_MANAGE` | The same terms with `version`; drafts only |
+| `POST /api/v1/control-center/promotions/{id}/submit` | `CC_PROMOTION_MANAGE` | `{ version }` |
+| `POST /api/v1/control-center/promotions/{id}/decision` | `PLATFORM_BILLING_MANAGE`, not the writer | `{ version, decision: APPROVE\|RETURN, note }`; returning needs a note |
+| `POST /api/v1/control-center/promotions/{id}/state` | `CC_PROMOTION_MANAGE` or `PLATFORM_BILLING_MANAGE` | `{ version, action: PAUSE\|RESUME\|END, note }`; ending needs a note |
+
+## Control Center datasets, reports, segments, forecasts, schedules and exports
+
+A dataset is read only by a Super Admin, or by someone holding `PLATFORM_ANALYTICS_VIEW` and a role it is open to (403
+otherwise). The team that owns it opens it: Customers and revenue `PLATFORM_BILLING_MANAGE`, Usage
+`PLATFORM_CUSTOMER_MANAGE`, Support `CC_SLA_MANAGE`, Sales `CC_SALES_MANAGE`. Figures cover whole months, at most 24 at a
+time, a year to this month by default.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/analytics/datasets` | analytics, `CC_DATASET_REQUEST` or an owner | Each dataset with its columns (`name`, `label`, `type`: TEXT, NUMBER, MONTH, DATE, BOOLEAN), `readable` and `owns` |
+| `GET /api/v1/control-center/analytics/datasets/access` | as above | Requests and openings, for those who ask and the owners; `mayDecide`, `mayClose` |
+| `GET /api/v1/control-center/analytics/roles` | `CC_DATASET_REQUEST` | Active roles other than Super Admin, to ask for |
+| `POST /api/v1/control-center/analytics/datasets/{code}/access` | `CC_DATASET_REQUEST` | `{ roleId, reason }`; 409 when already asked for or open; 422 for Super Admin or an inactive role. Notifies the owners |
+| `POST /api/v1/control-center/analytics/datasets/access/{id}/decision` | the dataset's owner | `{ version, decision: OPEN\|REFUSE, note }`; refusing needs a note; 422 for whoever asked; notifies them |
+| `POST /api/v1/control-center/analytics/datasets/access/{id}/close` | `CC_DATASET_REQUEST` or the owner | `{ version, reason }` |
+| `POST /api/v1/control-center/analytics/preview` | `PLATFORM_ANALYTICS_VIEW` | `{ datasetCode, definition, from, to }`; runs a definition without saving it |
+| `GET` / `POST /api/v1/control-center/analytics/reports` | `PLATFORM_ANALYTICS_VIEW` | One's own reports and those shared over a dataset one reads; `{ name, description, datasetCode, definition, shared }` |
+| `GET` / `PUT` / `DELETE /api/v1/control-center/analytics/reports/{id}` | `PLATFORM_ANALYTICS_VIEW` | Only its maker changes or deletes it (`version`) |
+| `GET /api/v1/control-center/analytics/reports/{id}/result?from=&to=` | `PLATFORM_ANALYTICS_VIEW` | `{ grouped, chart, columns, rows, sourceRows, truncated, forecast, series, chartRows }`; the first 1,000 rows |
+| `POST /api/v1/control-center/analytics/reports/{id}/exports` | `PLATFORM_ANALYTICS_EXPORT` | `{ from, to, reason, includeForecast }`; every row as CSV, audited as `ANALYTICS_EXPORTED` with its row count. With `includeForecast`, the columns `Kind` (Actual or Forecast), `Low (80%)` and `High (80%)` follow |
+| `GET` / `POST /api/v1/control-center/analytics/segments` | `PLATFORM_ANALYTICS_VIEW` | One's own segments and those shared over a dataset one reads; `{ name, description, datasetCode, conditions, shared }`, 1 to 20 conditions. Numbered `SG-000001` |
+| `POST /api/v1/control-center/analytics/segments/preview` | `PLATFORM_ANALYTICS_VIEW` | `{ datasetCode, conditions, from, to, month }`; who would be in it, without saving |
+| `GET` / `PUT` / `DELETE /api/v1/control-center/analytics/segments/{id}` | `PLATFORM_ANALYTICS_VIEW` | Only its maker changes or deletes it (`version`); 422 when it would stop being shared under a shared report. Audited as `SEGMENT_CREATED`, `SEGMENT_CHANGED`, `SEGMENT_DELETED` |
+| `GET /api/v1/control-center/analytics/segments/{id}/result?from=&to=&month=` | `PLATFORM_ANALYTICS_VIEW` | `{ month, sizes: [{ month, organisations }], members: [{ organisation, rows }] }`: members of `month`, by default the period's last month up to this one |
+| `GET /api/v1/control-center/analytics/report-schedules` | `PLATFORM_ANALYTICS_VIEW` | One's own schedules (a Super Admin sees all): `{ reportId, reportNumber, frequency, months, reason, status, pausedReason, nextRunAt, lastRunAt, lastExportId, mine, version }` |
+| `PUT /api/v1/control-center/analytics/reports/{id}/schedule` | `PLATFORM_ANALYTICS_EXPORT` | `{ version, frequency: WEEKLY\|MONTHLY, months, reason }`: subscribes oneself (no `version`; 409 when already subscribed) or changes and resumes one's schedule. Only to a report one sees, over a dataset open to one (403). Audited as `REPORT_SCHEDULED`, `REPORT_SCHEDULE_CHANGED` |
+| `DELETE /api/v1/control-center/analytics/report-schedules/{id}?version=` | `PLATFORM_ANALYTICS_VIEW` | Only its subscriber stops it (403). Audited as `REPORT_SCHEDULE_STOPPED` |
+| `GET /api/v1/control-center/analytics/exports` | `PLATFORM_ANALYTICS_EXPORT` | One's own exports (a Super Admin sees all), with `available` |
+| `GET /api/v1/control-center/analytics/exports/{id}/file` | `PLATFORM_ANALYTICS_EXPORT` | The CSV, for its maker, for seven days, while the dataset is still open to them |
+
+A `definition` is `{ columns, filters: [{ column, op, value }], groupBy, measure: { fn, column }, chart }`. Without
+`groupBy` it shows the chosen columns of each row; with it, one figure (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`; all but
+`COUNT` of a number) for each value, as `BAR`, or `LINE` when grouped by a month or date. `op` is one of `EQ`, `NE`, `GT`,
+`GTE`, `LT`, `LTE` (numbers, months and dates), `CONTAINS` (text), `EMPTY`, `NOT_EMPTY`. A column the dataset lacks is 422.
+On `organisation`, `IN_SEGMENT` and `NOT_IN_SEGMENT` take a segment's id: a row is in it when its organisation was in the
+segment in the row's `month`. A segment the reader cannot see, or over a dataset not open to them, is 403, without naming
+it; a shared report may use only shared segments (422). A segment's own conditions may not name a segment.
+
+`forecastMonths` (1 to 12) is allowed only grouped by `month` as a `LINE`. `forecast` is then `{ method: LINEAR_TREND,
+months, basedOn, firstMonth, lastMonth, points: [{ month, value, low, high }], backtestError, partialMonth, note }`: a
+least-squares line through the complete months of the period (a month without rows is 0 for `COUNT` and `SUM`, and left
+out otherwise), with an 80% prediction interval; counts and totals never go below 0. The current month is
+`partialMonth`, shown but not used. With fewer than six complete months, `points` is empty and `note` says why.
+`backtestError` is the line fitted without the last three complete months, its misses on them as a percentage of their
+total; empty when they were all 0.
+
+`splitBy`, a second column other than `groupBy`, splits each group's figure by its values. `rows` are then `[group,
+split value, figure]` for every pair, `series` (at most eight) is what the chart draws: the seven largest values by their
+figure over the period and, when there are more, `{ other: true }` for the rest together, worked out from their rows.
+`chartRows` are `[group, series index, figure]`. A split report has no forecast (422), and its export lists every pair.
+
+A schedule runs weekly (Mondays, covering the last complete month) or monthly (the 1st, covering the last `months`, 1 to
+12) at 09:00 India time. Each run is an ordinary export, made as the subscriber with their reason, and tells them by
+notification (`REPORT_DELIVERED`, emailed with a link and no figures). When it cannot run for them (the report is deleted
+or no longer shared, its dataset is closed to them, or they may no longer export), it is paused with the reason,
+audited as `REPORT_SCHEDULE_PAUSED`, and they are told (`REPORT_SCHEDULE_PAUSED`).
+
+The Customers and Usage datasets show each organisation's plan, billing cycle and status as they stood at the month's end
+(now, for the month under way), with `planAsOf`: `Recorded`, from the subscription history; `From invoices`, before the
+history began, from the latest invoice paid by then; or `Current`, on trial before any invoice, on the first plan known.
+Usage's limits are the plan's as it stood.
+
+Each dataset row also carries its organisation's key, `_org`, so that segments match organisations exactly. It is not a
+column: it cannot be shown, filtered, grouped or exported, and no response carries it.
+
+Promotion readers: `CC_PROMOTION_MANAGE`, `PLATFORM_BILLING_VIEW`, `PLATFORM_BILLING_MANAGE` or `CC_SALES_VIEW_ALL`.
+
+## Control Center knowledge base
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/knowledge-base?view=PUBLISHED\|WORKING\|REVIEW\|DUE\|ALL&audience=&category=&search=` | support reader | Articles |
+| `POST /api/v1/control-center/knowledge-base` | `PLATFORM_SUPPORT_WORK` | `{ title, summary, body, audience: INTERNAL\|CUSTOMER, category }`; a new draft |
+| `GET /api/v1/control-center/knowledge-base/{id}` | support reader | `{ article, versions }`; `owned` when the reader owns it, `mine` on versions they wrote |
+| `PUT /api/v1/control-center/knowledge-base/{id}/draft` | `PLATFORM_SUPPORT_WORK` | `{ version, title, summary, body, audience, category }`; starts a draft from the published version if needed |
+| `POST /api/v1/control-center/knowledge-base/{id}/submit` / `discard` | `PLATFORM_SUPPORT_WORK` | `{ version }`; discard answers `{ gone }` |
+| `POST /api/v1/control-center/knowledge-base/{id}/decision` | `CC_KB_PUBLISH`, not the writer | `{ version, decision: PUBLISH\|RETURN, note }`; returning needs a note |
+| `PUT /api/v1/control-center/knowledge-base/{id}/care` | `CC_KB_PUBLISH` | `{ version, ownerId, reviewMonths: 1..24 }` |
+| `POST /api/v1/control-center/knowledge-base/{id}/reviewed` | the owner or `CC_KB_PUBLISH` | `{ version }`; next review from today |
+| `POST /api/v1/control-center/knowledge-base/{id}/retire` | `CC_KB_PUBLISH` | `{ version, note }` |
+| `GET /api/v1/control-center/knowledge-base/tickets/{ticketId}` | support reader | Linked articles, then published ones of the ticket's category |
+| `PUT /api/v1/control-center/knowledge-base/tickets/{ticketId}/articles/{articleId}` | `PLATFORM_SUPPORT_WORK` | `{ linked }`; only a published article |
+| `GET /api/v1/support/articles?category=&search=` | any member | Published customer articles |
+| `GET /api/v1/support/articles/{id}` | any member | One, with its text; 404 for anything else |
+
+## Control Center sign-in monitoring
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/security/sign-ins?userId=&address=&outcome=SUCCESS\|FAILED\|...&search=` | security reader | Every sign-in, latest first: email, outcome, address, device, whether an operator |
+| `GET /api/v1/control-center/security/sign-in-alerts?view=OPEN\|ALL` | security reader | Alerts raised from sign-ins |
+| `GET /api/v1/control-center/security/sign-in-alerts/{id}` | security reader | `{ alert, account, recent }`: the account (never its organisations' data) and its, or the address's, recent sign-ins |
+| `POST /api/v1/control-center/security/sign-in-alerts/{id}/decision` | `CC_SECURITY_WORK` | `{ version, decision: ACKNOWLEDGED\|DISMISSED, note }`; dismissing needs a note |
+| `POST /api/v1/control-center/security/sign-in-alerts/{id}/incident` | `CC_SECURITY_WORK` | `{ version, severity, note }`; answers `{ incidentId }` |
+| `POST /api/v1/control-center/security/accounts/{userId}/sign-out` | `CC_ACCOUNT_SIGN_OUT`, step-up | `{ reason }`; 204. Ends every session at once |
+| `GET` / `PUT /api/v1/control-center/security/sign-in-settings` | security reader / `CC_SECURITY_POLICY_MANAGE`, step-up | `{ version, retentionDays, stuffingAccounts, stuffingMinutes, reason }` |
+
+## Control Center security
+
+Incidents need only Control Center access: the database answers with every incident to security and with their own to
+anyone else, and another's incident is 404. Vulnerabilities and access reviews are security's.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/security/incidents?view=MINE\|OPEN\|ALL&status=&severity=&search=` | operator | Incidents, most severe first |
+| `POST /api/v1/control-center/security/incidents` | operator | `{ title, description, category, severity: SEV1..SEV4, organisationId, detectedAt }` |
+| `GET /api/v1/control-center/security/incidents/{id}` | the reporter, `CC_SECURITY_VIEW` or `CC_SECURITY_WORK` | `{ incident, activity, mine }` |
+| `PUT /api/v1/control-center/security/incidents/{id}` | `CC_SECURITY_WORK`; closing `CC_SECURITY_MANAGE` | `{ version, severity, status, rootCause, lessons }`; closing needs the root cause |
+| `POST /api/v1/control-center/security/incidents/{id}/notes` | the reporter, `CC_SECURITY_WORK` | `{ body }` |
+| `PUT /api/v1/control-center/security/{incidents\|vulnerabilities}/{id}/owner` | `CC_SECURITY_WORK` to take one nobody has; else `CC_SECURITY_MANAGE` | `{ ownerId }`, null for nobody |
+| `GET /api/v1/control-center/security/people` | `CC_SECURITY_WORK` | Who may own security work |
+| `GET /api/v1/control-center/security/vulnerabilities?view=MINE\|OPEN\|OVERDUE\|ALL&severity=&search=` | `CC_SECURITY_VIEW`, `CC_SECURITY_WORK` or `CC_SECURITY_MANAGE` | Soonest deadline first |
+| `POST /api/v1/control-center/security/vulnerabilities` | `CC_SECURITY_WORK` | `{ title, description, severity: CRITICAL..LOW, cvss, asset, source, foundOn }`; due by the severity's deadline |
+| `GET` / `PUT /api/v1/control-center/security/vulnerabilities/{id}` | read / `CC_SECURITY_WORK` | `{ version, severity, cvss, status, note }`; fixed or false positive needs a note |
+| `POST /api/v1/control-center/security/vulnerabilities/{id}/risk-exception` | `CC_SECURITY_WORK` | `{ expiresOn, reason }`; answers `{ approvalRequestId }`, decided by `CC_RISK_ACCEPT` |
+| `GET /api/v1/control-center/security/policies` | read | Days to fix each severity |
+| `PUT /api/v1/control-center/security/policies/{severity}` | `CC_SECURITY_POLICY_MANAGE`, step-up | `{ version, fixDays, reason }` |
+| `GET` / `POST /api/v1/control-center/security/access-reviews` | `CC_ACCESS_REVIEW` or `_MANAGE` / `CC_ACCESS_REVIEW_MANAGE` | `{ name, dueOn }`; one open at a time (409) |
+| `GET /api/v1/control-center/security/access-reviews/{id}` | `CC_ACCESS_REVIEW` or `_MANAGE` | `{ review, items }`, each line saying whether the caller may decide and revoke it |
+| `POST /api/v1/control-center/security/access-reviews/items/{itemId}/decision` | `CC_ACCESS_REVIEW`; revoking step-up | `{ decision: KEEP\|REVOKE, note }`; one's own is 403 |
+| `POST /api/v1/control-center/security/access-reviews/{id}/close` | `CC_ACCESS_REVIEW_MANAGE` | Once every line is decided |
+
+## Control Center notifications
+
+Every operator reads only their own; being an operator is all these need. A notification of someone else answers 404.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/control-center/notifications?unread=&page=&size=` | `PLATFORM_ADMIN` | Your notifications, newest first |
+| `GET /api/v1/control-center/notifications/unread-count` | `PLATFORM_ADMIN` | `{ count }` for the bell |
+| `POST /api/v1/control-center/notifications/{id}/read` | `PLATFORM_ADMIN` | Mark one read (204) |
+| `POST /api/v1/control-center/notifications/read-all` | `PLATFORM_ADMIN` | Mark all read (204) |
+| `GET /api/v1/control-center/notifications/preferences` | `PLATFORM_ADMIN` | Each type, and whether it is also emailed |
+| `PUT /api/v1/control-center/notifications/preferences/{type}` | `PLATFORM_ADMIN` | `{ emailEnabled }`; an unknown type answers 422 |
+
+## Control Center organisation
+
+Under `/api/v1/control-center`. Reading is limited to what the caller's roles reach: anyone else is a 404. Changes need the
+password again and a `reason`. Rules are refused with 422, a stale `version` or a taken name, code or email with 409.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /departments`, `GET /teams` | Any `CC_ORG_` or `CC_EMPLOYEE_` permission | All of them, with their head or lead and how many people |
+| `POST /departments` | `CC_ORG_MANAGE` | `code`, `name`, `description` |
+| `PUT /departments/{id}` | `CC_ORG_MANAGE` | `version`, `name`, `description`, `headId`, `active`. Closed only once empty |
+| `POST /teams` | `CC_ORG_MANAGE` | `departmentId`, `name`, `description` |
+| `PUT /teams/{id}` | `CC_ORG_MANAGE` | `version`, `name`, `description`, `leadId`, `active`. A team stays in its department |
+| `GET /employees` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `q`, `departmentId`, `teamId`, `managerId`, `status`, `page`, `size` up to 100. Without a status, everyone who has not left. `ANY` is everyone |
+| `POST /employees` | `CC_EMPLOYEE_MANAGE` | `fullName`, `email`, `designation`, `departmentId`, `teamId`, `managerId`, `status`, `joinedOn` |
+| `GET /employees/{id}` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | `roles` is null to someone who may not read roles |
+| `PUT /employees/{id}` | `CC_EMPLOYEE_MANAGE` | The whole position from `effectiveOn`, with `version`. Leaving (`EXITED`) is refused (422) while any open work is still theirs |
+| `GET /employees/{id}/open-work` | `CC_EMPLOYEE_MANAGE`, reaching them | `[{ kind, id, number, title, link, since }]`, `kind` one of `TASK`, `TICKET`, `LEAD`, `DEAL`, `VULNERABILITY`, `INCIDENT`, `OPENING`, `INTERVIEW`, `ESCALATION` |
+| `POST /employees/{id}/hand-over` | `CC_EMPLOYEE_MANAGE`, reaching them, password again | `{ kind, toEmployeeId, reason }`: every open item of the kind to one person able to do it (422 otherwise). Answers with what is still theirs |
+| `GET /employees/{id}/history` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everything as it was after each change, latest first |
+| `GET /hierarchy` | `CC_EMPLOYEE_VIEW` or `_MANAGE` | Everyone here now, with their manager |
 
 ## Platform operations
 
@@ -435,6 +847,8 @@ may be sent again after `POST /reauthenticate`.
 | `GET /api/v1/platform-notices` | Any member, not `PLATFORM_ADMIN` | Maintenance state, support email and today's announcements |
 | `GET`, `POST /api/v1/support/tickets` | Any member | The caller's own requests, or all of the organisation's with `TENANT_MANAGE`. `POST` takes `subject`, `message` and returns `id` |
 | `GET /api/v1/support/tickets/{id}`, `GET .../{id}/messages` | Any member who can see it | The request, and its messages and support's replies. Internal notes never appear. Unknown or someone else's is `404` |
+| `GET /api/v1/support/tickets/{id}/rating` | Any member who can see it | `score` and `comment` (or null), `ratedAt`, `changeUntil` (14 days after it was resolved; null while not resolved) and `canRate` |
+| `PUT /api/v1/support/tickets/{id}/rating` | Any member who can see it | `score` 1–5, `comment` up to 2,000. `422` before it is resolved or more than 14 days after. A 1 or 2 tells whoever had it and Support's leads |
 | `POST /api/v1/support/tickets/{id}/replies` | Any member who can see it | `body`. Reopens a ticket that was waiting for the customer or resolved. A closed one is `422` |
 | `GET /api/v1/platform/settings` | | Read settings |
 | `PUT /api/v1/platform/settings` | `PLATFORM_SETTINGS_MANAGE`, password | Save, with `version` and `reason` |
@@ -742,10 +1156,90 @@ an approved supplier's name, legal name or GSTIN needs approval again.
 `POST /ncrs/{id}/capas` (`NCR_ASSIGN`; `capaId`, `note`) links an NCR to an existing CAPA instead of raising another.
 `422` for a finished NCR, a cancelled CAPA or one already linked. Audited as `NCR_CAPA_LINKED`.
 
-## Operator second factor
+## Second factor
 
 | Endpoint | Notes |
 |---|---|
-| `POST /auth/login/second-factor` | `challengeToken` and `code`. Finishes an operator's sign-in |
-| `GET /platform/second-factor`, `POST /platform/second-factor/enrolment`, `.../enrolment/confirm` | Whether the operator has set up an authenticator, and setting one up |
-| `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin resets a lost authenticator, with a reason |
+| `POST /auth/login/second-factor` | `challengeToken` and `code`, from the app or a recovery code. Finishes signing in. `POST /auth/login` and `POST /auth/invitations/accept` answer `202` with the challenge when the account has an authenticator |
+| `GET /auth/second-factor` | Any user: `state` and `recoveryCodesLeft` |
+| `POST /auth/second-factor/enrolment`, `.../enrolment/confirm` | Sets up an authenticator. The first takes `password`. The second takes `code` and answers ten recovery codes, shown once |
+| `POST /auth/second-factor/recovery-codes`, `.../disable` | `password` and `code`. Replaces the recovery codes, or turns it off |
+| `POST /users/{membershipId}/second-factor/reset` | `USER_MANAGE`, with the caller's `password`. `422` for oneself, an operator, or someone who also belongs to another organisation; `403` for someone with more access than the caller |
+| `POST /platform/accounts/second-factor/reset` | A Super Admin or Security resets a customer's lost authenticator, by `email`, with a `reason` |
+| `POST /platform/invitations` | Invites `email` to `role` (its code), with a `reason`. Needs the password again |
+| `POST /platform/invitations/{id}/resend` | A new link. The old one stops working. Needs the password again |
+| `POST /platform/invitations/{id}/revoke` | Withdraws it |
+| `GET /platform/customer-health?level=&q=&followUp=&page=0&size=25` | `PLATFORM_CUSTOMER_VIEW`. Paying organisations' health, worst first. `level` is `HEALTHY`, `WATCH` or `AT_RISK`; `q` an organisation's name; `followUp` `MINE` or `NOBODY`. Returns `total`, `counts` (`healthy`, `watch`, `atRisk`) and `items`, each with `level`, `reasons` (`code`, `label`), `levelSince`, `assessedAt`, `followUp` (`employeeId`, `name`, `note`, `since`, or null) and `version` |
+| `GET /platform/customer-health/{tenantId}` | `PLATFORM_CUSTOMER_VIEW`. One organisation's; `404` for one not assessed (a trial, suspended or closed) |
+| `GET /platform/customer-health/follow-up-choices` | `PLATFORM_CUSTOMER_MANAGE`. Who may be named: active operators who may see customers |
+| `PUT /platform/customer-health/{tenantId}/follow-up` | `PLATFORM_CUSTOMER_MANAGE`. `employeeId` (null for nobody), `note` (up to 1,000), `version`. `409` if changed meanwhile; `422` for a healthy organisation or someone who may not see customers |
+| `GET /platform/operators?q=&state=&page=0&size=25` | `PLATFORM_AUDIT_VIEW`. `q` narrows by name or email, `state` is `ACTIVE` or `INACTIVE`; `size` at most 100. Active first, then by email. Returns `total`, `viewerSuperAdmin` and `items` |
+| `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin or Security resets a lost authenticator, with a reason. `422` when Security names a Super Admin or themselves |
+
+## Master data
+
+Lists of facilities, suppliers, materials and products are paged (see [Lists](#lists)), and `archived=true` lists archived
+ones. Creating is `201`. Archiving (`DELETE`) and `restore` are `204`. `PUT` on those four sends back the `version` last
+read.
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /facilities`, `GET /facilities/{id}` | `FACILITY_VIEW` | |
+| `POST /facilities`, `PUT /facilities/{id}`, `DELETE /facilities/{id}`, `POST /facilities/{id}/restore` | `FACILITY_MANAGE` | |
+| `POST /facilities/{id}/departments`, `DELETE /facilities/{id}/departments/{unitId}` | `FACILITY_MANAGE` | `code`, `name` |
+| `POST /facilities/{id}/production-lines`, `DELETE /facilities/{id}/production-lines/{unitId}` | `FACILITY_MANAGE` | `code`, `name` |
+| `POST /facilities/{id}/shifts`, `DELETE /facilities/{id}/shifts/{shiftId}` | `FACILITY_MANAGE` | Shifts may not be zero length or overlap |
+| `GET /suppliers`, `GET /suppliers/{id}` | `SUPPLIER_VIEW` | |
+| `POST /suppliers` | `SUPPLIER_CREATE` | `code`, `name`, optional `legalName`, `gstin`, `categoryId`, contact and address. A GSTIN must agree with the state given |
+| `PUT /suppliers/{id}`, `DELETE /suppliers/{id}`, `POST /suppliers/{id}/restore` | `SUPPLIER_UPDATE` | |
+| `POST /suppliers/{id}/submit` | `SUPPLIER_UPDATE` | DRAFT or REJECTED → PENDING_APPROVAL |
+| `POST /suppliers/{id}/approve` | `SUPPLIER_APPROVE` | PENDING_APPROVAL → APPROVED. `note` only for a self-review |
+| `POST /suppliers/{id}/reject` | `SUPPLIER_APPROVE` | `note`. PENDING_APPROVAL → REJECTED |
+| `POST /suppliers/{id}/block` | `SUPPLIER_APPROVE` | `note`. APPROVED → BLOCKED |
+| `POST /suppliers/{id}/reinstate` | `SUPPLIER_APPROVE` | BLOCKED → APPROVED |
+| `POST /suppliers/{id}/contacts`, `DELETE /suppliers/{id}/contacts/{contactId}` | `SUPPLIER_UPDATE` | `name`, optional `designation`, `email`, `phone`, and `primary` |
+| `GET /suppliers/categories`, `POST /suppliers/categories` | `SUPPLIER_VIEW`; `SUPPLIER_CREATE` to add | |
+| `GET /materials`, `GET /materials/{id}`, `GET /products`, `GET /products/{id}` | `PRODUCT_VIEW` | |
+| `POST /materials`, `PUT /materials/{id}`, `DELETE /materials/{id}`, `POST /materials/{id}/restore` | `PRODUCT_MANAGE` | |
+| `POST /materials/{id}/specifications`, `DELETE /materials/{id}/specifications/{specificationId}` | `PRODUCT_MANAGE` | `name`, and optional `nominalValue`, `minValue`, `maxValue`, `textValue`, `uomId`, `notes`. The minimum cannot be above the maximum |
+| `POST /products`, `PUT /products/{id}`, `DELETE /products/{id}`, `POST /products/{id}/restore` | `PRODUCT_MANAGE` | |
+| `POST /products/{id}/specifications`, `DELETE /products/{id}/specifications/{specificationId}` | `PRODUCT_MANAGE` | As for a material |
+| `POST /products/{id}/revisions` | `PRODUCT_MANAGE` | `revision`, optional `changeNote`, `effectiveFrom` |
+| `POST /products/{id}/materials`, `DELETE /products/{id}/materials/{mappingId}` | `PRODUCT_MANAGE` | The product's flat material list |
+| `GET /product-categories`, `POST /product-categories` | `PRODUCT_VIEW`; `PRODUCT_MANAGE` to add | |
+| `GET /defect-categories`, `POST /defect-categories`, `DELETE /defect-categories/{id}` | `NCR_VIEW`; `NCR_ASSIGN` to change | `DELETE` archives |
+
+Changing and deleting supplier and product categories is under [Authentication](#authentication).
+
+## Purchasing
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /purchase-orders`, `GET /purchase-orders/{id}` | `PURCHASE_VIEW` | |
+| `POST /purchase-orders`, `PUT /purchase-orders/{id}` | `PURCHASE_MANAGE` | `supplierId`, `facilityId`, `orderDate`, optional `expectedDate` and `notes`, and `items` of `materialId`, `quantity`, optional `unitPrice` (per unit ordered) and `uomId` |
+| `POST /purchase-orders/{id}/issue` | `PURCHASE_MANAGE` | A draft with items, to an approved supplier |
+| `POST /purchase-orders/{id}/cancel` | `PURCHASE_MANAGE` | `reason` when issued. `422` once anything is received: close it instead |
+| `POST /purchase-orders/{id}/close` | `PURCHASE_MANAGE` | Issued, partially received or received |
+| `GET /material-receipts`, `GET /material-receipts/{id}` | `PURCHASE_VIEW` | |
+| `POST /material-receipts` | `RECEIPT_MANAGE` | `purchaseOrderId`, `receivedOn`, optional `deliveryNote` and `notes`, and `items` of `purchaseOrderItemId`, `supplierBatch`, `quantity`, optional `expiryDate` and `uomId` |
+| `POST /material-receipts/{id}/void` | `RECEIPT_MANAGE` | `reason`. `422` once inspection has started, or any of it went into production, was sent to another plant or is reserved |
+| `GET /dispatch-reversals/awaiting-inspection` | `INSPECTION_CREATE` | Returns waiting to be inspected |
+
+## People, files and system
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /users`, `PUT /users/{membershipId}/roles`, `POST /users/{membershipId}/activate`, `POST /users/{membershipId}/deactivate` | `USER_MANAGE` | |
+| `GET /invitations`, `POST /invitations` | `USER_MANAGE` | `email`, `roleIds` |
+| `POST /invitations/{id}/resend`, `POST /invitations/{id}/revoke` | `USER_MANAGE` | |
+| `GET /roles`, `GET /permissions` | `ROLE_MANAGE` or `USER_MANAGE` | |
+| `POST /roles`, `PUT /roles/{id}`, `DELETE /roles/{id}` | `ROLE_MANAGE` | `name`, optional `description`, `permissions`. System roles cannot change, and one assigned to anyone cannot be deleted |
+| `GET /attachments?entityType=&entityId=` | The parent record's view permission | A CAPA action's owner may also see its files |
+| `POST /attachments` | The parent record's manage permission | Multipart `file`, with `entityType`, `entityId` and optional `category`. `422` when the record is closed. A CAPA action's owner may also add and remove its files until it is done, while the plan allows CAPA work |
+| `GET /attachments/{id}/content` | The parent record's view permission | Always a download, with `nosniff` |
+| `DELETE /attachments/{id}` | The parent record's manage permission | Hides it, so evidence is kept. `422` when the record is closed |
+| `GET /inspection-templates/{id}`, `DELETE /inspection-templates/{id}`, `POST /inspection-templates/{id}/restore` | `TEMPLATE_VIEW`; `TEMPLATE_MANAGE` to change | |
+| `POST /inspection-templates/{id}/versions`, `PUT /inspection-templates/{id}/versions/{versionId}` | `TEMPLATE_MANAGE` | Draft versions |
+| `POST /inspection-templates/{id}/publish` | `TEMPLATE_PUBLISH` | |
+| `POST /audit-checklists/{id}/restore` | `AUDIT_MANAGE` | |
+| `GET /system/info` | Public | `application`, `version`, `apiVersion` |

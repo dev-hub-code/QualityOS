@@ -159,6 +159,53 @@ function FacilitiesDialog({ member, onClose }: { member: Member; onClose: () => 
   );
 }
 
+/** For a lost phone. The server decides who may be reset: only people who belong to this organisation alone. */
+function ResetSecondFactorDialog({ member, onClose }: { member: Member; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [password, setPassword] = useState("");
+  const reset = useMutation({
+    mutationFn: () => api.post(`/users/${member.membershipId}/second-factor/reset`, { password }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      onClose();
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Reset two-factor authentication for {member.fullName}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            reset.mutate();
+          }}
+        >
+          <FormError message={reset.error?.message} />
+          <p className="text-sm text-muted-foreground">
+            For a lost phone. Make sure it is really them asking. They are told by email, and sign in with their password
+            alone until they set it up again.
+          </p>
+          <Field
+            label="Your password"
+            id="reset-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <Button type="submit" variant="destructive" disabled={reset.isPending || !password}>
+            Reset
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function EditRolesDialog({
   member,
   roles,
@@ -249,6 +296,7 @@ export default function UsersPage() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
   const [placing, setPlacing] = useState<Member | null>(null);
+  const [resetting, setResetting] = useState<Member | null>(null);
   const users = useQuery({
     queryKey: ["users"],
     queryFn: () => api.get<PageResponse<Member>>("/users?size=100"),
@@ -292,6 +340,7 @@ export default function UsersPage() {
               <TableHead>Roles</TableHead>
               <TableHead>Facilities</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Two-factor</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -321,6 +370,7 @@ export default function UsersPage() {
                     {member.status === "ACTIVE" ? "Active" : "Inactive"}
                   </Badge>
                 </TableCell>
+                <TableCell>{member.secondFactor ? "On" : "Off"}</TableCell>
                 <TableCell className="text-right min-w-36 whitespace-normal [&>*]:m-0.5">
                   <Button variant="ghost" size="sm" onClick={() => setEditing(member)}>
                     Edit roles
@@ -328,6 +378,11 @@ export default function UsersPage() {
                   <Button variant="ghost" size="sm" onClick={() => setPlacing(member)}>
                     Facilities
                   </Button>
+                  {member.secondFactor && member.userId !== me?.user.id && !outranks(member) && (
+                    <Button variant="ghost" size="sm" onClick={() => setResetting(member)}>
+                      Reset two-factor
+                    </Button>
+                  )}
                   {member.userId !== me?.user.id && !outranks(member) && (
                     <Button
                       variant="ghost"
@@ -356,6 +411,7 @@ export default function UsersPage() {
         </Table>
       </div>
       {adding && roles.data && <AddMemberDialog roles={roles.data} onClose={() => setAdding(false)} />}
+      {resetting && <ResetSecondFactorDialog member={resetting} onClose={() => setResetting(null)} />}
       {placing && <FacilitiesDialog member={placing} onClose={() => setPlacing(null)} />}
       {editing && roles.data && (
         <EditRolesDialog member={editing} roles={roles.data} onClose={() => setEditing(null)} />

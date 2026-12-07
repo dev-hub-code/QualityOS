@@ -13,6 +13,8 @@ import java.util.UUID;
 
 public final class PlatformOperationsDtos {
 
+    private static final String SCOPES = "ORGANISATION|DEPARTMENT|TEAM";
+
     private PlatformOperationsDtos() {
     }
 
@@ -23,44 +25,39 @@ public final class PlatformOperationsDtos {
     public record AddOperatorRequest(
             @NotBlank @Email @Size(max = 320) String email,
             @NotBlank String role,
+            @Pattern(regexp = SCOPES) String scope,
             @NotBlank @Size(max = 500) String reason) {
     }
 
+    /**
+     * Roles are left as they are when neither is given. {@code role} is the whole list when it is the only one. A role
+     * missing from {@code scopes} keeps its scope, or covers the whole organisation when it is new.
+     */
     public record ChangeOperatorRequest(
-            @NotBlank String role, @NotNull Boolean active, @NotBlank @Size(max = 500) String reason) {
+            String role, @Size(min = 1, max = 20) List<@NotBlank String> roles,
+            Map<String, @NotNull @Pattern(regexp = SCOPES) String> scopes, @NotNull Boolean active,
+            @NotBlank @Size(max = 500) String reason) {
     }
 
     public record RetryEmailRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
     public record Operator(
-            UUID userId, String email, String fullName, String role, Instant addedAt, Instant deactivatedAt,
-            String addedBy, Instant lastActivity, String secondFactor) {
+            UUID userId, String email, String fullName, String role, List<String> roles, List<String> roleNames,
+            List<String> scopes,
+            boolean superAdmin, Instant addedAt, Instant deactivatedAt, String addedBy, Instant lastActivity, String secondFactor) {
+    }
+
+    /** A page of operators, how many match in all, and whether whoever asked is a Super Admin. */
+    public record OperatorList(int total, boolean viewerSuperAdmin, List<Operator> items) {
     }
 
     public record ResetSecondFactorRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
-    /** NONE, PENDING or ENROLLED. */
-    public record SecondFactorState(String state) {
-    }
-
-    /** Shown once. The secret is what an authenticator app needs, by scanning the URI or typing it. */
-    public record SecondFactorEnrolment(String secret, String otpauthUri) {
-
-        @Override
-        public String toString() {
-            return "SecondFactorEnrolment[]";
-        }
-    }
-
-    public record ConfirmSecondFactorRequest(
-            @NotBlank @Pattern(regexp = "[0-9]{6}", message = "Enter the six-digit code.") String code) {
-
-        @Override
-        public String toString() {
-            return "ConfirmSecondFactorRequest[]";
-        }
+    /** For an account in a customer's organisation, found by its address. */
+    public record ResetAccountSecondFactorRequest(
+            @NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 500) String reason) {
     }
 
     public record AuditFilter(String q, String action, String entityType, LocalDate from, LocalDate to) {

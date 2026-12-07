@@ -43,6 +43,7 @@ public class UserManagementService {
     private final TenantAccessService access;
     private final PlanLimits limits;
     private final JdbcTemplate jdbc;
+    private final AccountEmailService accountEmails;
 
     UserManagementService(
             MembershipRepository memberships,
@@ -53,7 +54,8 @@ public class UserManagementService {
             AuditService audit,
             TenantAccessService access,
             PlanLimits limits,
-            JdbcTemplate jdbc) {
+            JdbcTemplate jdbc,
+            AccountEmailService accountEmails) {
         this.memberships = memberships;
         this.users = users;
         this.roles = roles;
@@ -63,6 +65,7 @@ public class UserManagementService {
         this.access = access;
         this.limits = limits;
         this.jdbc = jdbc;
+        this.accountEmails = accountEmails;
     }
 
     @Transactional(readOnly = true)
@@ -80,9 +83,10 @@ public class UserManagementService {
                         UserRole::getMembershipId,
                         Collectors.mapping(a -> rolesById.get(a.getRoleId()), Collectors.toList())));
         Map<UUID, Set<UUID>> facilitiesByMembership = facilitiesOf(membershipIds);
+        Set<UUID> enrolled = secondFactors();
         return PageResponse.from(page, m -> toResponse(m, usersById.get(m.getUserId()),
                 rolesByMembership.getOrDefault(m.getId(), List.of()),
-                facilitiesByMembership.getOrDefault(m.getId(), Set.of())));
+                facilitiesByMembership.getOrDefault(m.getId(), Set.of()), enrolled.contains(m.getUserId())));
     }
 
     @Transactional
@@ -102,7 +106,7 @@ public class UserManagementService {
                 Map.of("roles", codes(previous)), Map.of("roles", codes(granted)));
         User user = users.findById(membership.getUserId()).orElseThrow();
         return toResponse(membership, user, granted.stream().map(roleMapper::toSummary).toList(),
-                facilitiesOf(membershipId));
+                facilitiesOf(membershipId), secondFactors().contains(user.getId()));
     }
 
     @Transactional
@@ -125,7 +129,7 @@ public class UserManagementService {
         return toResponse(membership, user,
                 roles.findVisibleByIds(roleIds, TenantContext.getCurrentTenantId()).stream()
                         .map(roleMapper::toSummary).toList(),
-                facilityIds);
+                facilityIds, secondFactors().contains(user.getId()));
     }
 
     /** A page of members' facilities, in one query. */
@@ -169,6 +173,41 @@ public class UserManagementService {
         audit.record(active ? "MEMBER_ACTIVATED" : "MEMBER_DEACTIVATED", "Membership", membershipId);
     }
 
+    private Set<UUID> secondFactors() {
+        return Set.copyOf(jdbc.queryForList("SELECT member_second_factors()", UUID.class));
+    }
+
+    /**
+     * For a member's lost phone. Refused for someone with more access than the caller, who could otherwise be made
+     * easier to impersonate, and for an account others rely on too.
+     */
+    @Transactional
+    public void resetSecondFactor(UUID membershipId) {
+        Membership membership = load(membershipId);
+        UUID userId = membership.getUserId();
+        if (userId.equals(TenantContext.getCurrentUserId())) {
+            throw new BusinessRuleException("Turn off your own two-factor authentication in My account.");
+        }
+        List<Role> held = roles.findVisibleByIds(
+                userRoles.findByMembershipId(membershipId).stream().map(UserRole::getRoleId).toList(),
+                TenantContext.getCurrentTenantId());
+        AuthorityChecks.requireHolds(held.stream()
+                .flatMap(role -> role.getPermissions().stream())
+                .map(Permission::getCode)
+                .collect(Collectors.toSet()), access.rolePermissions());
+        String outcome = jdbc.queryForObject("SELECT member_second_factor_reset(?)", String.class, userId);
+        switch (outcome) {
+            case "OK" -> {
+                audit.record("MEMBER_SECOND_FACTOR_RESET", "Membership", membershipId);
+                accountEmails.sendSecondFactorReset(userId);
+            }
+            case "SHARED" -> throw new BusinessRuleException(
+                    "This person's account is also used outside your organisation, so only support can reset it.");
+            case "NONE" -> throw new BusinessRuleException("This person has no authenticator set up.");
+            default -> throw new ResourceNotFoundException("User", membershipId);
+        }
+    }
+
     private Membership load(UUID id) {
         return memberships.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id));
     }
@@ -201,7 +240,7 @@ public class UserManagementService {
     }
 
     private static MemberResponse toResponse(
-            Membership membership, User user, List<RoleSummary> roles, Set<UUID> facilityIds) {
+            Membership membership, User user, List<RoleSummary> roles, Set<UUID> facilityIds, boolean secondFactor) {
         return new MemberResponse(
                 membership.getId(),
                 user.getId(),
@@ -209,6 +248,7 @@ public class UserManagementService {
                 user.getFullName(),
                 membership.getStatus().name(),
                 roles,
-                facilityIds);
+                facilityIds,
+                secondFactor);
     }
 }

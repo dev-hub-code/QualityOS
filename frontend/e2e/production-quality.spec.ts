@@ -18,7 +18,7 @@ test("quality gates, rework and a quality hold on a work order", async ({ page, 
   const pcs = units.find((unit) => unit.code === "PCS")!.id;
   const facility = await call("POST", "/facilities", { code: "PUNE", name: "Pune Plant" });
   const product = await call("POST", "/products", { code: "SH-1", name: "Drive Shaft", productType: "FINISHED", uomId: pcs });
-  await call("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false, workOrderRequiresBom: false });
+  await call("PUT", "/manufacturing/settings", { manufacturingModel: "DISCRETE", separateApprover: false, workOrderRequiresBom: false, completionRequiresFinalInspection: false });
   const centre = await call("POST", "/manufacturing/work-centers", { code: "WC-1", name: "Turning", facilityId: facility.id });
   const routing = await call("POST", "/manufacturing/routings", { productId: product.id });
   await call("POST", `/manufacturing/routings/${routing.revision.id}/operations`, {
@@ -92,10 +92,11 @@ test("quality gates, rework and a quality hold on a work order", async ({ page, 
   const quality = page.locator("[data-slot='card']").filter({ hasText: "Quality gates" });
   await expect(quality.getByText("First-off on operation 10 is pending.")).toBeVisible();
   await quality.getByRole("button", { name: "Inspect", exact: true }).click();
-  await expect(badge(quality, "in inspection")).toBeVisible();
+  // Inspecting opens the inspection itself.
+  await expect(page).toHaveURL(/\/inspections\//);
   const gates = await call("GET", `${orderPath}/quality`);
   await decide(gates.gates[0].inspections[0].id, "25.0", "REWORK");
-  await page.reload();
+  await page.goto(orderPath);
   await expect(quality.getByText(/is on hold for quality/)).toBeVisible();
   await expect(badge(quality, "failed")).toBeVisible();
 
@@ -134,10 +135,10 @@ test("quality gates, rework and a quality hold on a work order", async ({ page, 
   await page.goto(orderPath);
   await expect(quality.getByText(/is on hold for quality/)).toBeHidden();
   await quality.getByRole("button", { name: "Inspect again" }).click();
-  await expect(badge(quality, "in inspection")).toBeVisible();
+  await expect(page).toHaveURL(/\/inspections\//);
   const again = await call("GET", `${orderPath}/quality`);
   await decide(again.gates[0].inspections[1].id, "20.0", "ACCEPT");
-  await page.reload();
+  await page.goto(orderPath);
   await expect(badge(quality, "passed")).toBeVisible();
   await expect(quality.getByText(/reworked and accepted 2/)).toBeVisible();
 

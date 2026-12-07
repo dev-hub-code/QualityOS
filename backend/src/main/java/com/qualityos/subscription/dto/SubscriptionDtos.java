@@ -119,6 +119,7 @@ public final class SubscriptionDtos {
     public record OrganisationActivity(String action, String entityType, Instant occurredAt) {
     }
 
+    /** {@code usage} is null, and the lists are empty, for a team whose area they are not. */
     public record OrganisationDetail(
             UUID tenantId,
             String name,
@@ -135,7 +136,13 @@ public final class SubscriptionDtos {
             OrganisationUsage usage,
             List<InvoiceResponse> invoices,
             List<PaymentResponse> payments,
-            List<OrganisationActivity> activity) {
+            List<OrganisationActivity> activity,
+            Closure closure,
+            boolean mayClose) {
+    }
+
+    /** A closed organisation: why, and when its data is, or was, erased. */
+    public record Closure(Instant closedAt, String reason, Instant eraseAfter, Instant erasedAt) {
     }
 
     public record PlanShare(String name, long count) {
@@ -197,6 +204,10 @@ public final class SubscriptionDtos {
             UUID tenantId, String name, String planName, List<String> features, long users, Integer maxUsers,
             long facilities, Integer maxFacilities, long storageBytes, Integer maxStorageMb, long inspections,
             Integer maxMonthlyInspections, long attachments, Integer maxAttachments, String level, String upgradeTo) {
+    }
+
+    public record UsageTotals(
+            long organisations, long users, long facilities, long storageBytes, long inspections, long attachments) {
     }
 
     public record UsageList(int total, List<UsageRow> items) {
@@ -262,7 +273,17 @@ public final class SubscriptionDtos {
             Integer maxAttachments) {
     }
 
-    public record ChangePlanRequest(@NotNull UUID planId, @NotNull Subscription.Cycle cycle) {
+    public record ChangePlanRequest(@NotNull UUID planId, @NotNull Subscription.Cycle cycle,
+            @jakarta.validation.constraints.Size(max = 40) String promotionCode) {
+
+        public ChangePlanRequest(UUID planId, Subscription.Cycle cycle) {
+            this(planId, cycle, null);
+        }
+    }
+
+    /** A promotion code the organisation can use: its percentage off, and on which plans and periods (null for any). */
+    public record PromotionOffer(String code, BigDecimal percent, List<UUID> planIds, List<String> cycles,
+            LocalDate endsOn) {
     }
 
     public record InvoiceResponse(
@@ -293,6 +314,9 @@ public final class SubscriptionDtos {
             BigDecimal prorationCredit,
             String prorationNote,
             int extraDays,
+            String promotionCode,
+            BigDecimal promotionPercent,
+            BigDecimal promotionDiscount,
             boolean renewal) {
     }
 

@@ -65,7 +65,7 @@ public class TenantJwtAuthenticationConverter implements Converter<Jwt, Abstract
         }
         List<SimpleGrantedAuthority> authorities = Stream.concat(
                         Stream.of(MEMBER),
-                        accessResolver.resolvePermissions(tenantId, userId)
+                        accessResolver.resolvePermissions(tenantId, userId, jwt.getIssuedAt())
                                 .orElseThrow(() -> new InvalidBearerTokenException("Membership is not active"))
                                 .stream())
                 .map(SimpleGrantedAuthority::new)
@@ -76,7 +76,7 @@ public class TenantJwtAuthenticationConverter implements Converter<Jwt, Abstract
     private AbstractAuthenticationToken support(Jwt jwt, UUID tenantId, UUID userId, UUID grantId) {
         List<SimpleGrantedAuthority> authorities = Stream.concat(
                         Stream.of(MEMBER, SUPPORT_SESSION),
-                        accessResolver.resolveSupportPermissions(tenantId, userId, grantId)
+                        accessResolver.resolveSupportPermissions(tenantId, userId, grantId, jwt.getIssuedAt())
                                 .orElseThrow(() -> new InvalidBearerTokenException("Support access has ended"))
                                 .stream())
                 .map(SimpleGrantedAuthority::new)

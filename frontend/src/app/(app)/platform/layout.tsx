@@ -1,32 +1,22 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ReauthPrompt } from "@/components/platform/reauth-prompt";
-import { SecondFactorSetup } from "@/components/platform/second-factor-setup";
 import { useMe } from "@/hooks/use-me";
-import { api } from "@/lib/api";
-import type { SecondFactorState } from "@/lib/types";
+import { refusedPage } from "@/lib/navigation";
 
-/**
- * A convenience only. The backend refuses every platform request on its own, including any from an operator who
- * has not set up their authenticator app, which is why that page comes before everything else here.
- */
+/** A convenience only. The backend refuses every platform request on its own. */
 export default function PlatformLayout({ children }: { children: ReactNode }) {
   const { data: me } = useMe();
-  const operator = me?.permissions.includes("PLATFORM_ADMIN") ?? false;
-  const { data: factor, refetch } = useQuery({
-    queryKey: ["/platform/second-factor"],
-    queryFn: () => api.get<SecondFactorState>("/platform/second-factor"),
-    enabled: operator,
-  });
+  const pathname = usePathname();
   if (!me) return null;
-  if (!operator) {
+  if (!me.permissions.includes("PLATFORM_ADMIN")) {
     return <p role="alert">You do not have access to the Control Center.</p>;
   }
-  if (!factor) return null;
-  if (factor.state !== "ENROLLED") {
-    return <SecondFactorSetup onDone={() => refetch()} />;
+  const page = refusedPage(pathname, me.permissions);
+  if (page) {
+    return <p role="alert">Your team does not have access to {page.label}. Ask a Super Admin if you need it.</p>;
   }
   return (
     <>

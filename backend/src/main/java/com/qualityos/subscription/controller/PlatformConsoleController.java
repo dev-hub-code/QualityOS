@@ -46,6 +46,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/settings")
+    @PreAuthorize(Require.PLATFORM_SYSTEM_VIEW)
     public ApiResponse<PlatformSettings> settings() {
         return ApiResponse.ok(console.settings());
     }
@@ -57,6 +58,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/announcements")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<List<Announcement>> announcements() {
         return ApiResponse.ok(console.announcements());
     }
@@ -76,6 +78,7 @@ class PlatformConsoleController {
     }
 
     @GetMapping("/support/tickets")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<TicketList> tickets(
             @RequestParam(required = false) UUID tenantId,
             @RequestParam(required = false) String status,
@@ -85,32 +88,34 @@ class PlatformConsoleController {
     }
 
     @PostMapping("/support/tickets")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void open(@Valid @RequestBody OpenTicketRequest request) {
         console.open(request);
     }
 
     @PutMapping("/support/tickets/{id}/status")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeStatus(@PathVariable UUID id, @Valid @RequestBody TicketStatusRequest request) {
         console.changeStatus(id, request);
     }
 
     @GetMapping("/support/tickets/{id}/notes")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<List<TicketNote>> notes(@PathVariable UUID id) {
         return ApiResponse.ok(console.notes(id));
     }
 
     @PostMapping("/support/tickets/{id}/notes")
-    @PreAuthorize(Require.PLATFORM_CUSTOMER_MANAGE)
+    @PreAuthorize(Require.PLATFORM_SUPPORT_WORK)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void addNote(@PathVariable UUID id, @Valid @RequestBody AddNoteRequest request) {
         console.addNote(id, request);
     }
 
     @GetMapping("/support/organisations/{tenantId}/errors")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<List<SupportError>> errors(@PathVariable UUID tenantId) {
         return ApiResponse.ok(console.errors(tenantId));
     }

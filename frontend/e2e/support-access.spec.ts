@@ -76,7 +76,7 @@ test("support reads a customer's records only while the customer allows it, and 
   });
 
   await operator.getByRole("button", { name: "End support session" }).click();
-  await expect(operator).toHaveURL(/\/platform\/dashboard/);
+  await expect(operator).toHaveURL(/\/platform\/overview/);
 
   await page.reload();
   await expect(page.getByText(/opened a support session/)).toBeVisible();
@@ -165,7 +165,7 @@ test("support makes changes only when the customer allows it, and they show as s
     message: "Support cannot change this, even with access to make changes.",
   });
   await operator.getByRole("button", { name: "End support session" }).click();
-  await expect(operator).toHaveURL(/\/platform\/dashboard/);
+  await expect(operator).toHaveURL(/\/platform\/overview/);
 
   // The customer's administrator was told, and sees the change as support's.
   await page.reload();

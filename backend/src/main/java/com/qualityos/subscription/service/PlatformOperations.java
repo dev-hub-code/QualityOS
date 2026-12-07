@@ -10,6 +10,8 @@ import com.qualityos.common.job.JobMonitor;
 import com.qualityos.common.tenant.TenantContext;
 import com.qualityos.identity.service.AccountEmailService;
 import com.qualityos.identity.service.AuthService;
+import com.qualityos.identity.service.PlatformInvitations;
+import com.qualityos.identity.service.PlatformInvitations.OpenInvitation;
 import com.qualityos.notification.service.NotificationService;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.AddOperatorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.AuditEntry;
@@ -21,6 +23,7 @@ import com.qualityos.subscription.dto.PlatformOperationsDtos.EmailList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.NotificationEntry;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.NotificationList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.Operator;
+import com.qualityos.subscription.dto.PlatformOperationsDtos.OperatorList;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -50,7 +53,6 @@ public class PlatformOperations {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final int MAX_EXPORT = 5000;
-    private static final Set<String> ROLES = Set.of("SUPER_ADMIN", "BILLING_ADMIN", "SUPPORT_ADMIN", "READ_ONLY_AUDITOR");
     private static final Set<String> NOTICES = Set.of("SUBSCRIPTION_EXPIRY", "PAYMENT_RECEIVED", "INVOICE_OVERDUE",
             "PLAN_CHANGED", "REFUND_ISSUED", "RENEWAL_INVOICE");
     private static final Pattern SENSITIVE = Pattern.compile(
@@ -63,6 +65,7 @@ public class PlatformOperations {
     private final AuthService auth;
     private final AccountEmailService accountEmails;
     private final PlatformStepUp stepUp;
+    private final PlatformInvitations invitations;
     private final NotificationService notifications;
     private final JobMonitor jobs;
     private final JsonMapper json;
@@ -74,6 +77,7 @@ public class PlatformOperations {
             AuthService auth,
             AccountEmailService accountEmails,
             PlatformStepUp stepUp,
+            PlatformInvitations invitations,
             NotificationService notifications,
             JobMonitor jobs,
             JsonMapper json,
@@ -83,6 +87,7 @@ public class PlatformOperations {
         this.auth = auth;
         this.accountEmails = accountEmails;
         this.stepUp = stepUp;
+        this.invitations = invitations;
         this.notifications = notifications;
         this.jobs = jobs;
         this.json = json;
@@ -99,48 +104,86 @@ public class PlatformOperations {
         });
     }
 
-    public List<Operator> operators() {
-        return tx.execute(status -> jdbc.query("SELECT * FROM platform_operators()", (rows, row) -> new Operator(
-                rows.getObject("user_id", UUID.class), rows.getString("email"), rows.getString("full_name"),
-                rows.getString("role"), instant(rows, "added_at"), instant(rows, "deactivated_at"),
-                rows.getString("added_by"), instant(rows, "last_activity"), rows.getString("second_factor"))));
+    private static final java.util.Set<String> OPERATOR_STATES = java.util.Set.of("ACTIVE", "INACTIVE");
+
+    /** Narrowed by a name or email and by whether they are active, active first and then by email. */
+    public OperatorList operators(String search, String state, int page, int size) {
+        if (state != null && !OPERATOR_STATES.contains(state)) {
+            throw new BusinessRuleException("Unknown state.");
+        }
+        java.util.concurrent.atomic.AtomicInteger total = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean viewerSuper = new java.util.concurrent.atomic.AtomicBoolean();
+        List<Operator> items = tx.execute(status -> jdbc.query(
+                "SELECT * FROM platform_operator_page(?, ?, ?, ?)", (rows, row) -> {
+                    total.set(rows.getInt("total"));
+                    viewerSuper.set(rows.getBoolean("viewer_super"));
+                    List<String> codes = List.of((String[]) rows.getArray("role_codes").getArray());
+                    return new Operator(rows.getObject("user_id", UUID.class), rows.getString("email"),
+                            rows.getString("full_name"), codes.isEmpty() ? null : codes.getFirst(), codes,
+                            List.of((String[]) rows.getArray("role_names").getArray()),
+                            List.of((String[]) rows.getArray("role_scopes").getArray()), rows.getBoolean("super_admin"),
+                            instant(rows, "added_at"), instant(rows, "deactivated_at"), rows.getString("added_by"),
+                            instant(rows, "last_activity"), rows.getString("second_factor"));
+                }, search, state, size, page * size));
+        if (items.isEmpty()) {
+            // Nothing on this page still says whether the reader is a Super Admin.
+            viewerSuper.set(Boolean.TRUE.equals(tx.execute(status -> jdbc.queryForObject(
+                    "SELECT bool_or(viewer_super) IS TRUE FROM platform_operator_page(NULL, NULL, 1, 0)", Boolean.class))));
+        }
+        return new OperatorList(total.get(), viewerSuper.get(), items);
+    }
+
+    private List<String> operatorRoles(UUID user) {
+        return jdbc.query("SELECT * FROM control_center.roles_of(?)", (rows, row) -> rows.getString(1), user);
     }
 
     public void add(AddOperatorRequest request) {
-        requireRole(request.role());
         stepUp.require();
         tx.executeWithoutResult(status -> {
-            String outcome = jdbc.queryForObject(
-                    "SELECT platform_operator_add(?, ?)", String.class, request.email().trim(), request.role());
-            if ("NO_ACCOUNT".equals(outcome)) {
-                throw new BusinessRuleException("There is no confirmed account with this email. They must register first.");
+            String outcome = jdbc.queryForObject("SELECT platform_operator_add(?, ?, ?)", String.class,
+                    request.email().trim(), request.role(), request.scope());
+            switch (outcome) {
+                case "NO_ACCOUNT" -> throw new BusinessRuleException(
+                        "There is no confirmed account with this email. They must register first.");
+                case "ALREADY_OPERATOR" -> throw new ConflictException(
+                        "This account is already an operator. Change it from the list instead.");
+                case "UNKNOWN_ROLE", "OWN_ROLES", "BEYOND_YOURS", "SCOPE", "EXITED" -> throw PlatformInvitations.refusedRole(outcome);
+                default -> audit.record("OPERATOR_ADDED", "PlatformOperator", outcome, null,
+                        Map.of("role", request.role(), "scope", scope(request.scope()), "reason", request.reason()));
             }
-            if ("ALREADY_OPERATOR".equals(outcome)) {
-                throw new ConflictException("This account is already an operator. Change it from the list instead.");
-            }
-            audit.record("OPERATOR_ADDED", "PlatformOperator", outcome, null,
-                    Map.of("role", request.role(), "reason", request.reason()));
         });
+    }
+
+    private static String scope(String given) {
+        return given == null ? "ORGANISATION" : given;
     }
 
     public void change(UUID user, ChangeOperatorRequest request) {
-        requireRole(request.role());
         stepUp.require();
+        List<String> roles = request.roles() != null ? request.roles()
+                : request.role() != null ? List.of(request.role()) : null;
+        Map<String, String> scopes = request.scopes() == null ? Map.of() : request.scopes();
         tx.executeWithoutResult(status -> {
-            String outcome = jdbc.queryForObject("SELECT platform_operator_change(?, ?, ?)", String.class, user,
-                    request.role(), request.active());
-            if ("NOT_FOUND".equals(outcome)) {
-                throw new ResourceNotFoundException("Operator", user.toString());
+            List<String> before = operatorRoles(user);
+            String outcome = jdbc.queryForObject("SELECT platform_operator_change(?, ?, ?, ?)", String.class, user,
+                    roles == null ? null : roles.toArray(String[]::new),
+                    roles == null ? null : roles.stream().map(scopes::get).toArray(String[]::new), request.active());
+            switch (outcome) {
+                case "OK" -> { }
+                case "NOT_FOUND" -> throw new ResourceNotFoundException("Operator", user.toString());
+                case "LAST_SUPER_ADMIN" -> throw new BusinessRuleException(
+                        "This is the last Super Admin. Make someone else a Super Admin first.");
+                default -> throw PlatformInvitations.refusedRole(outcome);
             }
-            if ("LAST_SUPER_ADMIN".equals(outcome)) {
-                throw new BusinessRuleException("This is the last Super Admin. Make someone else a Super Admin first.");
-            }
-            audit.record(request.active() ? "OPERATOR_UPDATED" : "OPERATOR_DEACTIVATED", "PlatformOperator", user, null,
-                    Map.of("role", request.role(), "active", request.active(), "reason", request.reason()));
+            // Someone who has just left may no longer read roles. Theirs are unchanged: nobody changes their own.
+            List<String> after = roles == null || user.equals(TenantContext.getCurrentUserId()) ? before : operatorRoles(user);
+            audit.record(request.active() ? "OPERATOR_UPDATED" : "OPERATOR_DEACTIVATED", "PlatformOperator", user,
+                    Map.of("roles", before),
+                    Map.of("roles", after, "active", request.active(), "reason", request.reason()));
         });
     }
 
-    /** For a lost device. The operator is told, and sets up a new authenticator on their next visit. */
+    /** For a lost device. The operator is told, and may set up a new authenticator. */
     public void resetSecondFactor(UUID user, String reason) {
         stepUp.require();
         tx.executeWithoutResult(status -> {
@@ -148,15 +191,45 @@ public class PlatformOperations {
             if ("NOT_FOUND".equals(outcome)) {
                 throw new ResourceNotFoundException("Operator", user.toString());
             }
+            if ("REFUSED".equals(outcome)) {
+                throw new BusinessRuleException("Only a Super Admin can reset this authenticator.");
+            }
             audit.record("OPERATOR_SECOND_FACTOR_RESET", "PlatformOperator", user, null, Map.of("reason", reason));
             accountEmails.sendSecondFactorReset(user);
         });
     }
 
-    private static void requireRole(String role) {
-        if (!ROLES.contains(role)) {
-            throw new BusinessRuleException("Unknown role.");
-        }
+    /** For a customer whose own organisation cannot reset it, such as its only owner. */
+    public void resetAccountSecondFactor(String email, String reason) {
+        stepUp.require();
+        tx.executeWithoutResult(status -> {
+            UUID user = jdbc.queryForObject(
+                    "SELECT platform_account_second_factor_reset(?)", UUID.class, email.trim());
+            if (user == null) {
+                throw new BusinessRuleException("No other account with this email has an authenticator you can reset.");
+            }
+            audit.record("ACCOUNT_SECOND_FACTOR_RESET", "User", user, null, Map.of("reason", reason));
+            accountEmails.sendSecondFactorReset(user);
+        });
+    }
+
+    public List<OpenInvitation> invitations() {
+        return invitations.open();
+    }
+
+    public void invite(AddOperatorRequest request) {
+        stepUp.require();
+        invitations.invite(request.email(), request.role(), request.scope(), request.reason());
+    }
+
+    public void resendInvitation(UUID id) {
+        stepUp.require();
+        invitations.resend(id);
+    }
+
+    /** Takes access away, so it needs no password. */
+    public void revokeInvitation(UUID id) {
+        invitations.revoke(id);
     }
 
     public AuditList auditLog(AuditFilter filter, int page, int size) {

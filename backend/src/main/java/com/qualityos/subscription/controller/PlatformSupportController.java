@@ -40,6 +40,7 @@ public class PlatformSupportController {
     }
 
     @GetMapping("/support-access")
+    @PreAuthorize(Require.PLATFORM_SUPPORT_VIEW)
     public ApiResponse<SupportAccessStatus> status(@PathVariable UUID tenantId) {
         return ApiResponse.ok(support.openGrant(tenantId)
                 .map(grant -> new SupportAccessStatus(grant.expiresAt(), grant.allowChanges()))

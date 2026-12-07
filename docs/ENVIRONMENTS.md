@@ -43,3 +43,21 @@ UAT sends real email through SendGrid's v3 Mail Send API:
 Click and open tracking are turned off on every message, because SendGrid would otherwise send the one-time sign-in,
 invitation and password reset links through its own address. A message SendGrid refuses or does not answer is kept
 and sent again, as with SMTP. Setting `MAIL_PROVIDER=smtp` in UAT goes back to SMTP if ever needed.
+
+## Other settings
+
+Rarely changed. Docker Compose does not pass these to the backend, so setting them in `.env` alone changes nothing: set
+them where the backend runs, or add them to its `environment`.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SERVER_PORT` | 8080 | The port the backend listens on |
+| `DB_POOL_SIZE` | 10 | Database connections per backend instance. Instances times this must stay under the database's limit |
+| `JOBS_ENABLED` | true | false runs no scheduled jobs, so no notification emails, reminders or payment checks |
+| `MAIL_RETRY_DELAY` | 5s | Wait before retrying an account email, multiplied by the attempt |
+| `REGISTRATION_VERIFICATION_TOKEN_EXPIRY_MINUTES` | 30 | How long an email confirmation link works |
+| `REGISTRATION_UNVERIFIED_RETENTION` | P30D | How long an unconfirmed sign-up is kept before it is emptied, freeing its address |
+| `QUALITYOS_ENVIRONMENT` | empty | Prefixes email subjects. The `dev`, `sit` and `uat` profiles set their own |
+| `RAZORPAY_BASE_URL` | empty (Razorpay itself) | For a stand-in in tests |
+| `SENDGRID_BASE_URL` | https://api.sendgrid.com | For a stand-in in tests |
+| `STORAGE_S3_ENDPOINT` | empty (AWS) | Only for an S3-compatible server in tests |

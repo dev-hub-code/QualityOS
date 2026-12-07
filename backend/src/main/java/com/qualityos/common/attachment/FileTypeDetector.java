@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Identifies a file from its leading bytes. The browser's declared type and the extension are not trusted. */
-final class FileTypeDetector {
+public final class FileTypeDetector {
 
     private static final Map<String, byte[]> SIGNATURES = Map.of(
             "application/pdf", new byte[] {'%', 'P', 'D', 'F', '-'},
@@ -17,7 +17,7 @@ final class FileTypeDetector {
     }
 
     /** Office documents are zip files, and are served as plain downloads either way. */
-    static Optional<String> detect(byte[] header) {
+    public static Optional<String> detect(byte[] header) {
         return SIGNATURES.entrySet().stream()
                 .filter(entry -> startsWith(header, entry.getValue()))
                 .map(Map.Entry::getKey)

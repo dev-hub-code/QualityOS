@@ -1,5 +1,6 @@
 package com.qualityos.common.security;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -8,13 +9,26 @@ import java.util.UUID;
 public interface TenantAccessResolver {
 
     /** @return the user's permission codes, empty if the user, tenant or membership is not active */
-    Optional<Set<String>> resolvePermissions(UUID tenantId, UUID userId);
+    default Optional<Set<String>> resolvePermissions(UUID tenantId, UUID userId) {
+        return resolvePermissions(tenantId, userId, null);
+    }
+
+    /**
+     * As {@link #resolvePermissions(UUID, UUID)}, and empty too when security signed the account out everywhere after
+     * the session's token was issued.
+     */
+    Optional<Set<String>> resolvePermissions(UUID tenantId, UUID userId, Instant issuedAt);
 
     /**
      * For a support session: what the operator may do, empty once the grant has ended or been withdrawn, or the
      * operator no longer handles customers. Includes {@link #SUPPORT_CHANGES} when the grant allows changes.
      */
-    Optional<Set<String>> resolveSupportPermissions(UUID tenantId, UUID operatorId, UUID grantId);
+    default Optional<Set<String>> resolveSupportPermissions(UUID tenantId, UUID operatorId, UUID grantId) {
+        return resolveSupportPermissions(tenantId, operatorId, grantId, null);
+    }
+
+    /** As above, and empty once the operator was signed out everywhere after the session's token was issued. */
+    Optional<Set<String>> resolveSupportPermissions(UUID tenantId, UUID operatorId, UUID grantId, Instant issuedAt);
 
     /** Held, beside the permissions, by a support session the organisation lets make changes. */
     String SUPPORT_CHANGES = "SUPPORT_CHANGES";

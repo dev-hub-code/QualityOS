@@ -56,6 +56,10 @@ public class InvoicePdfRenderer {
                 "note", invoice.getProrationNote(), "amount", money(invoice.getProrationCredit()),
                 "taxable", money(invoice.getAmount()),
                 "extraDays", invoice.getExtraDays() > 0 ? List.of(invoice.getExtraDays()) : List.of())));
+        model.put("promotion", invoice.getPromotionCode() == null ? List.of() : List.of(Map.of(
+                "code", invoice.getPromotionCode(), "percent", invoice.getPromotionPercent().stripTrailingZeros().toPlainString(),
+                "amount", money(invoice.getPromotionDiscount()),
+                "taxable", invoice.getProrationCredit() == null ? List.of(money(invoice.getAmount())) : List.of())));
         model.put("tax", money(invoice.getTaxAmount()));
         model.put("cgst", amount(invoice.getCgstAmount()));
         model.put("sgst", amount(invoice.getSgstAmount()));

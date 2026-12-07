@@ -3,9 +3,11 @@ package com.qualityos.identity.controller;
 import com.qualityos.common.response.ApiResponse;
 import com.qualityos.common.response.PageResponse;
 import com.qualityos.common.security.Permissions;
+import com.qualityos.identity.dto.AuthDtos.PasswordConfirmation;
 import com.qualityos.identity.dto.UserRoleDtos.MemberResponse;
 import com.qualityos.identity.dto.UserRoleDtos.UpdateMemberFacilitiesRequest;
 import com.qualityos.identity.dto.UserRoleDtos.UpdateMemberRolesRequest;
+import com.qualityos.identity.service.AuthService;
 import com.qualityos.identity.service.UserManagementService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserManagementService users;
+    private final AuthService auth;
 
-    UserController(UserManagementService users) {
+    UserController(UserManagementService users, AuthService auth) {
         this.users = users;
+        this.auth = auth;
     }
 
     @GetMapping
@@ -61,6 +65,15 @@ public class UserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deactivate(@PathVariable UUID membershipId) {
         users.setActive(membershipId, false);
+    }
+
+    /** Takes the administrator's password, since it weakens somebody else's sign-in. */
+    @PostMapping("/{membershipId}/second-factor/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetSecondFactor(
+            @PathVariable UUID membershipId, @Valid @RequestBody PasswordConfirmation request) {
+        auth.confirmPassword(request.password());
+        users.resetSecondFactor(membershipId);
     }
 
     @PostMapping("/{membershipId}/activate")

@@ -80,7 +80,8 @@ public class AuthService {
     private final AuditService audit;
     private final JwtProperties jwtProperties;
     private final JwtDecoder jwtDecoder;
-    private final OperatorSecondFactor secondFactor;
+    private final SecondFactor secondFactor;
+    private final SignInLog signIns;
     private final TransactionTemplate tx;
     private final JdbcTemplate jdbc;
     private final String unusablePasswordHash;
@@ -99,7 +100,8 @@ public class AuthService {
             AuditService audit,
             JwtProperties jwtProperties,
             JwtDecoder jwtDecoder,
-            OperatorSecondFactor secondFactor,
+            SecondFactor secondFactor,
+            SignInLog signIns,
             PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.users = users;
@@ -115,6 +117,7 @@ public class AuthService {
         this.jwtProperties = jwtProperties;
         this.jwtDecoder = jwtDecoder;
         this.secondFactor = secondFactor;
+        this.signIns = signIns;
         this.tx = new TransactionTemplate(transactionManager);
         this.unusablePasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
@@ -175,7 +178,7 @@ public class AuthService {
 
     /**
      * Holds a full session, or else a session restricted to an account that is still pending, or else a challenge
-     * for an operator whose authenticator code is still to come.
+     * for an account whose authenticator code is still to come.
      */
     public record LoginResult(TokenResponse session, PendingVerificationSession pending, SecondFactorChallenge challenge) {
     }
@@ -186,10 +189,11 @@ public class AuthService {
         if (found.isEmpty()) {
             // Spends the same time as a real check, so timing does not reveal which emails have accounts.
             passwordEncoder.matches(request.password(), unusablePasswordHash);
+            signIns.record(null, email, SignInLog.Outcome.UNKNOWN_ACCOUNT, false, false, clientAddress());
             throw invalidCredentials();
         }
         User user = found.get();
-        checkPassword(user, request.password());
+        checkPassword(user, request.password(), true);
         if (user.getStatus() == User.Status.PENDING_VERIFICATION) {
             TenantContext.runAs(null, user.getId(), () -> tx.executeWithoutResult(status ->
                     audit.record("PENDING_VERIFICATION_LOGIN", "User", user.getId())));
@@ -198,15 +202,24 @@ public class AuthService {
         }
 
         UUID tenantId = chooseTenant(user.getId(), request.tenantId());
-        if (secondFactor.required(user.getId())) {
-            return new LoginResult(null, null, new SecondFactorChallenge(
-                    accessTokens.issueSecondFactorChallenge(user.getId(), tenantId),
-                    AccessTokenIssuer.SECOND_FACTOR_TTL.toSeconds(), true));
+        Optional<SecondFactorChallenge> challenge = secondFactorChallenge(user.getId(), tenantId);
+        if (challenge.isPresent()) {
+            return new LoginResult(null, null, challenge.get());
         }
         return new LoginResult(startSession(user.getId(), tenantId, Map.of()), null, null);
     }
 
-    /** The second half of an operator's sign-in. A wrong code counts towards the lockout like a wrong password. */
+    /** What the password alone earns on an account with an authenticator. Empty when the account has none. */
+    Optional<SecondFactorChallenge> secondFactorChallenge(UUID userId, UUID tenantId) {
+        if (!secondFactor.required(userId)) {
+            return Optional.empty();
+        }
+        return Optional.of(new SecondFactorChallenge(
+                accessTokens.issueSecondFactorChallenge(userId, tenantId),
+                AccessTokenIssuer.SECOND_FACTOR_TTL.toSeconds(), true));
+    }
+
+    /** The second half of signing in with an authenticator. A wrong code counts towards the lockout like a wrong password. */
     public TokenResponse completeSecondFactor(String challengeToken, String code) {
         Jwt challenge;
         try {
@@ -221,10 +234,13 @@ public class AuthService {
         User user = tx.execute(status -> users.findById(userId)).orElseThrow(AuthService::signInExpired);
         String address = clientAddress();
         if (locked(user, address) || user.getStatus() != User.Status.ACTIVE) {
+            signIns.record(userId, user.getEmail(), user.getStatus() == User.Status.DISABLED
+                    ? SignInLog.Outcome.DISABLED : SignInLog.Outcome.LOCKED, false, false, address);
             throw invalidCredentials();
         }
-        if (!secondFactor.verifyAtLogin(userId, code)) {
-            recordFailedLogin(userId, address);
+        if (!secondFactor.verify(userId, code)) {
+            boolean lockedNow = recordFailedLogin(userId, address);
+            signIns.record(userId, user.getEmail(), SignInLog.Outcome.WRONG_CODE, false, lockedNow, address);
             throw new QualityOsException(ErrorCode.INVALID_CREDENTIALS, "That code is not right.");
         }
         // The membership is checked again: it may have ended in the minutes since the password was given.
@@ -246,13 +262,15 @@ public class AuthService {
                     ON CONFLICT (user_id, address) DO UPDATE SET last_success_at = now()
                     """, userId, address);
             audit.record("USER_LOGGED_IN", "User", userId, null, details.isEmpty() ? null : details);
+            signIns.record(userId, current.getEmail(), SignInLog.Outcome.SUCCESS, details.containsKey("secondFactor"),
+                    false, address);
             return issueSession(userId, tenantId);
         }));
     }
 
     /** Must run with no open transaction. Applies the same lockout rules wherever a password is presented. */
     void requirePassword(User user, String password) {
-        checkPassword(user, password);
+        checkPassword(user, password, false);
         // Said only after the right password, so that it reveals nothing to anyone else.
         if (user.getStatus() == User.Status.PENDING_VERIFICATION) {
             throw new QualityOsException(ErrorCode.EMAIL_NOT_VERIFIED, "Please confirm your email address first.");
@@ -266,19 +284,34 @@ public class AuthService {
     public void confirmPassword(String password) {
         User user = tx.execute(status -> users.findById(TenantContext.getCurrentUserId()).orElseThrow());
         try {
-            checkPassword(user, password);
+            checkPassword(user, password, false);
         } catch (QualityOsException ex) {
             throw new QualityOsException(ErrorCode.REAUTHENTICATION_FAILED, "That password is not right.");
         }
     }
 
-    private void checkPassword(User user, String password) {
+    /** Both, for weakening the account's own protection. A wrong code counts towards the lockout, as at sign-in. */
+    public void confirmPasswordAndCode(String password, String code) {
+        confirmPassword(password);
+        UUID userId = TenantContext.getCurrentUserId();
+        if (!secondFactor.verify(userId, code)) {
+            recordFailedLogin(userId, clientAddress());
+            throw new QualityOsException(ErrorCode.SECOND_FACTOR_FAILED,
+                    "That code is not right, or was already used. Try the next one the app shows.");
+        }
+    }
+
+    /** Signing in, unlike confirming a password already signed in, is recorded for security to watch. */
+    private void checkPassword(User user, String password, boolean signingIn) {
         boolean passwordMatches = passwordEncoder.matches(password, user.getPasswordHash());
         String address = clientAddress();
         boolean locked = locked(user, address);
         if (locked || !passwordMatches || user.getStatus() == User.Status.DISABLED) {
-            if (!locked && !passwordMatches) {
-                recordFailedLogin(user.getId(), address);
+            boolean lockedNow = !locked && !passwordMatches && recordFailedLogin(user.getId(), address);
+            if (signingIn) {
+                signIns.record(user.getId(), user.getEmail(), locked ? SignInLog.Outcome.LOCKED
+                        : !passwordMatches ? SignInLog.Outcome.WRONG_PASSWORD : SignInLog.Outcome.DISABLED,
+                        false, lockedNow, address);
             }
             throw invalidCredentials();
         }
@@ -429,8 +462,9 @@ public class AuthService {
                 .orElse(memberOf.getFirst().id());
     }
 
-    private void recordFailedLogin(UUID userId, String address) {
-        TenantContext.runAs(null, userId, () -> tx.executeWithoutResult(status -> {
+    /** Answers whether this failure locked the account, for this address or everywhere. */
+    private boolean recordFailedLogin(UUID userId, String address) {
+        return Boolean.TRUE.equals(TenantContext.callAs(null, userId, () -> tx.execute(status -> {
             User user = users.findById(userId).orElseThrow();
             // A lock that has run out starts the count again.
             Integer fromAddress = jdbc.queryForObject("""
@@ -444,6 +478,7 @@ public class AuthService {
                     RETURNING failures
                     """, Integer.class, userId, address);
             boolean lockedNow = false;
+            boolean locks = false;
             boolean emailedLately = false;
             if (fromAddress != null && fromAddress >= ADDRESS_FAILURE_LIMIT) {
                 // One email per lock period, however many addresses get locked: otherwise each one fills the inbox.
@@ -455,6 +490,7 @@ public class AuthService {
                         Timestamp.from(Instant.now().plus(LOCK_DURATION)), userId, address);
                 audit.record("USER_LOCKED", "User", userId, null, Map.of("scope", "ADDRESS", "address", address));
                 lockedNow = !emailedLately;
+                locks = true;
             }
             int failures = user.getFailedLoginCount() + 1;
             user.setFailedLoginCount(failures);
@@ -463,6 +499,7 @@ public class AuthService {
                 user.setLockedUntil(Instant.now().plus(LOCK_DURATION));
                 audit.record("USER_LOCKED", "User", userId, null, Map.of("scope", "ACCOUNT"));
                 lockedNow = true;
+                locks = true;
             }
             if (lockedNow) {
                 accountEmails.sendAccountLocked(user, LOCK_DURATION);
@@ -473,7 +510,8 @@ public class AuthService {
                     AND (locked_until IS NULL OR locked_until < now())
                     """, userId);
             audit.record("LOGIN_FAILED", "User", userId);
-        }));
+            return locks;
+        })));
     }
 
     TokenResponse issueSession(UUID userId, UUID tenantId) {

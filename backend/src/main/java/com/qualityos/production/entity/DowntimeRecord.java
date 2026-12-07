@@ -16,7 +16,7 @@ import lombok.Setter;
 
 /**
  * A stop of production at a work centre, on a machine or an operation. Planned maintenance is planned downtime; every
- * other category is a loss. Kept for good: see the trigger in V28.
+ * other category is a loss. Kept for good: see the trigger in V11.
  */
 @Getter
 @Setter

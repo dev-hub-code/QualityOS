@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PlatformSecondFactorIT extends AbstractIntegrationTest {
 
     private static final String PLATFORM = "/api/v1/platform";
+    private static final String SELF = "/api/v1/auth/second-factor";
     private static final String REASON = "Lost phone";
 
     private Session owner;
@@ -37,10 +38,9 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
         root = register();
         fresh = register();
         makeOperator(root, "SUPER_ADMIN");
-        asDatabaseSuperuser().update("""
-                INSERT INTO platform_admins (user_id, role, reauthenticated_until)
-                VALUES (?, 'SUPER_ADMIN', now() + INTERVAL '1 hour')
-                """, fresh.userId());
+        bootstrap(fresh, "SUPER_ADMIN");
+        asDatabaseSuperuser().update("UPDATE platform_admins SET reauthenticated_until = now() + INTERVAL '1 hour' "
+                + "WHERE user_id = ?", fresh.userId());
     }
 
     private ResultActions login(Session session, Map<String, Object> body) throws Exception {
@@ -72,51 +72,54 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void anOperatorWithoutAnAuthenticatorCanOnlySetOneUp() throws Exception {
+    void anOperatorWithoutAnAuthenticatorUsesTheControlCenterAllTheSame() throws Exception {
         for (String path : List.of("/operators", "/plans", "/organisations?page=0&size=10")) {
-            as(fresh, get(PLATFORM + path)).andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_REQUIRED"));
+            as(fresh, get(PLATFORM + path)).andExpect(status().isOk());
         }
         as(fresh, postJson(PLATFORM + "/reauthenticate", Map.of("password", PASSWORD)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_REQUIRED"));
-        as(fresh, get(PLATFORM + "/second-factor")).andExpect(status().isOk())
+                .andExpect(status().is2xxSuccessful());
+        as(fresh, get(SELF)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("NONE"));
-        // Still a member of their own organisation, with nothing in the way there.
         as(fresh, get("/api/v1/auth/me")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_ADMIN")));
-        as(owner, get(PLATFORM + "/second-factor")).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        // Anyone who is not an operator is still refused.
+        for (String path : List.of("/operators", "/plans")) {
+            as(owner, get(PLATFORM + path)).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        }
     }
 
     @Test
-    void enrolmentTakesACodeFromTheSecretAndThenOpensTheControlCenter() throws Exception {
-        String enrolment = body(as(fresh, postJson(PLATFORM + "/second-factor/enrolment", Map.of()))
+    void enrolmentTakesACodeFromTheSecretAndSigningInThenAsksForOne() throws Exception {
+        String enrolment = body(as(fresh, postJson(SELF + "/enrolment", Map.of("password", PASSWORD)))
                 .andExpect(status().isOk()));
         String secret = JsonPath.read(enrolment, "$.data.secret");
         assertThat(JsonPath.<String>read(enrolment, "$.data.otpauthUri"))
                 .startsWith("otpauth://totp/ProductionOS:").contains("secret=" + secret);
-        as(fresh, get(PLATFORM + "/second-factor")).andExpect(jsonPath("$.data.state").value("PENDING"));
-        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isForbidden());
+        as(fresh, get(SELF)).andExpect(jsonPath("$.data.state").value("PENDING"));
+        // Started and not confirmed, it asks for nothing yet.
+        login(fresh, Map.of("email", fresh.email(), "password", PASSWORD)).andExpect(status().isOk());
 
         String code = Totp.code(Totp.fromBase32(secret), Totp.step(Instant.now()));
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment/confirm", Map.of("code", wrongCode(code))))
+        as(fresh, postJson(SELF + "/enrolment/confirm", Map.of("code", wrongCode(code))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_FAILED"));
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment/confirm", Map.of("code", "12345")))
+        as(fresh, postJson(SELF + "/enrolment/confirm", Map.of("code", "12345")))
                 .andExpect(status().isBadRequest());
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment/confirm", Map.of("code", code)))
-                .andExpect(status().isNoContent());
+        as(fresh, postJson(SELF + "/enrolment/confirm", Map.of("code", code)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.codes.length()").value(10));
 
-        as(fresh, get(PLATFORM + "/second-factor")).andExpect(jsonPath("$.data.state").value("ENROLLED"));
-        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("ENROLLED")));
+        as(fresh, get(SELF)).andExpect(jsonPath("$.data.state").value("ENROLLED"));
+        as(fresh, get(PLATFORM + "/operators?q=" + fresh.email())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("ENROLLED")));
         assertThat(audited(fresh.userId(), "SECOND_FACTOR_ENROLLED")).isEqualTo(1);
         assertThat(mail.to(fresh.email())).extracting(message -> message.subject())
                 .contains("An authenticator app was added to your ProductionOS account");
 
+        challenge(fresh);
+
         // Enrolled means enrolled: a second secret needs a reset first.
-        as(fresh, postJson(PLATFORM + "/second-factor/enrolment", Map.of())).andExpect(status().isConflict());
+        as(fresh, postJson(SELF + "/enrolment", Map.of("password", PASSWORD))).andExpect(status().isConflict());
     }
 
     @Test
@@ -147,7 +150,7 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
     void everyoneElseSignsInWithThePasswordAlone() throws Exception {
         login(owner, Map.of("email", owner.email(), "password", PASSWORD)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accessToken").isString());
-        // An operator who has not enrolled yet is let in, and then stopped at the Control Center's door.
+        // An operator who has not set one up signs in like anyone else.
         login(fresh, Map.of("email", fresh.email(), "password", PASSWORD)).andExpect(status().isOk());
     }
 
@@ -158,10 +161,9 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
 
         as(root, postJson(PLATFORM + "/operators/" + fresh.userId() + "/second-factor/reset", Map.of("reason", REASON)))
                 .andExpect(status().isNoContent());
-        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("SECOND_FACTOR_REQUIRED"));
-        as(root, get(PLATFORM + "/operators"))
-                .andExpect(jsonPath("$.data[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("NONE")));
+        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isOk());
+        as(root, get(PLATFORM + "/operators?q=" + fresh.email()))
+                .andExpect(jsonPath("$.data.items[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("NONE")));
         assertThat(asDatabaseSuperuser().queryForObject(
                 "SELECT new_state ->> 'reason' FROM audit_logs WHERE action = 'OPERATOR_SECOND_FACTOR_RESET' AND entity_id = ?",
                 String.class, fresh.userId().toString())).isEqualTo(REASON);
@@ -190,12 +192,10 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
     void theDatabaseItselfRefusesAnOrdinaryMember() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         for (String call : List.of(
-                "SELECT platform_second_factor_state()",
-                "SELECT platform_second_factor_begin('\\x00'::bytea)",
-                "SELECT platform_second_factor_pending()",
-                "SELECT platform_second_factor_confirm(1)",
                 "SELECT platform_second_factor_reset(gen_random_uuid())",
-                "SELECT * FROM platform_second_factors")) {
+                "SELECT platform_account_second_factor_reset('a@example.com')",
+                "SELECT * FROM user_recovery_codes",
+                "SELECT * FROM user_second_factors")) {
             assertThatThrownBy(() -> TenantContext.runAs(owner.tenantId(), owner.userId(),
                     () -> tx.executeWithoutResult(status -> jdbc.queryForList(call))))
                     .as(call)

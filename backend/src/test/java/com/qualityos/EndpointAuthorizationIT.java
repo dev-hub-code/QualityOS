@@ -25,6 +25,11 @@ class EndpointAuthorizationIT extends AbstractIntegrationTest {
             "POST /api/v1/auth/invitations/preview",
             "POST /api/v1/auth/login",
             "POST /api/v1/auth/login/second-factor",
+            "GET /api/v1/auth/second-factor",
+            "POST /api/v1/auth/second-factor/disable",
+            "POST /api/v1/auth/second-factor/enrolment",
+            "POST /api/v1/auth/second-factor/enrolment/confirm",
+            "POST /api/v1/auth/second-factor/recovery-codes",
             "POST /api/v1/auth/logout",
             "POST /api/v1/auth/password-reset/confirm",
             "POST /api/v1/auth/password-reset/request",
@@ -56,6 +61,11 @@ class EndpointAuthorizationIT extends AbstractIntegrationTest {
             "GET /api/v1/support/tickets/{id}/messages",
             "POST /api/v1/support/tickets",
             "POST /api/v1/support/tickets/{id}/replies",
+            "GET /api/v1/support/tickets/{id}/rating",
+            "PUT /api/v1/support/tickets/{id}/rating",
+            // Any member reads the help articles support publishes for customers; nothing else of the knowledge base.
+            "GET /api/v1/support/articles",
+            "GET /api/v1/support/articles/{id}",
             // The parent record decides, in AttachmentService.
             "DELETE /api/v1/attachments/{id}",
             "GET /api/v1/attachments",

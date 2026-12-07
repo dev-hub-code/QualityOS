@@ -106,6 +106,16 @@ export function HeroCard({
   );
 }
 
+function MaybeLink({ href, className, children }: { href?: string; className: string; children: ReactNode }) {
+  return href ? (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className}>{children}</div>
+  );
+}
+
 export function FloatCard({
   icon: Icon,
   label,
@@ -118,11 +128,12 @@ export function FloatCard({
   label: string;
   value: ReactNode;
   note: string;
-  href: string;
+  /** Left out when the viewer may not open it: the figure still shows. */
+  href?: string;
   alert?: boolean;
 }) {
   return (
-    <Link
+    <MaybeLink
       href={href}
       className="min-w-0 rounded-2xl bg-gradient-to-br from-[#2b3f84]/95 to-[#1a275c]/95 p-3 text-white shadow-[0_18px_40px_-16px_rgba(22,34,79,0.7)] ring-1 ring-white/20 backdrop-blur transition hover:-translate-y-0.5"
     >
@@ -134,14 +145,14 @@ export function FloatCard({
       </span>
       <span className="mt-1 block truncate text-xl font-semibold tabular-nums">{value}</span>
       <span className="text-[11px] text-white/60">{note}</span>
-    </Link>
+    </MaybeLink>
   );
 }
 
 /** A count with an icon, linking to where the work waits. */
-export function Pending({ icon: Icon, label, value, href }: { icon: LucideIcon; label: string; value: ReactNode; href: string }) {
+export function Pending({ icon: Icon, label, value, href }: { icon: LucideIcon; label: string; value: ReactNode; href?: string }) {
   return (
-    <Link href={href} className="group flex items-center gap-3 rounded-xl px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <MaybeLink href={href} className="group flex items-center gap-3 rounded-xl px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/70 text-[#1e2d5a] shadow-sm ring-1 ring-white/80 transition group-hover:bg-white">
         <Icon className="size-5" />
       </span>
@@ -149,7 +160,7 @@ export function Pending({ icon: Icon, label, value, href }: { icon: LucideIcon; 
         <span className="block text-lg font-semibold text-[#1b2a55] tabular-nums">{value}</span>
         {label}
       </span>
-    </Link>
+    </MaybeLink>
   );
 }
 

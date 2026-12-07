@@ -37,7 +37,7 @@ const show = (page: ReactNode) =>
   );
 
 beforeEach(() => {
-  permissions = ["PLATFORM_BILLING_MANAGE"];
+  permissions = ["PLATFORM_BILLING_MANAGE", "PLATFORM_INVOICE_MANAGE"];
   vi.mocked(api.post).mockReset().mockResolvedValue({});
   answers = {
     "/platform/plans": [{ id: "p", name: "Professional" }],
@@ -170,7 +170,9 @@ describe("what each operator sees", () => {
   });
 
   it.each([
-    [["PLATFORM_BILLING_MANAGE"], 1, 1],
+    [["PLATFORM_BILLING_MANAGE", "PLATFORM_INVOICE_MANAGE"], 1, 1],
+    [["PLATFORM_INVOICE_MANAGE"], 0, 1],
+    [["PLATFORM_TRIAL_MANAGE"], 0, 0],
     [["PLATFORM_CUSTOMER_MANAGE"], 1, 0],
     [[], 0, 0],
   ])("%s", async (held, extend, raise) => {

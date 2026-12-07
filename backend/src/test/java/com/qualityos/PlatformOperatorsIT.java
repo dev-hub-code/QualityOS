@@ -79,9 +79,53 @@ class PlatformOperatorsIT extends MasterDataFixture {
     }
 
     @Test
+    void theListIsSearchedAndPagedOnTheServerWithTheActiveFirst() throws Exception {
+        String token = "paging" + UUID.randomUUID().toString().substring(0, 8);
+        Session first = register(token + "-a@example.com");
+        Session second = register(token + "-b@example.com");
+        Session gone = register(token + "-0@example.com");
+        operator(first, "READ_ONLY_AUDITOR");
+        operator(second, "READ_ONLY_AUDITOR");
+        operator(gone, "READ_ONLY_AUDITOR");
+        asDatabaseSuperuser().update("UPDATE platform_admins SET deactivated_at = now() WHERE user_id = ?", gone.userId());
+        String list = PLATFORM + "/operators?q=";
+
+        // Active first, then by email: the one who left sorts first by email but comes last.
+        as(root, get(list + token.toUpperCase())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.viewerSuperAdmin").value(true))
+                .andExpect(jsonPath("$.data.items[*].email").value(org.hamcrest.Matchers.contains(
+                        first.email(), second.email(), gone.email())));
+        as(root, get(list + token + "&state=ACTIVE")).andExpect(jsonPath("$.data.total").value(2));
+        as(root, get(list + token + "&state=INACTIVE")).andExpect(jsonPath("$.data.items[0].email").value(gone.email()));
+        as(root, get(list + token + "&size=1&page=1")).andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].email").value(second.email()));
+        // A wildcard is a character like any other.
+        as(root, get(list + token + "%25")).andExpect(jsonPath("$.data.total").value(0));
+        as(root, get(list + "&state=WRONG")).andExpect(status().isUnprocessableContent());
+        as(root, get(list + "&size=101")).andExpect(status().is4xxClientError());
+
+        // Someone who reads the list and is not a Super Admin is told so, even on an empty page.
+        as(first, get(list + token)).andExpect(jsonPath("$.data.viewerSuperAdmin").value(false));
+        as(root, get(list + "nobody-" + token)).andExpect(jsonPath("$.data.items.length()").value(0))
+                .andExpect(jsonPath("$.data.viewerSuperAdmin").value(true));
+    }
+
+    /** Each operator's last action is read from the audit log, which only an index keeps quick. */
+    @Test
+    void lastActionsAreFoundThroughAnIndex() {
+        assertThat(asDatabaseSuperuser().queryForObject(
+                "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_audit_logs_user_time'", String.class))
+                .contains("(user_id, occurred_at DESC)");
+    }
+
+    @Test
     void aSuperAdminAddsAnOperatorWhoGainsOnlyTheirRole() throws Exception {
         add(root, email(owner), "BILLING_ADMIN").andExpect(status().isNoContent());
-        as(owner, get("/api/v1/auth/me")).andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_BILLING_MANAGE")))
+        approveWaitingRoles();
+        as(owner, get("/api/v1/auth/me")).andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_INVOICE_MANAGE")))
+                .andExpect(jsonPath("$.data.permissions", hasItem("PLATFORM_BILLING_MANAGE")))
                 .andExpect(jsonPath("$.data.permissions", not(hasItem("PLATFORM_OPERATOR_MANAGE"))));
         as(owner, get(PLATFORM + "/audit-logs")).andExpect(status().isForbidden());
         assertThat(asDatabaseSuperuser().queryForObject(
@@ -91,8 +135,8 @@ class PlatformOperatorsIT extends MasterDataFixture {
 
     @Test
     void anAddressWithNoAccountIsRefusedAndTwiceIsAConflict() throws Exception {
-        add(root, "nobody-" + UUID.randomUUID() + "@example.com", "SUPPORT_ADMIN").andExpect(status().isUnprocessableContent());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isNoContent());
+        add(root, "nobody-" + UUID.randomUUID() + "@example.com", "SUPPORT_MANAGER").andExpect(status().isUnprocessableContent());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isNoContent());
         add(root, email(owner), "BILLING_ADMIN").andExpect(status().isConflict());
     }
 
@@ -108,14 +152,14 @@ class PlatformOperatorsIT extends MasterDataFixture {
     @Test
     void theDatabaseItselfRefusesAnyoneButASuperAdmin() {
         assertThatThrownBy(() -> inside(owner, (() -> jdbc.queryForObject(
-                "SELECT platform_operator_add(?, 'SUPER_ADMIN')", String.class, email(owner)))))
-                .rootCause().hasMessageContaining("platform role required");
+                "SELECT platform_operator_add(?, 'SUPER_ADMIN', NULL)", String.class, email(owner)))))
+                .rootCause().hasMessageContaining("platform permission required");
     }
 
     @Test
     void rolesLimitWhatAnOperatorMayChange() throws Exception {
         Session support = register();
-        operator(support, "SUPPORT_ADMIN");
+        operator(support, "SUPPORT_MANAGER");
         Session auditor = register();
         operator(auditor, "READ_ONLY_AUDITOR");
         Map<String, Object> plan = Map.of("code", "P" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(), "name", "Plan");
@@ -134,8 +178,8 @@ class PlatformOperatorsIT extends MasterDataFixture {
         change(root, leaving.userId(), "SUPER_ADMIN", false).andExpect(status().isNoContent());
         as(leaving, get(PLATFORM + "/dashboard")).andExpect(status().isForbidden());
         assertThatThrownBy(() -> inside(leaving, (() -> jdbc.queryForObject(
-                "SELECT count(*) FROM platform_operators()", Long.class))))
-                .rootCause().hasMessageContaining("platform role required");
+                "SELECT count(*) FROM platform_operator_page(NULL, NULL, 1, 0)", Long.class))))
+                .rootCause().hasMessageContaining("platform permission required");
     }
 
     @Test
@@ -163,23 +207,23 @@ class PlatformOperatorsIT extends MasterDataFixture {
             pool.shutdown();
         }
         assertThat(asDatabaseSuperuser().queryForObject(
-                "SELECT count(*) FROM platform_admins WHERE role = 'SUPER_ADMIN' AND deactivated_at IS NULL", Long.class))
+                "SELECT count(*) FROM platform_admins WHERE control_center.is_super(user_id)", Long.class))
                 .isEqualTo(1L);
     }
 
     @Test
     void criticalActionsNeedThePasswordAgainAndTheWindowExpires() throws Exception {
         asDatabaseSuperuser().update("UPDATE platform_admins SET reauthenticated_until = NULL WHERE user_id = ?", root.userId());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isForbidden())
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("REAUTHENTICATION_REQUIRED"));
         as(root, postJson(PLATFORM + "/organisations/" + owner.tenantId() + "/suspend", Map.of("reason", REASON)))
                 .andExpect(jsonPath("$.error.code").value("REAUTHENTICATION_REQUIRED"));
         as(root, postJson(PLATFORM + "/reauthenticate", Map.of("password", "not the password")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("REAUTHENTICATION_FAILED"));
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isForbidden());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isForbidden());
         as(root, postJson(PLATFORM + "/reauthenticate", Map.of("password", PASSWORD))).andExpect(status().isNoContent());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isNoContent());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isNoContent());
         asDatabaseSuperuser().update(
                 "UPDATE platform_admins SET reauthenticated_until = now() - INTERVAL '1 second' WHERE user_id = ?", root.userId());
         change(root, owner.userId(), "BILLING_ADMIN", true).andExpect(status().isForbidden());
@@ -199,7 +243,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
     void theAuditLogShowsOperatorActionsAcrossOrganisationsWithReasons() throws Exception {
         as(root, postJson(PLATFORM + "/organisations/" + owner.tenantId() + "/suspend", Map.of("reason", REASON)))
                 .andExpect(status().isNoContent());
-        add(root, email(owner), "SUPPORT_ADMIN").andExpect(status().isNoContent());
+        add(root, email(owner), "SUPPORT_MANAGER").andExpect(status().isNoContent());
         String target = owner.tenantId().toString();
         String page = body(as(root, get(PLATFORM + "/audit-logs").param("q", target).param("size", "100"))
                 .andExpect(status().isOk()));
@@ -312,6 +356,6 @@ class PlatformOperatorsIT extends MasterDataFixture {
     void anOrdinaryMemberCannotReadTheEmailLogAtTheDatabase() {
         assertThatThrownBy(() -> inside(owner, (() -> jdbc.queryForObject(
                 "SELECT count(*) FROM platform_email_page(NULL, NULL, FALSE, 10, 0)", Long.class))))
-                .rootCause().hasMessageContaining("platform administrator required");
+                .rootCause().hasMessageContaining("platform permission required");
     }
 }

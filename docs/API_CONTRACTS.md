@@ -147,7 +147,7 @@ unverified sign-in is off. Local Docker Compose enforces it too. Integration tes
 
 | Endpoint | Access | Result |
 |---|---|---|
-| `PUT /organizations/{id}` | `TENANT_MANAGE` | The profile: `name`, `legalName`, `gstin`, `industry`, `countryCode`, `timezone`, `currency`, `locale` (always `en-IN`; the app and its email are English only), `address`, `contactPhone` (optional, digits with an optional `+`, spaces, brackets or dashes, 6 to 20 characters), `version`. The Control Center's organisation page shows the contact number |
+| `PUT /organizations/{id}` | `TENANT_MANAGE` | The profile: `name`, `legalName`, `gstin`, `industry`, `countryCode`, `timezone`, `currency`, `locale` (always `en-IN`; the app and its email are English only), `address`, `contactPhone` (optional, digits with an optional `+`, spaces, brackets or dashes, 6 to 20 characters), `stateCode` (optional, a two-digit GST state code; it must match the GSTIN's state when both are given, and is the place of supply on invoices when there is no GSTIN), `version`. The Control Center's organisation page shows the contact number |
 | `GET /organizations/current/settings` | Any member | `singlePersonReview`, `selfReviewInEffect`, `activeMembers`, `capaRequiredFrom`, `effectivenessRequiredFrom`, `actionEvidenceRequired`, `capaEscalationDays`, `version` (null until first saved) |
 | `GET /organizations/current/export` | `TENANT_MANAGE` | A ZIP of everything the organisation holds: `organisation.json` (the organisation and its members), `data/<table>.json` for each kind of record it has, and `files/` with its attachments. Password and key hashes, tokens and sealed values are left out. Audited as `ORGANIZATION_EXPORTED` |
 | `GET /organizations/current/logo` | Any member | The organisation's logo as `image/png` or `image/jpeg`, with an `ETag` (a matching `If-None-Match` is `304`) and `nosniff`. `404` when there is none |
@@ -402,6 +402,7 @@ choice of organisation, and the work runs under that organisation's tenant conte
 | GET | `/api/v1/platform/organisations/{id}/invoices/{invoiceId}`, `/pdf` | One invoice with its GST detail, or its PDF |
 | GET | `/api/v1/platform/invoices` | `q`, `status`, `overdue`, `from`, `to`, `min`, `max`, `page`, `size`. Includes paid and outstanding |
 | GET | `/api/v1/platform/invoices/export` | The same filters as CSV, up to 5,000 rows. Leaves an audit event |
+| GET | `/api/v1/platform/invoices/gst-return?month=2026-11` | `PLATFORM_BILLING_VIEW`. A ZIP for GSTR-1: `b2b.csv`, `b2cl.csv`, `b2cs.csv`, `cdnr.csv`, `cdnur.csv`, `hsn(b2b).csv`, `hsn(b2c).csv`, `docs.csv` in the offline tool's layout, `register.csv`, `review.csv` and `README.txt`. Audited as `GST_RETURN_EXPORTED` |
 | GET | `/api/v1/platform/payments` | `q` (reference, invoice, organisation), `status`, `from`, `to`, `page`, `size` |
 | GET | `/api/v1/platform/trials/summary` | Trials ending in 3 and 7 days, converted this month, conversion rate |
 | GET | `/api/v1/platform/analytics`, `/analytics/export` | `from`, `to`. Business figures, or as CSV. The export leaves an audit event |

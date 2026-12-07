@@ -57,6 +57,7 @@ export interface Organization {
   locale: string;
   address: string | null;
   contactPhone: string | null;
+  stateCode: string | null;
   onboarded: boolean;
   version: number;
 }

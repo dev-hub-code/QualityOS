@@ -301,6 +301,11 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V47** adds what a GST return needs: `tenants.state_code`, the state of an organisation without a GSTIN; the table
+`billing_number_series` and the function `billing_number(prefix)`, which number invoices and credit notes in one
+series for the platform each financial year; a read policy `credit_note_scan` for the platform's own functions, as
+invoices have; and `platform_gst_invoices(from, to)` and `platform_gst_credit_notes(from, to)`.
+
 **V46** adds closing, exporting and erasing an organisation: `tenants.status` may be `CLOSED`, with `closed_at`,
 `closure_reason`, `erase_after` and `erased_at`; the table `control_center.organisation_data_scope` and a policy
 `organisation_data` on every organisation table, which let the owning functions reach one organisation's rows; the

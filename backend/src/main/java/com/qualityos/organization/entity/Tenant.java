@@ -32,6 +32,8 @@ public class Tenant extends AuditedEntity {
     private String locale = "en-IN";
     private String address;
     private String contactPhone;
+    /** The GST state code, given by an organisation without a GSTIN: its place of supply. */
+    private String stateCode;
     private Instant onboardedAt;
 
     @Enumerated(EnumType.STRING)

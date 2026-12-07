@@ -8,7 +8,6 @@ import com.qualityos.common.exception.BusinessRuleException;
 import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.ResourceNotFoundException;
 import com.qualityos.common.mail.EmailTemplate;
-import com.qualityos.common.persistence.DocumentNumberService;
 import com.qualityos.common.util.DayLabels;
 import com.qualityos.identity.service.TenantAccessService;
 import com.qualityos.common.mail.EmailContent;
@@ -77,7 +76,7 @@ public class SubscriptionService {
     private final SubscriptionRepository subscriptions;
     private final SubscriptionInvoiceRepository invoices;
     private final PaymentTransactionRepository payments;
-    private final DocumentNumberService numbers;
+    private final BillingNumbers numbers;
     private final OrganizationService organizations;
     private final NotificationService notifications;
     private final TenantAccessService access;
@@ -96,7 +95,7 @@ public class SubscriptionService {
             SubscriptionRepository subscriptions,
             SubscriptionInvoiceRepository invoices,
             PaymentTransactionRepository payments,
-            DocumentNumberService numbers,
+            BillingNumbers numbers,
             OrganizationService organizations,
             NotificationService notifications,
             TenantAccessService access,
@@ -491,7 +490,7 @@ public class SubscriptionService {
                 ? organization.legalName().trim() : organization.name());
         invoice.setBuyerGstin(organization.gstin());
         invoice.setBuyerAddress(organization.address());
-        GstBreakup gst = GstBreakup.of(sellerGstin, organization.gstin(), tax);
+        GstBreakup gst = GstBreakup.of(sellerGstin, organization.gstin(), organization.stateCode(), tax);
         invoice.setTaxTreatment(gst.treatment());
         invoice.setPlaceOfSupply(gst.placeOfSupply());
         invoice.setCgstAmount(gst.cgst());

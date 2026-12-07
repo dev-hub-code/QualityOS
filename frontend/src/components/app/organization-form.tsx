@@ -7,7 +7,9 @@ import { useForm } from "react-hook-form";
 import { applyServerErrors } from "@/components/forms/apply-server-errors";
 import { Field, FormError } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { useStates } from "@/lib/places";
 import { organizationSchema, type OrganizationValues } from "@/lib/schemas";
 import type { Organization } from "@/lib/types";
 
@@ -18,8 +20,14 @@ interface OrganizationFormProps {
   onSaved?: () => void;
 }
 
-export function OrganizationForm({ organization, submitLabel, readOnly, onSaved }: OrganizationFormProps) {
+export function OrganizationForm({
+  organization,
+  submitLabel,
+  readOnly,
+  onSaved,
+}: OrganizationFormProps) {
   const queryClient = useQueryClient();
+  const states = useStates(true);
   const [formError, setFormError] = useState("");
   const {
     register,
@@ -35,6 +43,7 @@ export function OrganizationForm({ organization, submitLabel, readOnly, onSaved 
       industry: organization.industry ?? "",
       address: organization.address ?? "",
       contactPhone: organization.contactPhone ?? "",
+      stateCode: organization.stateCode ?? "",
       timezone: organization.timezone,
       currency: organization.currency,
     },
@@ -67,11 +76,73 @@ export function OrganizationForm({ organization, submitLabel, readOnly, onSaved 
     >
       <FormError message={formError} />
       <fieldset disabled={readOnly} className="space-y-4">
-        <Field label="Organisation name" id="name" error={errors.name} {...register("name")} />
-        <Field label="Legal name" id="legalName" error={errors.legalName} {...register("legalName")} />
-        <Field label="GSTIN" id="gstin" error={errors.gstin} {...register("gstin")} />
-        <Field label="Industry" id="industry" placeholder="CNC machining" error={errors.industry} {...register("industry")} />
-        <Field label="Address" id="address" error={errors.address} {...register("address")} />
+        <Field
+          label="Organisation name"
+          id="name"
+          error={errors.name}
+          {...register("name")}
+        />
+        <Field
+          label="Legal name"
+          id="legalName"
+          error={errors.legalName}
+          {...register("legalName")}
+        />
+        <Field
+          label="GSTIN"
+          id="gstin"
+          error={errors.gstin}
+          {...register("gstin")}
+        />
+        <div className="space-y-1.5">
+          <Label htmlFor="stateCode">State</Label>
+          {/* Drawn once the states are here, so that the saved one is chosen rather than lost. */}
+          {states.data ? (
+            <select
+              id="stateCode"
+              aria-describedby="stateCode-hint"
+              className="h-9 w-full rounded-xl border border-input bg-white/70 px-2 text-sm"
+              {...register("stateCode")}
+            >
+              <option value="">Not given</option>
+              {states.data.map((state) => (
+                <option key={state.gstCode} value={state.gstCode}>
+                  {state.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              id="stateCode"
+              disabled
+              className="h-9 w-full rounded-xl border border-input bg-white/70 px-2 text-sm"
+            >
+              <option>Loading…</option>
+            </select>
+          )}
+          <p id="stateCode-hint" className="text-xs text-muted-foreground">
+            Where you are registered. With a GSTIN its state is used; without
+            one, this decides the GST on your invoices.
+          </p>
+          {errors.stateCode && (
+            <p className="text-xs text-destructive">
+              {errors.stateCode.message}
+            </p>
+          )}
+        </div>
+        <Field
+          label="Industry"
+          id="industry"
+          placeholder="CNC machining"
+          error={errors.industry}
+          {...register("industry")}
+        />
+        <Field
+          label="Address"
+          id="address"
+          error={errors.address}
+          {...register("address")}
+        />
         <Field
           label="Contact number"
           id="contactPhone"
@@ -81,8 +152,18 @@ export function OrganizationForm({ organization, submitLabel, readOnly, onSaved 
           {...register("contactPhone")}
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Time zone" id="timezone" error={errors.timezone} {...register("timezone")} />
-          <Field label="Currency" id="currency" error={errors.currency} {...register("currency")} />
+          <Field
+            label="Time zone"
+            id="timezone"
+            error={errors.timezone}
+            {...register("timezone")}
+          />
+          <Field
+            label="Currency"
+            id="currency"
+            error={errors.currency}
+            {...register("currency")}
+          />
         </div>
       </fieldset>
       {!readOnly && (

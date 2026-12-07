@@ -64,7 +64,7 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
             reads.put(path, Set.of(ROOT, SALES, FINANCE, AUDIT));
         }
         for (String path : Set.of("/invoices", "/invoices/export", "/payments", "/unapplied-payments", "/notifications",
-                organisation + "/credit-notes", "/held-actions", "/refund-limit")) {
+                organisation + "/credit-notes", "/held-actions", "/refund-limit", "/invoices/gst-return?month=2026-11")) {
             reads.put(path, Set.of(ROOT, FINANCE, AUDIT));
         }
         for (String path : Set.of("/usage", "/usage/export", organisation + "/usage/history")) {
@@ -125,7 +125,7 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
                 "/organisations/{tenantId}/invoice-preview", "/organisations/{tenantId}/invoices/{invoiceId}",
                 "/organisations/{tenantId}/invoices/{invoiceId}/pdf", "/support/tickets/{id}/notes",
                 "/organisations/{tenantId}/invoices/{invoiceId}/creditable",
-                "/organisations/{tenantId}/credit-notes/{id}/pdf"));
+                "/organisations/{tenantId}/credit-notes/{id}/pdf", "/invoices/gst-return"));
         reads().keySet().forEach(path -> covered.add(path.replace(customer.tenantId().toString(), "{tenantId}")
                 .replace("/features/REPORTS/", "/features/{code}/")));
         assertThat(covered).containsAll(reads);

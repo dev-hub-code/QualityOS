@@ -51,6 +51,7 @@ import com.qualityos.subscription.service.PlatformUsage;
 import com.qualityos.subscription.service.PlanCatalogue;
 import com.qualityos.subscription.service.PlatformInsights;
 import com.qualityos.subscription.service.Held;
+import com.qualityos.subscription.service.GstReturn;
 import com.qualityos.subscription.service.OrganisationData;
 import com.qualityos.subscription.service.PlatformService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -99,6 +100,7 @@ public class PlatformController {
     private final PlatformUsage usage;
     private final FeatureCatalogue features;
     private final OrganisationData organisationData;
+    private final GstReturn gstReturn;
 
     PlatformController(
             PlatformService platform,
@@ -107,8 +109,10 @@ public class PlatformController {
             InvoicePdfRenderer renderer,
             PlatformUsage usage,
             FeatureCatalogue features,
-            OrganisationData organisationData) {
+            OrganisationData organisationData,
+            GstReturn gstReturn) {
         this.organisationData = organisationData;
+        this.gstReturn = gstReturn;
         this.platform = platform;
         this.insights = insights;
         this.catalogue = catalogue;
@@ -576,6 +580,18 @@ public class PlatformController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"invoices.csv\"")
                 .contentType(MediaType.parseMediaType("text/csv"))
                 .body(csv.toString());
+    }
+
+    /** A month's invoices and credit notes in the GSTR-1 offline tool's CSV layout, with a register and what to review. */
+    @GetMapping("/invoices/gst-return")
+    @PreAuthorize(Require.PLATFORM_BILLING_VIEW)
+    public void gstReturn(@RequestParam java.time.YearMonth month, HttpServletResponse response)
+            throws java.io.IOException {
+        // Read first, so that a refusal is answered as one rather than as a broken file.
+        GstReturn.Month data = gstReturn.read(month);
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"gstr1-" + month + ".zip\"");
+        gstReturn.write(month, data, response.getOutputStream());
     }
 
     @GetMapping("/payments")

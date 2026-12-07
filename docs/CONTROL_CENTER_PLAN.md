@@ -6,7 +6,7 @@ built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (
 audit log searched and exported) and 5d (V45, refunds above a limit and changes to plans in use approved by a second
 person) are built. Slice 6 closes the gaps found on 7 December 2026: 6a (V46, closing an organisation, exporting all
 it holds and erasing it 90 days later) and 6b (V47, a month's GSTR-1 files, the state of a buyer without a GSTIN, and
-one platform-wide invoice number series) and 6c (V48, the Operators page searched and paged on the server) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+one platform-wide invoice number series) 6c (V48, the Operators page searched and paged on the server) and 6d (V49, customer health) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -456,6 +456,27 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 6d
+
+- **Health from named reasons** (owner's decisions of 7 December 2026). Each day the job `customer-health` works out
+  every paying, open organisation's level. Serious reasons: nobody has used it for 14 days (no session renewed in its
+  name); an invoice is overdue; it is cancelled and access ends within 30 days. Minor reasons: activity (entries in its
+  audit log) in the last 30 days under half of the 30 before, when there were at least 20 before; a support ticket open
+  past its first response or resolution target; under a quarter of its seats used, on a plan of four seats or more. One
+  serious reason or two minor ones make it **At risk**; one minor one, **Watch**; none, **Healthy**. The thresholds are
+  fixed in V49 and written here. Trials, suspended and closed organisations are not assessed.
+- **Customer health** under Customers (`PLATFORM_CUSTOMER_VIEW`): worst first, with counts at each level, the reasons in
+  words, since when, and who follows each one up; narrowed by level, organisation and "followed up by me / nobody yet".
+  The organisation's page shows the same.
+- **Follow-up**: customer managers (`PLATFORM_CUSTOMER_MANAGE`) are told in their inbox (`CUSTOMER_AT_RISK`) when an
+  organisation becomes At risk, once. One of them names who follows it up, anyone who may see customers, themselves
+  included, with a note; that person is told (`CUSTOMER_FOLLOW_UP`). It is audited as `CUSTOMER_FOLLOW_UP_SET`, and ends
+  by itself when the organisation is healthy again.
+- **Analytics**: the Usage dataset gains **Health** and **Health reasons**, as they stood at each month's last
+  assessment, under the dataset's existing opening rules, so reports and segments can use them. Empty before December
+  2026.
+- Not built: thresholds that can be changed, a score, and health for trials.
 
 ## As built in 6c
 

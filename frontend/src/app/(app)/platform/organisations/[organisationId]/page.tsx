@@ -19,6 +19,7 @@ import {
   RaiseInvoiceDialog,
   RecordPaymentDialog,
 } from "@/components/platform/billing-dialogs";
+import { OrganisationHealth } from "@/components/platform/customer-health";
 import { HeldActions } from "@/components/platform/held-actions";
 import { SupportSessionControl } from "@/components/platform/support-session";
 import {
@@ -196,6 +197,7 @@ export default function PlatformOrganisationPage() {
         </Section>
       )}
       <div className="grid gap-4 xl:grid-cols-2">
+        <OrganisationHealth tenantId={data.tenantId} />
         <Section title="Profile">
           <Details
             items={[

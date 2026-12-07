@@ -57,9 +57,11 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
         String organisation = "/organisations/" + customer.tenantId();
         Map<String, Set<String>> reads = new HashMap<>();
         Set<String> customers = Set.of(ROOT, SUPPORT, SALES, FINANCE, AUDIT);
-        for (String path : Set.of("/organisations", "/organisations/export", organisation, "/trials/summary")) {
+        for (String path : Set.of("/organisations", "/organisations/export", organisation, "/trials/summary",
+                "/customer-health")) {
             reads.put(path, customers);
         }
+        reads.put("/customer-health/follow-up-choices", Set.of(ROOT, SUPPORT));
         for (String path : Set.of("/plans", "/features", "/features/REPORTS/organisations")) {
             reads.put(path, Set.of(ROOT, SALES, FINANCE, AUDIT));
         }
@@ -125,7 +127,7 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
                 "/organisations/{tenantId}/invoice-preview", "/organisations/{tenantId}/invoices/{invoiceId}",
                 "/organisations/{tenantId}/invoices/{invoiceId}/pdf", "/support/tickets/{id}/notes",
                 "/organisations/{tenantId}/invoices/{invoiceId}/creditable",
-                "/organisations/{tenantId}/credit-notes/{id}/pdf", "/invoices/gst-return"));
+                "/organisations/{tenantId}/credit-notes/{id}/pdf", "/invoices/gst-return", "/customer-health/{tenantId}"));
         reads().keySet().forEach(path -> covered.add(path.replace(customer.tenantId().toString(), "{tenantId}")
                 .replace("/features/REPORTS/", "/features/{code}/")));
         assertThat(covered).containsAll(reads);

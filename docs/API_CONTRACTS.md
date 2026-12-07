@@ -1166,6 +1166,10 @@ an approved supplier's name, legal name or GSTIN needs approval again.
 | `POST /platform/invitations` | Invites `email` to `role` (its code), with a `reason`. Needs the password again |
 | `POST /platform/invitations/{id}/resend` | A new link. The old one stops working. Needs the password again |
 | `POST /platform/invitations/{id}/revoke` | Withdraws it |
+| `GET /platform/customer-health?level=&q=&followUp=&page=0&size=25` | `PLATFORM_CUSTOMER_VIEW`. Paying organisations' health, worst first. `level` is `HEALTHY`, `WATCH` or `AT_RISK`; `q` an organisation's name; `followUp` `MINE` or `NOBODY`. Returns `total`, `counts` (`healthy`, `watch`, `atRisk`) and `items`, each with `level`, `reasons` (`code`, `label`), `levelSince`, `assessedAt`, `followUp` (`employeeId`, `name`, `note`, `since`, or null) and `version` |
+| `GET /platform/customer-health/{tenantId}` | `PLATFORM_CUSTOMER_VIEW`. One organisation's; `404` for one not assessed (a trial, suspended or closed) |
+| `GET /platform/customer-health/follow-up-choices` | `PLATFORM_CUSTOMER_MANAGE`. Who may be named: active operators who may see customers |
+| `PUT /platform/customer-health/{tenantId}/follow-up` | `PLATFORM_CUSTOMER_MANAGE`. `employeeId` (null for nobody), `note` (up to 1,000), `version`. `409` if changed meanwhile; `422` for a healthy organisation or someone who may not see customers |
 | `GET /platform/operators?q=&state=&page=0&size=25` | `PLATFORM_AUDIT_VIEW`. `q` narrows by name or email, `state` is `ACTIVE` or `INACTIVE`; `size` at most 100. Active first, then by email. Returns `total`, `viewerSuperAdmin` and `items` |
 | `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin or Security resets a lost authenticator, with a reason. `422` when Security names a Super Admin or themselves |
 

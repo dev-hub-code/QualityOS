@@ -4775,3 +4775,29 @@ export interface AuditExport {
   available: boolean;
   mine: boolean;
 }
+
+export type HealthLevel = "HEALTHY" | "WATCH" | "AT_RISK";
+
+/** A paying organisation's health, worked out each day, with the reasons and who follows it up. */
+export interface CustomerHealth {
+  tenantId: string;
+  organisation: string;
+  plan: string | null;
+  level: HealthLevel;
+  reasons: { code: string; label: string }[];
+  levelSince: string;
+  assessedAt: string;
+  followUp: { employeeId: string; name: string; note: string | null; since: string } | null;
+  version: number;
+}
+
+export interface CustomerHealthList {
+  total: number;
+  counts: { healthy: number; watch: number; atRisk: number };
+  items: CustomerHealth[];
+}
+
+export interface FollowUpChoice {
+  employeeId: string;
+  name: string;
+}

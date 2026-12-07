@@ -531,6 +531,12 @@ export const CONTROL_CENTER_NAV: { heading: string; items: NavItem[] }[] = [
         icon: Building, anyPermission: ["PLATFORM_CUSTOMER_VIEW"]
       },
       { label: "Subscriptions", href: "/platform/subscriptions", icon: Repeat, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
+      {
+        label: "Customer health",
+        href: "/platform/customer-health",
+        icon: HeartPulse,
+        anyPermission: ["PLATFORM_CUSTOMER_VIEW"],
+      },
       { label: "Trials", href: "/platform/trials", icon: Hourglass, anyPermission: ["PLATFORM_CUSTOMER_VIEW"] },
       { label: "Usage", href: "/platform/usage", icon: Gauge, anyPermission: ["PLATFORM_USAGE_VIEW"] },
     ],

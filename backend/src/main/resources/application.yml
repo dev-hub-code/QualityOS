@@ -183,6 +183,9 @@ qualityos:
     organisation-erasure:
       initial-delay: PT20M
       interval: PT6H
+    customer-health:
+      initial-delay: PT22M
+      interval: PT24H
     monitor:
       interval: PT15M
   storage:

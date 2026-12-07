@@ -364,6 +364,15 @@ Shows operator actions on the platform and on subscriptions, invoices, payments 
 own activity stays out of it. Rows cannot be changed or deleted by the application. Values whose names suggest secrets, tax numbers
 or bank details are replaced with `[hidden]` when shown or exported, and each export is itself logged.
 
+## Customer health
+
+**Customer health**, under Customers, lists paying organisations worst first. Each day an organisation is put **At
+risk** by any of: nobody has used it for 14 days, an overdue invoice, or a cancellation whose access ends within 30
+days; or by two of: activity down by half on the 30 days before, a support ticket past its target, under a quarter of
+its seats used. One of the latter makes it **Watch**. Customer managers are told in their inbox when one becomes At
+risk; **Take it on** names who follows it up, with a note, until it is healthy again. The organisation's page shows its
+health too, and the Usage dataset has it for reports and segments.
+
 ## Closing an organisation
 
 A Super Admin closes an organisation from its page with **Close organisation**, giving a reason and the password

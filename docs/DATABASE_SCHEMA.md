@@ -301,6 +301,13 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V49** adds customer health: `control_center.customer_health` (each paying organisation's level, reasons, since when,
+and who follows it up, with a note) and `control_center.customer_health_months` (the level at each month's end, for
+the Usage dataset's new columns `health` and `healthReasons`); an index on `refresh_tokens (tenant_id, created_at)`;
+the notification types `CUSTOMER_AT_RISK` and `CUSTOMER_FOLLOW_UP`; and the functions `customer_health_now`,
+`customer_health_assess`, `customer_health_page`, `customer_follow_up_choices`, `customer_follow_up` and
+`health_reason_label`.
+
 **V48** adds the index `ix_audit_logs_user_time` on `audit_logs (user_id, occurred_at DESC)`, for each operator's last
 action, and replaces `platform_operators()` with `platform_operator_page(search, state, limit, offset)`, which also
 returns how many match and whether the reader is a Super Admin.

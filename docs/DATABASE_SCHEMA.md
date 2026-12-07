@@ -301,6 +301,11 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V51** comes from the authorization audit. `organisation_export_allowed`, `incident_visible` and `hr_file_readable`
+answer false, not NULL, when what they compare is missing, so a check written `IF NOT ...` cannot be passed for want
+of an answer. `security_people` works out who may own security work once per call rather than once per employee
+(1.9 s to 74 ms with 1,700 employees).
+
 **V50** adds customers' ratings of resolved support requests: `control_center.ticket_ratings` (1 to 5, a comment, who
 rated and when; it goes with the ticket); the notification type `TICKET_POOR_RATING`; Support's measure `SATISFIED`;
 the Support dataset's columns `rating` and `ratingComment`; the functions `customer_support_rating`,

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiCaller, approveSupplierAlone, confirmAction, PASSWORD, signUp, unique } from "./helpers";
+import { apiCaller, approveSupplierAlone, confirmAction, indiaDate, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 import { step } from "./trace-setup";
 
@@ -10,7 +10,7 @@ import { step } from "./trace-setup";
  * from the page a person would use, so that a break in the hand-offs between them shows up here.
  */
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => indiaDate();
 
 /** FJ-1 to FJ-n, one per line, as serial numbers are typed. */
 const serials = (from: number, to: number) =>

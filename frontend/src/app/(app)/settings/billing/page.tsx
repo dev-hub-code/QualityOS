@@ -40,6 +40,7 @@ import type {
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useMe } from "@/hooks/use-me";
 import { formatCalendarDay } from "@/lib/dates";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const STATE: Record<Subscription["state"], string> = {
   TRIAL: "Trial",
@@ -185,7 +186,7 @@ function Billing() {
           if (outcome === "paid") setAwaited({ orderId, invoiceId });
           setReturned(error.message);
         })
-        .finally(() => queryClient.invalidateQueries());
+        .finally(() => refreshAfterChange(queryClient));
     },
     [queryClient],
   );
@@ -305,7 +306,7 @@ function Billing() {
         onFailed={(text) => {
           setFailed(text);
           // The server may have replaced the invoice, or found it paid.
-          if (text) void queryClient.invalidateQueries();
+          if (text) void refreshAfterChange(queryClient);
         }}
       />
       <Section title="Plans">

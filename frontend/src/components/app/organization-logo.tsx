@@ -6,6 +6,7 @@ import { FormError } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const LOGO = "/api/v1/organizations/current/logo";
 const MAX_BYTES = 256 * 1024;
@@ -68,7 +69,7 @@ export function OrganizationLogoSettings({ tenantId, canManage }: { tenantId: st
     setMessage(null);
     try {
       await action();
-      await queryClient.invalidateQueries({ queryKey: ["organization-logo"] });
+      await refreshAfterChange(queryClient, { queryKey: ["organization-logo"] });
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "Something went wrong. Please try again.");
     } finally {

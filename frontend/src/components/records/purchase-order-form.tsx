@@ -24,6 +24,7 @@ import { formatQuantity } from "@/lib/record-form";
 import { purchaseOrderSchema, type PurchaseOrderValues } from "@/lib/schemas";
 import type { PurchaseOrder } from "@/lib/types";
 import { today } from "@/lib/dates";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const SELECT_CLASS = "h-9 w-full rounded-xl border border-input bg-white/70 px-2 text-sm";
 
@@ -87,7 +88,7 @@ function PurchaseOrderEditor({ order }: { order?: PurchaseOrder }) {
       const saved = order
         ? await api.put<PurchaseOrder>(`/purchase-orders/${order.id}`, { ...payload, version: order.version })
         : await api.post<PurchaseOrder>("/purchase-orders", payload);
-      await queryClient.invalidateQueries();
+      await refreshAfterChange(queryClient);
       router.push(`/purchase-orders/${saved.id}`);
     } catch (error) {
       setFormError(applyServerErrors(error, setError));

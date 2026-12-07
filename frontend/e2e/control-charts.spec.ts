@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, approveSupplierAlone, signUp } from "./helpers";
+import { apiCaller, approveSupplierAlone, indiaDate, signUp } from "./helpers";
 
 /** Three diameters an inspection, steady around 20.00 but for one inspection that ran high. */
 const DIAMETERS = Array.from({ length: 25 }, (_, index) => {
@@ -11,7 +11,7 @@ test("control charts plot a parameter from submitted inspections, with Cp and Cp
   test.setTimeout(180_000);
   await signUp(page);
   const call = apiCaller(page);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
   const units: { id: string; code: string }[] = await call("GET", "/units");
   const facility = await call("POST", "/facilities", { code: "PUNE", name: "Pune Plant" });
   const material = await call("POST", "/materials", {

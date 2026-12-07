@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiCaller, PASSWORD, signUp, unique, confirmAction } from "./helpers";
+import { apiCaller, confirmAction, indiaDate, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 import { step } from "./trace-setup";
 
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const day = (offset: number) => indiaDate(Date.now() + offset * 86_400_000);
 const badge = (where: Page | Locator, text: string) => where.locator("[data-slot='badge']", { hasText: text }).first();
 
 /**

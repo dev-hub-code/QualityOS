@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { useStates } from "@/lib/places";
 import { organizationSchema, type OrganizationValues } from "@/lib/schemas";
 import type { Organization } from "@/lib/types";
+import { refreshAfterChange } from "@/lib/refresh";
 
 interface OrganizationFormProps {
   organization: Organization;
@@ -58,7 +59,7 @@ export function OrganizationForm({
         version: organization.version,
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries();
+      await refreshAfterChange(queryClient);
       onSaved?.();
     },
     onError: (error) => setFormError(applyServerErrors(error, setError)),

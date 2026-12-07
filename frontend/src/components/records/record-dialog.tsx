@@ -16,6 +16,7 @@ import { useItemUnits } from "./item-units";
 import { useUnits } from "./parts";
 import { CitySelect, StateSelect } from "./place-select";
 import { recordSchema, toFormValues, toPayload, type FieldDef, type FieldOption } from "@/lib/record-form";
+import { refreshAfterChange } from "@/lib/refresh";
 
 interface RecordDialogProps {
   title: string;
@@ -100,7 +101,7 @@ function AddOption({ field, onAdded }: { field: FieldDef; onAdded: (id: string) 
     try {
       const { id } = await api.post<{ id: string }>(field.addPath as string, { name: name.trim() });
       onAdded(id);
-      await queryClient.invalidateQueries({ queryKey: [field.addPath] });
+      await refreshAfterChange(queryClient, { queryKey: [field.addPath] });
       setName("");
       setOpen(false);
     } catch (failure) {

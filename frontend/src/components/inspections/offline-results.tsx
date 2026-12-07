@@ -15,6 +15,7 @@ import {
   type QueuedInspection,
 } from "@/lib/offline-results";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const RETRY_MS = 30_000;
 
@@ -62,7 +63,7 @@ export function OfflineResults() {
           (path, body) => api.post(path, body),
           retryRefused,
         );
-        if (sent.length > 0) await queryClient.invalidateQueries();
+        if (sent.length > 0) await refreshAfterChange(queryClient);
       } finally {
         setSending(false);
       }

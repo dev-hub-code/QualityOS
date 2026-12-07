@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { api, type PageResponse } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import type { ControlCenterNotification, ControlCenterNotificationPreference } from "@/lib/types";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const BASE = "/control-center/notifications";
 
@@ -61,8 +62,8 @@ export default function ControlCenterNotificationsPage() {
   });
   const refreshAll = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: [BASE] }),
-      queryClient.invalidateQueries({ queryKey: [`${BASE}/unread-count`] }),
+      refreshAfterChange(queryClient, { queryKey: [BASE] }),
+      refreshAfterChange(queryClient, { queryKey: [`${BASE}/unread-count`] }),
     ]);
   const readAll = useMutation({ mutationFn: () => api.post(`${BASE}/read-all`), onSuccess: refreshAll });
   const open = useMutation({

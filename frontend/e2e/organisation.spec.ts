@@ -67,7 +67,8 @@ test("a person is added, moved and invited, and their whole history reads back",
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   await page.goto("/platform/operators");
-  await expect(page.getByText(`person-${id}@example.com`)).toBeVisible();
+  await page.getByLabel("Name or email").fill(`person-${id}@example.com`);
+  await expect(page.getByRole("row", { name: `person-${id}@example.com` })).toBeVisible();
 
   await page.goto("/platform/hierarchy");
   await expect(page.getByRole("link", { name: `Person ${id}` })).toBeVisible();

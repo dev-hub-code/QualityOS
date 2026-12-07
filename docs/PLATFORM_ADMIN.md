@@ -114,7 +114,8 @@ an operator of a customer organisation into it.
 ## Bootstrap
 
 The first operator cannot be created by the application, on purpose. Register the account normally, then run this as a
-database superuser. Everyone later is invited or added under Operators.
+database superuser. Everyone later is invited or added under Operators, which lists 25 at a time, active first; search
+by name or email, or show only the active or the deactivated.
 
 ```sql
 SELECT control_center.bootstrap_operator(id, 'SUPER_ADMIN') FROM users WHERE email = 'someone@example.com';

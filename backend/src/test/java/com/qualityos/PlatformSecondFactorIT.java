@@ -110,8 +110,8 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.codes.length()").value(10));
 
         as(fresh, get(SELF)).andExpect(jsonPath("$.data.state").value("ENROLLED"));
-        as(fresh, get(PLATFORM + "/operators")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("ENROLLED")));
+        as(fresh, get(PLATFORM + "/operators?q=" + fresh.email())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("ENROLLED")));
         assertThat(audited(fresh.userId(), "SECOND_FACTOR_ENROLLED")).isEqualTo(1);
         assertThat(mail.to(fresh.email())).extracting(message -> message.subject())
                 .contains("An authenticator app was added to your ProductionOS account");
@@ -162,8 +162,8 @@ class PlatformSecondFactorIT extends AbstractIntegrationTest {
         as(root, postJson(PLATFORM + "/operators/" + fresh.userId() + "/second-factor/reset", Map.of("reason", REASON)))
                 .andExpect(status().isNoContent());
         as(fresh, get(PLATFORM + "/operators")).andExpect(status().isOk());
-        as(root, get(PLATFORM + "/operators"))
-                .andExpect(jsonPath("$.data[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("NONE")));
+        as(root, get(PLATFORM + "/operators?q=" + fresh.email()))
+                .andExpect(jsonPath("$.data.items[?(@.userId == '" + fresh.userId() + "')].secondFactor", hasItem("NONE")));
         assertThat(asDatabaseSuperuser().queryForObject(
                 "SELECT new_state ->> 'reason' FROM audit_logs WHERE action = 'OPERATOR_SECOND_FACTOR_RESET' AND entity_id = ?",
                 String.class, fresh.userId().toString())).isEqualTo(REASON);

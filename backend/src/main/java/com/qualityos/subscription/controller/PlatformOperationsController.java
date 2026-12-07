@@ -10,7 +10,7 @@ import com.qualityos.subscription.dto.PlatformOperationsDtos.AuditList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ChangeOperatorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.EmailList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.NotificationList;
-import com.qualityos.subscription.dto.PlatformOperationsDtos.Operator;
+import com.qualityos.subscription.dto.PlatformOperationsDtos.OperatorList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ReauthenticateRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ResetAccountSecondFactorRequest;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.ResetSecondFactorRequest;
@@ -64,8 +64,12 @@ class PlatformOperationsController {
 
     @GetMapping("/operators")
     @PreAuthorize(Require.PLATFORM_AUDIT_VIEW)
-    public ApiResponse<List<Operator>> operators() {
-        return ApiResponse.ok(operations.operators());
+    public ApiResponse<OperatorList> operators(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String state,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
+        return ApiResponse.ok(operations.operators(q, state, page, size));
     }
 
     @PostMapping("/operators")

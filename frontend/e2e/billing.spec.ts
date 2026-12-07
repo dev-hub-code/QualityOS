@@ -141,6 +141,7 @@ test("an operator may use the Control Center without an authenticator, set one u
   await expect(page.getByText("On. Signing in asks for a code")).toBeVisible();
 
   await page.goto("/platform/operators");
+  await page.getByLabel("Name or email").fill(email);
   await expect(page.getByRole("row", { name: email })).toContainText("Set up");
   await page.getByRole("row", { name: email }).getByRole("button", { name: "Reset authenticator" }).click();
   await page.getByLabel("Reason").fill("Lost phone");
@@ -412,8 +413,8 @@ test("a critical action asks for the password again, continues, and shows in the
   await other.close();
 
   await page.goto("/platform/operators");
-  // Every operator is one row, and local databases keep those of earlier runs: give the list time to draw.
-  await expect(page.getByRole("row", { name: email })).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel("Name or email").fill(email);
+  await expect(page.getByRole("row", { name: email })).toBeVisible();
   await page.getByRole("button", { name: "Add operator" }).click();
   await page.getByLabel("Email of an existing, confirmed account").fill(colleague);
   await page.getByLabel("Role").selectOption("SUPPORT_MANAGER");
@@ -425,10 +426,13 @@ test("a critical action asks for the password again, continues, and shows in the
   await expect(page.getByRole("alert").filter({ hasText: "That password is not right." })).toBeVisible();
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("row", { name: colleague })).toContainText("Support", { timeout: 20_000 });
+  await page.getByLabel("Name or email").fill(colleague);
+  await expect(page.getByRole("row", { name: colleague })).toContainText("Support");
 
-  // Listed by email, and the colleague's row also names who added them.
-  await page.getByRole("row", { name: email }).last().getByRole("link", { name: "Activity" }).click();
+  // The colleague's row names who added them.
+  await expect(page.getByRole("row", { name: colleague })).toContainText(`by ${email}`);
+  await page.getByLabel("Name or email").fill(email);
+  await page.getByRole("row", { name: email }).getByRole("link", { name: "Activity" }).click();
   await expect(page.getByRole("row", { name: /OPERATOR_ADDED/ })).toContainText("Joined the billing team");
   for (const path of ["notifications", "email-logs", "jobs"]) {
     const response = page.waitForResponse((reply) => reply.url().includes(`/api/v1/platform/${path}`));

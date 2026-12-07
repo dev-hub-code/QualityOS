@@ -79,6 +79,48 @@ class PlatformOperatorsIT extends MasterDataFixture {
     }
 
     @Test
+    void theListIsSearchedAndPagedOnTheServerWithTheActiveFirst() throws Exception {
+        String token = "paging" + UUID.randomUUID().toString().substring(0, 8);
+        Session first = register(token + "-a@example.com");
+        Session second = register(token + "-b@example.com");
+        Session gone = register(token + "-0@example.com");
+        operator(first, "READ_ONLY_AUDITOR");
+        operator(second, "READ_ONLY_AUDITOR");
+        operator(gone, "READ_ONLY_AUDITOR");
+        asDatabaseSuperuser().update("UPDATE platform_admins SET deactivated_at = now() WHERE user_id = ?", gone.userId());
+        String list = PLATFORM + "/operators?q=";
+
+        // Active first, then by email: the one who left sorts first by email but comes last.
+        as(root, get(list + token.toUpperCase())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.viewerSuperAdmin").value(true))
+                .andExpect(jsonPath("$.data.items[*].email").value(org.hamcrest.Matchers.contains(
+                        first.email(), second.email(), gone.email())));
+        as(root, get(list + token + "&state=ACTIVE")).andExpect(jsonPath("$.data.total").value(2));
+        as(root, get(list + token + "&state=INACTIVE")).andExpect(jsonPath("$.data.items[0].email").value(gone.email()));
+        as(root, get(list + token + "&size=1&page=1")).andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].email").value(second.email()));
+        // A wildcard is a character like any other.
+        as(root, get(list + token + "%25")).andExpect(jsonPath("$.data.total").value(0));
+        as(root, get(list + "&state=WRONG")).andExpect(status().isUnprocessableContent());
+        as(root, get(list + "&size=101")).andExpect(status().is4xxClientError());
+
+        // Someone who reads the list and is not a Super Admin is told so, even on an empty page.
+        as(first, get(list + token)).andExpect(jsonPath("$.data.viewerSuperAdmin").value(false));
+        as(root, get(list + "nobody-" + token)).andExpect(jsonPath("$.data.items.length()").value(0))
+                .andExpect(jsonPath("$.data.viewerSuperAdmin").value(true));
+    }
+
+    /** Each operator's last action is read from the audit log, which only an index keeps quick. */
+    @Test
+    void lastActionsAreFoundThroughAnIndex() {
+        assertThat(asDatabaseSuperuser().queryForObject(
+                "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_audit_logs_user_time'", String.class))
+                .contains("(user_id, occurred_at DESC)");
+    }
+
+    @Test
     void aSuperAdminAddsAnOperatorWhoGainsOnlyTheirRole() throws Exception {
         add(root, email(owner), "BILLING_ADMIN").andExpect(status().isNoContent());
         approveWaitingRoles();
@@ -136,7 +178,7 @@ class PlatformOperatorsIT extends MasterDataFixture {
         change(root, leaving.userId(), "SUPER_ADMIN", false).andExpect(status().isNoContent());
         as(leaving, get(PLATFORM + "/dashboard")).andExpect(status().isForbidden());
         assertThatThrownBy(() -> inside(leaving, (() -> jdbc.queryForObject(
-                "SELECT count(*) FROM platform_operators()", Long.class))))
+                "SELECT count(*) FROM platform_operator_page(NULL, NULL, 1, 0)", Long.class))))
                 .rootCause().hasMessageContaining("platform permission required");
     }
 

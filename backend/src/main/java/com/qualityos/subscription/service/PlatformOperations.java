@@ -23,6 +23,7 @@ import com.qualityos.subscription.dto.PlatformOperationsDtos.EmailList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.NotificationEntry;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.NotificationList;
 import com.qualityos.subscription.dto.PlatformOperationsDtos.Operator;
+import com.qualityos.subscription.dto.PlatformOperationsDtos.OperatorList;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -103,20 +104,33 @@ public class PlatformOperations {
         });
     }
 
-    public List<Operator> operators() {
-        return tx.execute(status -> operatorRows());
-    }
+    private static final java.util.Set<String> OPERATOR_STATES = java.util.Set.of("ACTIVE", "INACTIVE");
 
-    private List<Operator> operatorRows() {
-        return jdbc.query("SELECT * FROM platform_operators()", (rows, row) -> {
-            List<String> codes = List.of((String[]) rows.getArray("role_codes").getArray());
-            return new Operator(rows.getObject("user_id", UUID.class), rows.getString("email"),
-                    rows.getString("full_name"), codes.isEmpty() ? null : codes.getFirst(), codes,
-                    List.of((String[]) rows.getArray("role_names").getArray()),
-                    List.of((String[]) rows.getArray("role_scopes").getArray()), rows.getBoolean("super_admin"),
-                    instant(rows, "added_at"), instant(rows, "deactivated_at"), rows.getString("added_by"),
-                    instant(rows, "last_activity"), rows.getString("second_factor"));
-        });
+    /** Narrowed by a name or email and by whether they are active, active first and then by email. */
+    public OperatorList operators(String search, String state, int page, int size) {
+        if (state != null && !OPERATOR_STATES.contains(state)) {
+            throw new BusinessRuleException("Unknown state.");
+        }
+        java.util.concurrent.atomic.AtomicInteger total = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean viewerSuper = new java.util.concurrent.atomic.AtomicBoolean();
+        List<Operator> items = tx.execute(status -> jdbc.query(
+                "SELECT * FROM platform_operator_page(?, ?, ?, ?)", (rows, row) -> {
+                    total.set(rows.getInt("total"));
+                    viewerSuper.set(rows.getBoolean("viewer_super"));
+                    List<String> codes = List.of((String[]) rows.getArray("role_codes").getArray());
+                    return new Operator(rows.getObject("user_id", UUID.class), rows.getString("email"),
+                            rows.getString("full_name"), codes.isEmpty() ? null : codes.getFirst(), codes,
+                            List.of((String[]) rows.getArray("role_names").getArray()),
+                            List.of((String[]) rows.getArray("role_scopes").getArray()), rows.getBoolean("super_admin"),
+                            instant(rows, "added_at"), instant(rows, "deactivated_at"), rows.getString("added_by"),
+                            instant(rows, "last_activity"), rows.getString("second_factor"));
+                }, search, state, size, page * size));
+        if (items.isEmpty()) {
+            // Nothing on this page still says whether the reader is a Super Admin.
+            viewerSuper.set(Boolean.TRUE.equals(tx.execute(status -> jdbc.queryForObject(
+                    "SELECT bool_or(viewer_super) IS TRUE FROM platform_operator_page(NULL, NULL, 1, 0)", Boolean.class))));
+        }
+        return new OperatorList(total.get(), viewerSuper.get(), items);
     }
 
     private List<String> operatorRoles(UUID user) {

@@ -1,9 +1,9 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCaller, setSinglePersonReview, signUp } from "./helpers";
+import { apiCaller, indiaDate, setSinglePersonReview, signUp } from "./helpers";
 import { prepare, step } from "./trace-setup";
 
 const day = (offset: number) =>
-  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  indiaDate(Date.now() + offset * 86_400_000);
 
 test("an instrument is registered, calibrated and failed, and a failure shows in its record", async ({
   page,

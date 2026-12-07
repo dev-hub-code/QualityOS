@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCaller, unique, confirmAction } from "./helpers";
+import { apiCaller, confirmAction, indiaDate, unique } from "./helpers";
 import { dispatchedBatch, step } from "./trace-setup";
 import { formatCalendarDay } from "../src/lib/dates";
 
@@ -12,7 +12,7 @@ test("a recall runs from the report through contact, acknowledgement and approve
   const { batchNumber, manager } = await dispatchedBatch(page, browser, [
     serial,
   ]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
 
   await page.goto(`/traceability/${encodeURIComponent(batchNumber)}/recall`);
   await step(page, "Start a recall", async (dialog: Locator) => {
@@ -155,7 +155,7 @@ test("goods under an open recall stay in until a recall manager gives a reason",
   const { batchNumber } = await dispatchedBatch(page, browser, [
     `SN-${unique()}`,
   ]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
 
   await page.goto(`/traceability/${encodeURIComponent(batchNumber)}/recall`);
   await step(page, "Start a recall", async (dialog: Locator) => {
@@ -204,7 +204,7 @@ test("one recall covers several batches with the same fault", async ({
     facilityId,
     plannedQuantity: "5",
   });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
 
   await page.goto(`/traceability/${encodeURIComponent(batchNumber)}/recall`);
   await page.getByRole("button", { name: "Start a recall" }).click();
@@ -256,7 +256,7 @@ test("the regulator's details are recorded on a recall, and their report downloa
   const { batchNumber } = await dispatchedBatch(page, browser, [
     `SN-${unique()}`,
   ]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
   await page.goto(`/traceability/${encodeURIComponent(batchNumber)}/recall`);
   await step(page, "Start a recall", async (dialog: Locator) => {
     await dialog.getByLabel("Recall date").fill(today);

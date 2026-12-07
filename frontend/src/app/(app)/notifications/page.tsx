@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { api, type PageResponse } from "@/lib/api";
 import type { AppNotification } from "@/lib/types";
 import { formatDateTime } from "@/lib/dates";
+import { refreshAfterChange } from "@/lib/refresh";
 
 export default function NotificationsPage() {
   const queryClient = useQueryClient();
@@ -20,8 +21,8 @@ export default function NotificationsPage() {
   });
   const refreshAll = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["/notifications"] }),
-      queryClient.invalidateQueries({ queryKey: ["/notifications/unread-count"] }),
+      refreshAfterChange(queryClient, { queryKey: ["/notifications"] }),
+      refreshAfterChange(queryClient, { queryKey: ["/notifications/unread-count"] }),
     ]);
   const markAllRead = useMutation({ mutationFn: () => api.post("/notifications/read-all"), onSuccess: refreshAll });
   const open = useMutation({

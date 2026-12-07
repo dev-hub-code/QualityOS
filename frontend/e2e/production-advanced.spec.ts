@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, approveSupplierAlone, signUp } from "./helpers";
+import { apiCaller, approveSupplierAlone, indiaDate, signUp } from "./helpers";
 import { step } from "./trace-setup";
 import { formatCalendarDay } from "../src/lib/dates";
 
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const day = (offset: number) => indiaDate(Date.now() + offset * 86_400_000);
 
 /**
  * Manufacturing phase 7, from the screens: a shift and work centre rates are set, the scheduling board shows an

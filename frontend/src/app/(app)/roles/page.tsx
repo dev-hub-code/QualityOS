@@ -18,6 +18,7 @@ import { roleSchema, type RoleValues } from "@/lib/schemas";
 import type { Permission, Role } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { QueryState } from "@/components/records/parts";
+import { refreshAfterChange } from "@/lib/refresh";
 
 function RoleDialog({
   role,
@@ -52,7 +53,7 @@ function RoleDialog({
     const body = { ...values, permissions: [...selected] };
     try {
       await (role ? api.put(`/roles/${role.id}`, body) : api.post("/roles", body));
-      await queryClient.invalidateQueries({ queryKey: ["roles"] });
+      await refreshAfterChange(queryClient, { queryKey: ["roles"] });
       onClose();
     } catch (error) {
       setFormError(applyServerErrors(error, setError));
@@ -119,7 +120,7 @@ export default function RolesPage() {
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`/roles/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roles"] }),
+    onSuccess: () => refreshAfterChange(queryClient, { queryKey: ["roles"] }),
   });
 
   return (

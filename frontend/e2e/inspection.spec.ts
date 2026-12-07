@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiCaller, approveSupplierAlone, confirmAction, PASSWORD, signUp, unique } from "./helpers";
+import { apiCaller, approveSupplierAlone, confirmAction, indiaDate, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 
 async function dialogAdd(
@@ -36,13 +36,13 @@ async function receiveMaterial(page: Page) {
   const order = await call("POST", "/purchase-orders", {
     supplierId: supplier.id,
     facilityId: facility.id,
-    orderDate: new Date().toISOString().slice(0, 10),
+    orderDate: indiaDate(),
     items: [{ materialId: material.id, quantity: "100" }],
   });
   await call("POST", `/purchase-orders/${order.id}/issue`);
   await call("POST", "/material-receipts", {
     purchaseOrderId: order.id,
-    receivedOn: new Date().toISOString().slice(0, 10),
+    receivedOn: indiaDate(),
     items: [
       {
         purchaseOrderItemId: order.items[0].id,

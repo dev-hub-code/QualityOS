@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiCaller, signUp, unique } from "./helpers";
+import { apiCaller, indiaDate, signUp, unique } from "./helpers";
 import { dispatchedBatch } from "./trace-setup";
 
 async function searchFor(page: Page, term: string) {
@@ -134,7 +134,7 @@ test("global search also finds NCRs, CAPAs and suppliers", async ({ page }) => {
   const capa = await call("POST", "/capas", {
     title: `Stop ${word} on the lathe`,
     problemStatement: "Recurring marks",
-    targetDate: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
+    targetDate: indiaDate(Date.now() + 7 * 86_400_000),
     ownerId: (await call("GET", "/auth/me")).user.id,
     effectivenessRequired: false,
   });

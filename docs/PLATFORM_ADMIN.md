@@ -488,6 +488,12 @@ cd backend && ./mvnw verify -Dit.test='PlatformControlCenterIT,SubscriptionIT' -
 cd frontend && npx playwright test e2e/billing.spec.ts
 ```
 
+**Who may do what** is written down in [AUTHORIZATION_MATRIX.md](AUTHORIZATION_MATRIX.md): each built-in role's
+permissions, every Control Center endpoint's check, and every database function the application may call, with who
+gets past each. `AuthorizationMatrixIT` works it out from the running application and fails when it differs, so a
+change to anyone's access is made in that file on purpose. When it fails, compare `backend/target/AUTHORIZATION_MATRIX.md`
+with it and copy it over if the change is meant.
+
 ## Billing operations
 
 ### Subscription lifecycle

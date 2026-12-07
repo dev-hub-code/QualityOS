@@ -301,6 +301,10 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V48** adds the index `ix_audit_logs_user_time` on `audit_logs (user_id, occurred_at DESC)`, for each operator's last
+action, and replaces `platform_operators()` with `platform_operator_page(search, state, limit, offset)`, which also
+returns how many match and whether the reader is a Super Admin.
+
 **V47** adds what a GST return needs: `tenants.state_code`, the state of an organisation without a GSTIN; the table
 `billing_number_series` and the function `billing_number(prefix)`, which number invoices and credit notes in one
 series for the platform each financial year; a read policy `credit_note_scan` for the platform's own functions, as

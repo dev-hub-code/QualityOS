@@ -37,6 +37,7 @@ test("a Super Admin invites someone to Support, gives them a second role, and re
   await expect(colleague).toHaveURL(/\/platform\/overview$/);
 
   await page.reload();
+  await page.getByLabel("Name or email").fill(email);
   await row.getByRole("button", { name: "Change roles" }).click();
   await expect(dialog.getByRole("checkbox", { name: "Support Manager" })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "Senior Data Scientist" }).click();

@@ -406,8 +406,8 @@ class ControlCenterOrganisationIT extends AbstractIntegrationTest {
         refused(give(root, session, "SUPER_ADMIN", "DEPARTMENT"), "limited");
         give(root, session, viewing, "GALAXY").andExpect(status().isBadRequest());
         give(root, session, viewing, "DEPARTMENT").andExpect(status().isNoContent());
-        as(root, get(PLATFORM + "/operators"))
-                .andExpect(jsonPath("$.data[?(@.userId=='" + session.userId() + "')].scopes[0]").value(contains("DEPARTMENT")));
+        as(root, get(PLATFORM + "/operators?q=" + session.email()))
+                .andExpect(jsonPath("$.data.items[?(@.userId=='" + session.userId() + "')].scopes[0]").value(contains("DEPARTMENT")));
         // Widening is a change, so it is not one's own to make.
         give(root, session, viewing, "ORGANISATION").andExpect(status().isNoContent());
         refused(give(root, root, "SUPER_ADMIN", "DEPARTMENT"), "own roles");

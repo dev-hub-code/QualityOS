@@ -1166,6 +1166,7 @@ an approved supplier's name, legal name or GSTIN needs approval again.
 | `POST /platform/invitations` | Invites `email` to `role` (its code), with a `reason`. Needs the password again |
 | `POST /platform/invitations/{id}/resend` | A new link. The old one stops working. Needs the password again |
 | `POST /platform/invitations/{id}/revoke` | Withdraws it |
+| `GET /platform/operators?q=&state=&page=0&size=25` | `PLATFORM_AUDIT_VIEW`. `q` narrows by name or email, `state` is `ACTIVE` or `INACTIVE`; `size` at most 100. Active first, then by email. Returns `total`, `viewerSuperAdmin` and `items` |
 | `POST /platform/operators/{userId}/second-factor/reset` | A Super Admin or Security resets a lost authenticator, with a reason. `422` when Security names a Super Admin or themselves |
 
 ## Master data

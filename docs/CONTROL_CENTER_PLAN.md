@@ -6,7 +6,7 @@ built: slice 4 is complete. Slice 5 closes the control gaps found after it: 5a (
 audit log searched and exported) and 5d (V45, refunds above a limit and changes to plans in use approved by a second
 person) are built. Slice 6 closes the gaps found on 7 December 2026: 6a (V46, closing an organisation, exporting all
 it holds and erasing it 90 days later) and 6b (V47, a month's GSTR-1 files, the state of a buyer without a GSTIN, and
-one platform-wide invoice number series) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
+one platform-wide invoice number series) and 6c (V48, the Operators page searched and paged on the server) are built.** The owner accepted the recommendations below on 1 December 2026. It answers section 15 of the owner's brief of 1 December 2026. Facts about the
 present system were checked in the code and in a running database at V18. "Today" means branch
 `feature/platform-team-roles`, whose V18 is not in `dev`.
 
@@ -456,6 +456,15 @@ is separate and protected.
 - **Board:** the Tasks page shows one workflow as a board, a column for each state. A card moves by dragging or with its
   menu, through the same checks, and a move needing a note or an approval asks for it first. Finished tasks stay for a
   fortnight; at most 300 cards, the list carrying the rest.
+
+## As built in 6c
+
+- **Operators, quick again.** Each operator's last action was found by reading the whole audit log once for every
+  operator: with about 1,300 operators and 38,000 entries the page took over five seconds, and end-to-end tests timed
+  out. An index on who acted and when (`ix_audit_logs_user_time`) takes that query from 5.7 seconds to 7 ms.
+- **Searched and paged on the server.** The page asks for 25 at a time, active first and then by email, narrowed by a
+  name or email and by active or deactivated, and says which of how many it shows. Whether the reader is a Super Admin,
+  which decides whose authenticator they may reset, comes with the page instead of being found in the whole list.
 
 ## As built in 6b
 

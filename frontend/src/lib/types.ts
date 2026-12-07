@@ -1958,6 +1958,13 @@ export interface OperatorInvitation {
   expiresAt: string;
 }
 
+/** A page of operators, how many match in all, and whether whoever asked is a Super Admin. */
+export interface OperatorList {
+  total: number;
+  viewerSuperAdmin: boolean;
+  items: PlatformOperator[];
+}
+
 export interface PlatformOperator {
   userId: string;
   email: string;

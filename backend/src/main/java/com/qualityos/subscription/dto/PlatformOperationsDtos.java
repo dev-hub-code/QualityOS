@@ -48,6 +48,10 @@ public final class PlatformOperationsDtos {
             boolean superAdmin, Instant addedAt, Instant deactivatedAt, String addedBy, Instant lastActivity, String secondFactor) {
     }
 
+    /** A page of operators, how many match in all, and whether whoever asked is a Super Admin. */
+    public record OperatorList(int total, boolean viewerSuperAdmin, List<Operator> items) {
+    }
+
     public record ResetSecondFactorRequest(@NotBlank @Size(max = 500) String reason) {
     }
 

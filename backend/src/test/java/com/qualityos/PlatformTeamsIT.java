@@ -200,7 +200,7 @@ class PlatformTeamsIT extends AbstractIntegrationTest {
                 Set.of(ROOT, ANALYTICS, AUDIT));
         calls.put("SELECT count(*) FROM platform_support_tickets(NULL, NULL, 1, 0)",
                 Set.of(ROOT, SUPPORT, AUDIT));
-        calls.put("SELECT count(*) FROM platform_operators()",
+        calls.put("SELECT count(*) FROM platform_operator_page(NULL, NULL, 1, 0)",
                 Set.of(ROOT, SECURITY, AUDIT));
         calls.put("SELECT platform_trial_summary('UTC')",
                 Set.of(ROOT, SUPPORT, SALES, FINANCE, AUDIT));

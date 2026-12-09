@@ -301,6 +301,17 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V53** makes figures agree wherever they are shown. The Customers dataset counts payments and sign-ups by India's
+months, not the session's (the servers run in UTC). The dashboard's churn rate counts only cancellations by those paying
+when the period began. ARR is twelve times the rounded MRR. It changes each function as it stands, failing if the change
+does not apply once.
+
+**V52** keeps an employee's record, access, roles and work in step. Pending leave moves to the new manager when the
+manager changes (`trg_cc_employee_leave_follows`), and HR decides a request whose approver can no longer act
+(`leave_decides`). Leaving cancels the leaver's pending leave and approved leave after their last day, and ends their
+roles; those who left earlier have their roles ended as of the day they left. Open work and hand-over include
+`ARTICLE` (help articles they look after) and `CUSTOMER_FOLLOW_UP`.
+
 **V51** comes from the authorization audit. `organisation_export_allowed`, `incident_visible` and `hr_file_readable`
 answer false, not NULL, when what they compare is missing, so a check written `IF NOT ...` cannot be passed for want
 of an answer. `security_people` works out who may own security work once per call rather than once per employee

@@ -114,7 +114,7 @@ public final class OrganisationDtos {
     }
 
     public record HandOverRequest(
-            @NotBlank @Pattern(regexp = "TASK|TICKET|LEAD|DEAL|VULNERABILITY|INCIDENT|OPENING|INTERVIEW|ESCALATION")
+            @NotBlank @Pattern(regexp = "TASK|TICKET|LEAD|DEAL|VULNERABILITY|INCIDENT|OPENING|INTERVIEW|ESCALATION|ARTICLE|CUSTOMER_FOLLOW_UP")
             String kind,
             @NotNull UUID toEmployeeId,
             @NotBlank @Size(max = 500) String reason) {

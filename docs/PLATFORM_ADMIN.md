@@ -192,6 +192,8 @@ The database holds these rules, whatever the application does:
 - A privileged role is held only once **a second Super Admin approves** it: not whoever gave it, and not whoever it is
   for. Until then they do not hold it, so someone moved into one, or invited into one, may hold no role for a while. Ask
   another Super Admin to look under **Approvals**.
+- A role somebody holds cannot be given an access-control permission, even by a Super Admin: they would have it with
+  nobody else approving. Make a new role with it and give that, which waits for a second Super Admin.
 - Every privileged role but Super Admin is held for **90 days**. Its holder and the Super Admins are told 14 and 3 days
   before it ends. To keep it, renew it under **Privileged roles** on the Roles page; another Super Admin approves.
 - A role given to someone ends rather than disappears, so who could do what on a day can be answered.
@@ -394,6 +396,13 @@ for a second person: another Billing Admin or a Super Admin. Whoever asked sees 
 organisation's page or the Plans page, with a link to its approval. Approving it asks for your password and carries it
 out at once. If it can no longer be done, for instance because someone changed the plan meanwhile, whoever asked is
 told why. A Super Admin changes the limit with **Change the refund limit**, giving a reason.
+
+It is carried out even if the application stops at the wrong moment, and only once. Whoever runs it holds it for ten
+minutes, and the step that changes the records notes what it made in the same transaction. If the application stops
+after the approval, or part-way through, the `held-actions` job (every five minutes) takes it up again as whoever
+approved it. A credit note or refund already made is not made again: its refund is followed up with Razorpay under its
+own reference. After three attempts that stop part-way, it is marked as not done, whoever asked is told, and the System
+records it in the audit log. `HeldActionRecoveryIT` stops it at each point.
 
 ## Control Center audit
 

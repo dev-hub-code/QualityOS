@@ -172,6 +172,43 @@ class AuthFlowIT extends AbstractIntegrationTest {
         refresh(successor).andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Several refreshes with one token at the same moment, as tabs waking together do: each is served, one at a time,
+     * and every successor stays in the one session, so that replaying the old token later still ends all of them.
+     */
+    @Test
+    void simultaneousRefreshesStayInOneSessionThatEndsAsOne() throws Exception {
+        Session session = register();
+        int at = 6;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(at);
+        List<java.util.concurrent.Future<String>> answers = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < at; i++) {
+                answers.add(pool.submit(() -> {
+                    start.await();
+                    return refresh(session.refreshToken()).andReturn().getResponse().getContentAsString();
+                }));
+            }
+            start.countDown();
+            List<String> successors = new java.util.ArrayList<>();
+            for (java.util.concurrent.Future<String> answer : answers) {
+                successors.add(JsonPath.read(answer.get(30, java.util.concurrent.TimeUnit.SECONDS), "$.data.refreshToken"));
+            }
+            assertThat(successors).doesNotHaveDuplicates().hasSize(at);
+            assertThat(jdbc.queryForObject("SELECT count(DISTINCT family_id) FROM refresh_tokens WHERE user_id = ?",
+                    Long.class, session.userId())).isEqualTo(1L);
+
+            ageConsumedTokens(session.userId());
+            refresh(session.refreshToken()).andExpect(status().isUnauthorized());
+            for (String successor : successors) {
+                refresh(successor).andExpect(status().isUnauthorized());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test
     void repeatingATokenWithinTheLeewayIsAToleratedRace() throws Exception {
         Session session = register();

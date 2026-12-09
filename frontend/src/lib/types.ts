@@ -4723,7 +4723,18 @@ export interface PerformanceScorecard {
 
 /** Something still with an employee, to hand over before they leave. */
 export interface OpenWork {
-  kind: "TASK" | "TICKET" | "LEAD" | "DEAL" | "VULNERABILITY" | "INCIDENT" | "OPENING" | "INTERVIEW" | "ESCALATION";
+  kind:
+    | "TASK"
+    | "TICKET"
+    | "LEAD"
+    | "DEAL"
+    | "VULNERABILITY"
+    | "INCIDENT"
+    | "OPENING"
+    | "INTERVIEW"
+    | "ESCALATION"
+    | "ARTICLE"
+    | "CUSTOMER_FOLLOW_UP";
   id: string;
   number: string | null;
   title: string | null;

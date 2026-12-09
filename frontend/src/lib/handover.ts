@@ -10,6 +10,8 @@ export const WORK_KIND_LABEL: Record<OpenWork["kind"], string> = {
   OPENING: "Openings they hire for",
   INTERVIEW: "Interviews to give",
   ESCALATION: "Escalations waiting on them",
+  ARTICLE: "Help articles they look after",
+  CUSTOMER_FOLLOW_UP: "Customers they follow up",
 };
 
 /** Who may take each kind over, said before choosing. */
@@ -19,6 +21,8 @@ export const WORK_KIND_TAKER: Partial<Record<OpenWork["kind"], string>> = {
   DEAL: "someone in sales",
   VULNERABILITY: "someone in security",
   INCIDENT: "someone in security",
+  ARTICLE: "someone who works on support",
+  CUSTOMER_FOLLOW_UP: "someone who may see customers",
 };
 
 /** Open work grouped by kind, in the order the labels are listed. */

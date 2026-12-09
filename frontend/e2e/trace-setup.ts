@@ -1,5 +1,5 @@
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { apiCaller, approveSupplierAlone, PASSWORD, signUp, unique } from "./helpers";
+import { apiCaller, approveSupplierAlone, indiaDate, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 
 export async function step(who: Page, button: string, fill: (dialog: Locator) => Promise<unknown>) {
@@ -13,7 +13,7 @@ export async function step(who: Page, button: string, fill: (dialog: Locator) =>
 /** A released lot, a product, a customer and a published final-inspection template, through the API. */
 export async function prepare(page: Page) {
   const call = apiCaller(page);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
   const units: { id: string; code: string }[] = await call("GET", "/units");
   const uomId = units.find((unit) => unit.code === "PCS")?.id;
   const facility = await call("POST", "/facilities", { code: "PUNE", name: "Pune Plant" });
@@ -41,7 +41,7 @@ export async function prepare(page: Page) {
 /** A published template measuring a shaft's diameter, through the API. */
 export async function publishTemplate(page: Page, code: string, name: string, inspectionType: string) {
   const call = apiCaller(page);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
   const created = await call("POST", "/inspection-templates", { code, name, inspectionType });
   const template = created.template.id;
   const draft = created.versions[0].id;
@@ -103,7 +103,7 @@ export async function dispatchedBatch(page: Page, browser: Browser, serialNumber
   await boss("POST", `/inspections/${inspection.id}/disposition`, { disposition: "ACCEPT" });
   await owner("POST", "/dispatches", {
     customerId: customers[0].id,
-    dispatchedOn: new Date().toISOString().slice(0, 10),
+    dispatchedOn: indiaDate(),
     items: split
       ? [
           { productionBatchId: batchId, quantity: "5", serialNumbers: [] },

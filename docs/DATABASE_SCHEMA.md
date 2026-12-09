@@ -301,6 +301,31 @@ their own) and `attendance` (one row per person and day, India time). `roles` ga
 Recruiter and Recruiting Manager. Adds `CC_HR_RECORD_VIEW`, `CC_HR_RECORD_MANAGE`, `CC_HR_PAY_MANAGE`, `CC_LEAVE_MANAGE`,
 `CC_ATTENDANCE_MANAGE` and `CC_HR_ROLE_ASSIGN`, and two notification types. Nothing existing changes shape.
 
+**V55** refuses to add a privileged permission to a role that anyone holds (`role_change` answers `HELD_PRIVILEGED`), so
+editing a held role cannot get round the second Super Admin that giving a privileged role needs.
+
+**V54** makes approved held actions durable. `held_actions` gains `attempts`, `claimed_until` (a ten-minute claim) and
+`done_ref` (what the action made, written in the same transaction as the change). `held_action_claim` replaces
+`held_action_approved`, and `held_action_begin` and `held_action_made` bracket the change. `held_actions_due`, for the
+`held-actions` job, marks an action that stopped part-way three times as failed (told to whoever asked, recorded as the
+System), then lists what nobody has claimed, with the approver to run it as.
+
+**V53** makes figures agree wherever they are shown. The Customers dataset counts payments and sign-ups by India's
+months, not the session's (the servers run in UTC). The dashboard's churn rate counts only cancellations by those paying
+when the period began. ARR is twelve times the rounded MRR. It changes each function as it stands, failing if the change
+does not apply once.
+
+**V52** keeps an employee's record, access, roles and work in step. Pending leave moves to the new manager when the
+manager changes (`trg_cc_employee_leave_follows`), and HR decides a request whose approver can no longer act
+(`leave_decides`). Leaving cancels the leaver's pending leave and approved leave after their last day, and ends their
+roles; those who left earlier have their roles ended as of the day they left. Open work and hand-over include
+`ARTICLE` (help articles they look after) and `CUSTOMER_FOLLOW_UP`.
+
+**V51** comes from the authorization audit. `organisation_export_allowed`, `incident_visible` and `hr_file_readable`
+answer false, not NULL, when what they compare is missing, so a check written `IF NOT ...` cannot be passed for want
+of an answer. `security_people` works out who may own security work once per call rather than once per employee
+(1.9 s to 74 ms with 1,700 employees).
+
 **V50** adds customers' ratings of resolved support requests: `control_center.ticket_ratings` (1 to 5, a comment, who
 rated and when; it goes with the ticket); the notification type `TICKET_POOR_RATING`; Support's measure `SATISFIED`;
 the Support dataset's columns `rating` and `ratingComment`; the functions `customer_support_rating`,

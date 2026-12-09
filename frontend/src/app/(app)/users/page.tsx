@@ -18,6 +18,7 @@ import { ApiError, api, type PageResponse } from "@/lib/api";
 import { inviteSchema, type InviteValues } from "@/lib/schemas";
 import type { Invitation, Member, Role } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { refreshAfterChange } from "@/lib/refresh";
 
 function RolePicker({
   roles,
@@ -75,7 +76,7 @@ function AddMemberDialog({ roles, onClose }: { roles: Role[]; onClose: () => voi
     setFormError("");
     try {
       await api.post("/invitations", { email: values.email, roleIds: [...selected] });
-      await queryClient.invalidateQueries({ queryKey: ["invitations"] });
+      await refreshAfterChange(queryClient, { queryKey: ["invitations"] });
       onClose();
     } catch (error) {
       setFormError(applyServerErrors(error, setError));
@@ -117,7 +118,7 @@ function FacilitiesDialog({ member, onClose }: { member: Member; onClose: () => 
   async function save() {
     try {
       await api.put(`/users/${member.membershipId}/facilities`, { facilityIds: [...selected] });
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      await refreshAfterChange(queryClient, { queryKey: ["users"] });
       onClose();
     } catch (error) {
       setFormError(error instanceof ApiError ? error.message : "Could not save.");
@@ -166,7 +167,7 @@ function ResetSecondFactorDialog({ member, onClose }: { member: Member; onClose:
   const reset = useMutation({
     mutationFn: () => api.post(`/users/${member.membershipId}/second-factor/reset`, { password }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      await refreshAfterChange(queryClient, { queryKey: ["users"] });
       onClose();
     },
   });
@@ -220,7 +221,7 @@ function EditRolesDialog({
   const save = useMutation({
     mutationFn: () => api.put(`/users/${member.membershipId}/roles`, { roleIds: [...selected] }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      await refreshAfterChange(queryClient, { queryKey: ["users"] });
       onClose();
     },
   });
@@ -251,7 +252,7 @@ function PendingInvitations() {
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "resend" | "revoke" }) =>
       api.post(`/invitations/${id}/${action}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["invitations"] }),
+    onSuccess: () => refreshAfterChange(queryClient, { queryKey: ["invitations"] }),
   });
   if (!invitations.data?.length) return null;
   return (
@@ -314,7 +315,7 @@ export default function UsersPage() {
   const setActive = useMutation({
     mutationFn: ({ member, active }: { member: Member; active: boolean }) =>
       api.post(`/users/${member.membershipId}/${active ? "activate" : "deactivate"}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+    onSuccess: () => refreshAfterChange(queryClient, { queryKey: ["users"] }),
   });
 
   if (users.error instanceof ApiError && users.error.status === 403) {

@@ -11,6 +11,7 @@ import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { FACILITY_FIELDS } from "@/lib/record-fields";
 import type { Facility } from "@/lib/types";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const column = createColumnHelper<Facility>();
 const columns = [
@@ -46,7 +47,7 @@ export default function FacilitiesPage() {
           onClose={() => setAdding(false)}
           onSubmit={async (values) => {
             await api.post("/facilities", values);
-            await queryClient.invalidateQueries({ queryKey: ["/facilities"] });
+            await refreshAfterChange(queryClient, { queryKey: ["/facilities"] });
           }}
         />
       )}

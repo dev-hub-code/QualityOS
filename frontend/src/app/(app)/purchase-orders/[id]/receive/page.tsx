@@ -17,6 +17,7 @@ import { receiptSchema, type ReceiptValues } from "@/lib/schemas";
 import type { PurchaseOrder, PurchaseOrderItem, Receipt } from "@/lib/types";
 import { today } from "@/lib/dates";
 import { useMe } from "@/hooks/use-me";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const SELECT_CLASS = "h-9 w-full rounded-xl border border-input bg-white/70 px-2 text-sm";
 
@@ -65,7 +66,7 @@ function ReceiptForm({ order }: { order: PurchaseOrder }) {
         // A blank expiry is left to the material's shelf life.
         items: values.items.map((item) => ({ ...item, expiryDate: item.expiryDate || null, uomId: item.uomId || null })),
       });
-      await queryClient.invalidateQueries();
+      await refreshAfterChange(queryClient);
       router.push(`/material-receipts/${receipt.id}`);
     } catch (error) {
       setFormError(applyServerErrors(error, setError));

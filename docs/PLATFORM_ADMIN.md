@@ -192,6 +192,8 @@ The database holds these rules, whatever the application does:
 - A privileged role is held only once **a second Super Admin approves** it: not whoever gave it, and not whoever it is
   for. Until then they do not hold it, so someone moved into one, or invited into one, may hold no role for a while. Ask
   another Super Admin to look under **Approvals**.
+- A role somebody holds cannot be given an access-control permission, even by a Super Admin: they would have it with
+  nobody else approving. Make a new role with it and give that, which waits for a second Super Admin.
 - Every privileged role but Super Admin is held for **90 days**. Its holder and the Super Admins are told 14 and 3 days
   before it ends. To keep it, renew it under **Privileged roles** on the Roles page; another Super Admin approves.
 - A role given to someone ends rather than disappears, so who could do what on a day can be answered.
@@ -209,10 +211,14 @@ when they are moved. To record that an operator has left, deactivate them first.
 A role with few permissions may be listed in a menu whose pages also call for others. The page then says so.
 
 **When someone leaves**, their page shows **Open work** to whoever manages them: tasks, tickets, leads, deals,
-vulnerabilities, incidents, openings they hire for, interviews and escalations still theirs. Hand each kind to someone
+vulnerabilities, incidents, openings they hire for, interviews, escalations, help articles they look after and customers
+they follow up, still theirs. Hand each kind to someone
 else (tickets to support, leads and deals to sales, vulnerabilities and incidents to security) with a reason; they are
 told. Deactivate their Control Center access, give their reports another manager, hand over their work, then mark them
-as left. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-5a).
+as left. Marking them as left cancels their leave still waiting and any approved leave after their last day, and
+ends their roles. Leave waits on whoever manages the person now: when the manager changes, it moves to the new one, and
+HR decides any request whose approver has lost access or left. `ControlCenterEmployeeLifecycleIT` takes one person from
+probation to leaving and checks each of these. See [what was built](CONTROL_CENTER_PLAN.md#as-built-in-5a).
 
 ### Work
 
@@ -391,6 +397,13 @@ organisation's page or the Plans page, with a link to its approval. Approving it
 out at once. If it can no longer be done, for instance because someone changed the plan meanwhile, whoever asked is
 told why. A Super Admin changes the limit with **Change the refund limit**, giving a reason.
 
+It is carried out even if the application stops at the wrong moment, and only once. Whoever runs it holds it for ten
+minutes, and the step that changes the records notes what it made in the same transaction. If the application stops
+after the approval, or part-way through, the `held-actions` job (every five minutes) takes it up again as whoever
+approved it. A credit note or refund already made is not made again: its refund is followed up with Razorpay under its
+own reference. After three attempts that stop part-way, it is marked as not done, whoever asked is told, and the System
+records it in the audit log. `HeldActionRecoveryIT` stops it at each point.
+
 ## Control Center audit
 
 **Control Center audit** shows what was done inside the Control Center: roles given and taken away, people's changes,
@@ -475,7 +488,7 @@ state counts are as of now. Charts group by calendar month, so a short period sh
 | Refunded | Refunds of credit notes that went through in the period, with GST, whenever the payment was. Money sent back from review is left out, as it was never counted as collected |
 | Net collected | Gross collected less refunded. Negative when more went back than came in |
 | Collection rate | Of invoices issued in the period and not void, the share by value that is paid |
-| Churn rate | Subscriptions cancelled in the period, as a share of those paying when it began |
+| Churn rate | Of the organisations paying when the period began, the share whose subscription was cancelled in it. A trial that never paid is not counted |
 | Became paying | Organisations registered that month that have ever paid an invoice |
 
 A rate shows "No data" when there is nothing to measure. Churn counts a cancellation made in the period, even if the
@@ -487,6 +500,12 @@ paid time has not run out. An undone cancellation is not counted.
 cd backend && ./mvnw verify -Dit.test='PlatformControlCenterIT,SubscriptionIT' -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
 cd frontend && npx playwright test e2e/billing.spec.ts
 ```
+
+**Who may do what** is written down in [AUTHORIZATION_MATRIX.md](AUTHORIZATION_MATRIX.md): each built-in role's
+permissions, every Control Center endpoint's check, and every database function the application may call, with who
+gets past each. `AuthorizationMatrixIT` works it out from the running application and fails when it differs, so a
+change to anyone's access is made in that file on purpose. When it fails, compare `backend/target/AUTHORIZATION_MATRIX.md`
+with it and copy it over if the change is meant.
 
 ## Billing operations
 
@@ -582,6 +601,27 @@ All amounts are in Indian rupees, without GST unless stated, and plans can only 
 | Payment collection rate | The same as the dashboard: paid value as a share of invoices issued in the period, leaving out void ones |
 
 A suspended organisation's contract still counts towards MRR until it ends or is cancelled.
+
+**The same figure in more than one place.** `AnalyticsReconciliationIT` checks that these agree:
+
+- MRR and ARR on the dashboard, on Analytics, in its by-plan split, and in the latest month of the chart. ARR is
+  twelve times the MRR shown.
+- Money collected in a month on the dashboard, on Analytics, and in the Customers dataset. Every dataset counts by
+  India's months, whatever the server's time zone.
+- The dashboard's churn rate and Analytics' customer churn, for a period in which a paying organisation cancels. They
+  measure different things: the dashboard counts cancelling, even with paid time left, and Analytics counts no longer
+  paying at the end.
+
+Some figures differ on purpose:
+
+- MRR counts the price agreed, so a promotion code taken off a first invoice does not lower it.
+- An organisation whose renewal is unpaid leaves MRR, and counts as lost, until it pays, even during grace.
+- The Support and Sales datasets put a ticket or deal in the month it was opened. **Performance** counts what happened
+  in the month: resolved, answered, won, lost or rated.
+
+The audit also asked for customer acquisition cost and revenue concentration. Neither is calculated: there is no record
+of sales and marketing spend, and no figure for revenue by customer beyond the Customers dataset, which a report can
+sort.
 
 CSV exports give amounts to the paisa, and negative amounts stay numbers.
 

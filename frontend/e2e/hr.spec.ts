@@ -8,6 +8,17 @@ function reportsTo(personEmail: string, managerEmail: string) {
   execFileSync("docker", ["compose", "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "qualityos", "-c", sql]);
 }
 
+/** A weekday from 2040 on that is not yet a holiday, so a run never collides with one an earlier run kept. */
+function freeHoliday(): string {
+  const sql = `SELECT d::date FROM generate_series('2040-01-01'::date, '2099-12-31'::date, interval '1 day') d
+    WHERE extract(isodow FROM d) < 6
+      AND NOT EXISTS (SELECT 1 FROM control_center.hr_holidays h WHERE h.holiday_on = d::date)
+    ORDER BY random() LIMIT 1`;
+  return execFileSync("docker", ["compose", "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "qualityos", "-tAc", sql])
+    .toString()
+    .trim();
+}
+
 test("an engineer asks for leave, their manager approves it, and the engineer checks in", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const id = unique();
@@ -65,7 +76,8 @@ test("HR keeps leave types and holidays; an engineer only reads them", async ({ 
   await page.goto("/platform/hr-settings");
   await expect(page.getByRole("row", { name: /Casual leave/ })).toContainText("12");
 
-  const day = `20${40 + (Number(id.replace(/\D/g, "").slice(-2)) % 50)}-03-14`;
+  // A weekday far ahead that no earlier run took: two holidays cannot share a day.
+  const day = freeHoliday();
   await page.getByRole("button", { name: "Add holiday" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Day").fill(day);

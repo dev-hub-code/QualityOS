@@ -11,6 +11,11 @@ test("support writes an article, another publishes it, and it helps a customer's
   test.setTimeout(120_000);
   const id = unique();
   const title = `Import a spreadsheet ${id}`;
+  // A ticket is offered its category's 20 most helpful articles; copies of this one left by earlier runs would crowd
+  // out the new one, which has helped nobody yet.
+  sql(`UPDATE control_center.kb_articles a SET retired_at = now(), retired_note = 'Left by an earlier test run'
+       WHERE a.retired_at IS NULL AND EXISTS (SELECT 1 FROM control_center.kb_versions v
+                                             WHERE v.article_id = a.id AND v.title LIKE 'Import a spreadsheet %')`);
   const writerEmail = `kb-writer-${id}@example.com`;
   await signUp(page, writerEmail);
   makePlatformAdmin(writerEmail, true, true, "SUPPORT_ENGINEER");

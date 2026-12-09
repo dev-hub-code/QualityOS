@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, PASSWORD, signUp, unique } from "./helpers";
+import { apiCaller, indiaDate, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 
 test("an action's owner who cannot see CAPAs opens it and reports their action", async ({
@@ -23,7 +23,7 @@ test("an action's owner who cannot see CAPAs opens it and reports their action",
     "/users?size=100",
   );
   const ravi = members.items.find((member) => member.email === email)!.userId;
-  const due = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const due = indiaDate(Date.now() + 14 * 86_400_000);
   const capa = await call("POST", "/capas", {
     title: "Fixture wear",
     problemStatement: "Holes drift after 2,000 parts",

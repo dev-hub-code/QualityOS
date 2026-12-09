@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, signUp, unique } from "./helpers";
+import { apiCaller, indiaDate, signUp, unique } from "./helpers";
 import { makePlatformAdmin } from "./operators";
 
 test("a credit note above the refund limit waits for a second person, then is issued", async ({
@@ -35,7 +35,7 @@ test("a credit note above the refund limit waits for a second person, then is is
     amount: "35400.00",
     failed: false,
     method: "UPI",
-    paidOn: new Date().toISOString().slice(0, 10),
+    paidOn: indiaDate(),
     notes: "Checked",
   });
 
@@ -53,7 +53,7 @@ test("a credit note above the refund limit waits for a second person, then is is
     .fill(`BANK-${unique()}`);
   await page
     .getByLabel("Date of the bank transfer")
-    .fill(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
+    .fill(indiaDate(Date.now() - 86_400_000));
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(held).toContainText("Waiting for approval");

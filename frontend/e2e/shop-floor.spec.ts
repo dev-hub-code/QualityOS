@@ -1,8 +1,8 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCaller, signUp } from "./helpers";
+import { apiCaller, indiaDate, signUp } from "./helpers";
 import { step } from "./trace-setup";
 
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const day = (offset: number) => indiaDate(Date.now() + offset * 86_400_000);
 
 /**
  * Manufacturing phase 4, from the shop-floor screens: an operation started on a machine, quantities reported and

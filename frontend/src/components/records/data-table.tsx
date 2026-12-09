@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type PageResponse } from "@/lib/api";
+import { refreshAfterChange } from "@/lib/refresh";
 
 interface DataTableProps<T> {
   /** Also the query key, so that a mutation can invalidate the list. */
@@ -50,7 +51,7 @@ export function DataTable<T>({ path, columns, searchLabel, emptyMessage, filter,
     setRestoreError(null);
     try {
       await api.post(`${path}/${id}/restore`);
-      await queryClient.invalidateQueries({ queryKey: [path] });
+      await refreshAfterChange(queryClient, { queryKey: [path] });
     } catch (failure) {
       setRestoreError(failure instanceof Error ? failure.message : "It could not be restored.");
     }

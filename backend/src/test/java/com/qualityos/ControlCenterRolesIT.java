@@ -209,6 +209,26 @@ class ControlCenterRolesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void aRoleSomeoneHoldsCannotBeMadePrivilegedWithoutASecondSuperAdmin() throws Exception {
+        String code = role("PLATFORM_SUPPORT_VIEW");
+        Session holder = operator(code);
+        // More of what is not privileged: as before.
+        changeRole(root, code, List.of("PLATFORM_SUPPORT_VIEW", "PLATFORM_PLAN_VIEW"), true).andExpect(status().isOk());
+        // An access-control permission would reach its holder with nobody else approving: refused, even to a Super Admin.
+        changeRole(root, code, List.of("PLATFORM_SUPPORT_VIEW", "PLATFORM_PLAN_VIEW", "CC_ROLE_MANAGE"), true)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString("another Super Admin")));
+        assertThat((List<String>) roleAsSeenBy(root, code).get("permissions"))
+                .containsExactlyInAnyOrder("PLATFORM_PLAN_VIEW", "PLATFORM_SUPPORT_VIEW");
+        assertThat(answer(holder, CC + "/roles")).isEqualTo(403);
+        // Once nobody holds it, a Super Admin may; giving it then waits for another Super Admin.
+        asDatabaseSuperuser().update("UPDATE control_center.employee_roles SET ended_at = now() WHERE ended_at IS NULL "
+                + "AND role_id = (SELECT id FROM control_center.roles WHERE code = ?)", code);
+        changeRole(root, code, List.of("PLATFORM_SUPPORT_VIEW", "CC_ROLE_MANAGE"), true).andExpect(status().isOk());
+    }
+
+    @Test
     void theRoleEditorsRulesHoldAgainstTheApi() throws Exception {
         String managers = role("CC_ROLE_VIEW", "CC_ROLE_MANAGE", "PLATFORM_SUPPORT_VIEW");
         Session manager = operator(managers);

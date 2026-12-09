@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { usePermission } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { NotificationPreference } from "@/lib/types";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const LABELS: Record<string, string> = {
   MATERIAL_AWAITING_INSPECTION: "Received material is waiting for inspection",
@@ -90,7 +91,7 @@ export function NotificationPreferences() {
   const update = useMutation({
     mutationFn: (preference: NotificationPreference) =>
       api.put(PATH, preference),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [PATH] }),
+    onSettled: () => refreshAfterChange(queryClient, { queryKey: [PATH] }),
   });
   return (
     <section className="space-y-3">

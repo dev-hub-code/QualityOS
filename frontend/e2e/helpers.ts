@@ -102,3 +102,11 @@ export async function approveSupplierAlone(page: Page, supplierId: string) {
   expect(approved?.status, "supplier approved").toBe("APPROVED");
   await setSinglePersonReview(page, false);
 }
+
+/**
+ * A day as the server counts it, in India, as YYYY-MM-DD: now by default, or a moment given in milliseconds. The UTC
+ * date is a day behind from midnight to 05:30 in India, so a date made with toISOString starts an order "yesterday".
+ */
+export function indiaDate(at: number = Date.now()): string {
+  return new Date(at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCaller, signUp } from "./helpers";
+import { apiCaller, indiaDate, signUp } from "./helpers";
 import { prepare, step } from "./trace-setup";
 
 test("part of a lot is sent to another plant and received there as a lot of its own", async ({
@@ -8,7 +8,7 @@ test("part of a lot is sent to another plant and received there as a lot of its 
   await signUp(page);
   await prepare(page);
   const call = apiCaller(page);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
   await call("POST", "/facilities", { code: "CHAKAN", name: "Chakan Plant" });
   const lots: { itemId: string; internalBatch: string }[] = await call(
     "GET",

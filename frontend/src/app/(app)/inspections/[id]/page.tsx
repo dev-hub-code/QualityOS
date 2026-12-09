@@ -53,6 +53,7 @@ import type {
 } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatDateTime } from "@/lib/dates";
+import { refreshAfterChange } from "@/lib/refresh";
 
 /** The lot's plan in words: one sample, or under double sampling the first and then both together. */
 function planText(specification: Inspection["specification"]): string {
@@ -630,7 +631,7 @@ export default function InspectionPage() {
             fields={[{ name: "reason", label: "Reason", type: "textarea", required: true }]}
             onClose={() => setCancelling(false)}
             onSubmit={(values) =>
-              api.post(`${path}/cancel`, { reason: values.reason }).then(() => queryClient.invalidateQueries())
+              api.post(`${path}/cancel`, { reason: values.reason }).then(() => refreshAfterChange(queryClient))
             }
           />
         )}

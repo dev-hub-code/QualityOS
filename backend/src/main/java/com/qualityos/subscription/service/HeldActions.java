@@ -6,6 +6,7 @@ import com.qualityos.common.exception.ConflictException;
 import com.qualityos.common.exception.QualityOsException;
 import com.qualityos.common.exception.ErrorCode;
 import com.qualityos.common.event.ApprovalDecided;
+import com.qualityos.common.tenant.TenantContext;
 import com.qualityos.subscription.dto.SubscriptionDtos.CreditNoteRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.ReasonRequest;
 import com.qualityos.subscription.dto.SubscriptionDtos.RefundRequest;
@@ -25,8 +26,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Refunds, credit notes and plan changes held for a second person. Once approved, the approver's own request carries
- * the action out, as they would have; if it can no longer be done, whoever asked is told why.
+ * Refunds, credit notes, plan changes and closings held for a second person. Once approved, the approver's own request
+ * carries the action out, as they would have; if it can no longer be done, whoever asked is told why. Should the
+ * application stop before it is done, the held-actions job takes it up again as the approver, and each action makes its
+ * change only once however often it is run.
  */
 @Service
 public class HeldActions {
@@ -92,10 +95,40 @@ public class HeldActions {
     /** Carries out what an approval held back, once it is approved, as whoever approved it. */
     @EventListener
     public void onDecided(ApprovalDecided decided) {
+        carryOut(decided.requestId());
+    }
+
+    private static final int DUE_AT_ONCE = 20;
+
+    private record Due(UUID request, UUID approver) {
+    }
+
+    /**
+     * For the held-actions job: approved actions nobody is carrying out, because the application stopped first or a
+     * runner's claim ran out, each carried out as whoever approved it. Returns how many requests it took up.
+     */
+    public int carryOutDue() {
+        List<Due> due = tx.execute(status -> jdbc.query("SELECT * FROM control_center.held_actions_due(?)",
+                (rows, row) -> new Due(rows.getObject("request_id", UUID.class), rows.getObject("user_id", UUID.class)),
+                DUE_AT_ONCE));
+        int taken = 0;
+        for (Due action : due) {
+            try {
+                TenantContext.runAs(null, action.approver(), () -> carryOut(action.request()));
+                taken++;
+            } catch (RuntimeException failure) {
+                // Left claimed: tried again once the claim runs out, and given up on after three tries.
+                log.warn("Approved action of request {} could not be carried out yet", action.request(), failure);
+            }
+        }
+        return taken;
+    }
+
+    private void carryOut(UUID request) {
         List<Approved> approved = tx.execute(status -> jdbc.query(
-                "SELECT * FROM control_center.held_action_approved(?)", (rows, row) -> new Approved(
+                "SELECT * FROM control_center.held_action_claim(?)", (rows, row) -> new Approved(
                         rows.getObject("id", UUID.class), rows.getString("kind"), rows.getObject("tenant_id", UUID.class),
-                        rows.getObject("subject_id", UUID.class), rows.getString("payload")), decided.requestId()));
+                        rows.getObject("subject_id", UUID.class), rows.getString("payload")), request));
         for (Approved action : approved) {
             String result;
             boolean done;
@@ -120,13 +153,13 @@ public class HeldActions {
     private String run(Approved action) {
         return switch (action.kind()) {
             case "CREDIT_NOTE" -> "Issued credit note " + platform.issueCreditNoteNow(action.tenant(), action.subject(),
-                    json.readValue(action.payload(), CreditNoteRequest.class)).creditNoteNumber();
+                    json.readValue(action.payload(), CreditNoteRequest.class), action.id()).creditNoteNumber();
             case "REFUND_PAYMENT" -> "Refund " + platform.refundUnappliedNow(action.tenant(), action.subject(),
-                    json.readValue(action.payload(), RefundRequest.class)).status().toLowerCase();
+                    json.readValue(action.payload(), RefundRequest.class), action.id()).status().toLowerCase();
             case "PLAN_SAVE" -> "Saved " + platform.savePlanNow(action.subject(),
-                    json.readValue(action.payload(), SavePlanRequest.class)).name();
+                    json.readValue(action.payload(), SavePlanRequest.class), action.id()).name();
             case "ORG_CLOSE" -> platform.closeOrganisationNow(action.tenant(),
-                    json.readValue(action.payload(), ReasonRequest.class));
+                    json.readValue(action.payload(), ReasonRequest.class), action.id());
             default -> throw new IllegalStateException("Unknown held action " + action.kind());
         };
     }

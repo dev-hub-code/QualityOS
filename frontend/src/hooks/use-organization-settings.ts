@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { OrganizationSettings } from "@/lib/types";
+import { refreshAfterChange } from "@/lib/refresh";
 
 export const ORGANIZATION_SETTINGS_PATH = "/organizations/current/settings";
 
@@ -48,7 +49,7 @@ export function useSaveOrganizationSettings() {
       });
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: [ORGANIZATION_SETTINGS_PATH] }),
+      refreshAfterChange(queryClient, { queryKey: [ORGANIZATION_SETTINGS_PATH] }),
   });
 }
 

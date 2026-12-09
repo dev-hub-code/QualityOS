@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiCaller, approveSupplierAlone, confirmAction, signUp } from "./helpers";
+import { apiCaller, approveSupplierAlone, confirmAction, indiaDate, signUp } from "./helpers";
 import { step } from "./trace-setup";
 
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const day = (offset: number) => indiaDate(Date.now() + offset * 86_400_000);
 const card = (page: Page, title: string) => page.locator("[data-slot='card']").filter({ hasText: title });
 
 /** The status a request gets, as the signed-in user, for checks the API caller cannot make. */

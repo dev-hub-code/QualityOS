@@ -27,6 +27,7 @@ import { formatQuantity } from "@/lib/record-form";
 import type { PurchaseOrder, ReceiptSummary } from "@/lib/types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatCalendarDay } from "@/lib/dates";
+import { refreshAfterChange } from "@/lib/refresh";
 
 const column = createColumnHelper<ReceiptSummary>();
 const receiptColumns = [
@@ -104,7 +105,7 @@ export default function PurchaseOrderPage() {
             onSubmit={(values) =>
               api
                 .post(`${path}/cancel`, { reason: values.reason || undefined })
-                .then(() => queryClient.invalidateQueries())
+                .then(() => refreshAfterChange(queryClient))
             }
           />
         )}

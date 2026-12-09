@@ -11,6 +11,7 @@ import { api, ApiError, type PageResponse } from "@/lib/api";
 import { isConnectionLost, NOT_SAVED_OFFLINE } from "@/lib/offline-results";
 import { useRegisterPageTitle } from "@/lib/page-titles";
 import { formatQuantity, type FieldDef, type FieldOption } from "@/lib/record-form";
+import { refreshAfterChange } from "@/lib/refresh";
 import type {
   Assignee,
   DefectCategory,
@@ -90,7 +91,7 @@ export function QueryState({ error }: { error: Error | null }) {
 
 export function useRefresh() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries();
+  return () => refreshAfterChange(queryClient);
 }
 
 /** Runs a mutation, refreshes everything shown, and reports any refusal. */
@@ -100,7 +101,7 @@ export function useAction() {
   const mutation = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
     onMutate: () => setMessage(""),
-    onSuccess: () => queryClient.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(queryClient),
     onError: (error) => setMessage(isConnectionLost(error) ? NOT_SAVED_OFFLINE : error.message),
   });
   return { run: mutation.mutate, pending: mutation.isPending, message, clear: () => setMessage("") };

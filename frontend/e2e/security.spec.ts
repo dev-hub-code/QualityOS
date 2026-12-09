@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { signUp, unique } from "./helpers";
+import { indiaDate, signUp, unique } from "./helpers";
 import { makePlatformAdmin } from "./operators";
 
 function sql(statement: string) {
@@ -66,7 +66,7 @@ test("accepting a vulnerability's risk waits for the security manager", async ({
 
   await page.getByRole("button", { name: "Accept the risk" }).click();
   const risk = page.getByRole("dialog");
-  const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const until = indiaDate(Date.now() + 30 * 86_400_000);
   await risk.getByLabel("Until").fill(until);
   await risk.getByLabel("Why it is safe to wait").fill("No user input reaches it; replaced next sprint.");
   await risk.getByRole("button", { name: "Save" }).click();

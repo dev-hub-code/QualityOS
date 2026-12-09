@@ -5,6 +5,7 @@ import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { api } from "@/lib/api";
+import { refreshAfterChange } from "@/lib/refresh";
 
 /** The stream announces changes at once; the poll only catches up on any it missed. */
 const POLL_MILLIS = 5 * 60_000;
@@ -19,8 +20,8 @@ export function useNotificationStream(enabled: boolean) {
     if (!enabled || typeof EventSource === "undefined") return;
     const source = new EventSource("/api/v1/notifications/stream");
     source.addEventListener("notifications", () => {
-      void queryClient.invalidateQueries({ queryKey: ["/notifications/unread-count"] });
-      void queryClient.invalidateQueries({ queryKey: ["/notifications"] });
+      void refreshAfterChange(queryClient, { queryKey: ["/notifications/unread-count"] });
+      void refreshAfterChange(queryClient, { queryKey: ["/notifications"] });
     });
     return () => source.close();
   }, [enabled, queryClient]);

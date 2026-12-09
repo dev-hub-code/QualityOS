@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, signUp, unique } from "./helpers";
+import { apiCaller, indiaDate, signUp, unique } from "./helpers";
 
 test("an owner reads the organisation's audit log and narrows it", async ({ page }) => {
   await signUp(page);
@@ -40,7 +40,7 @@ test("search finds instruments, products and customers", async ({ page }) => {
   const facility = await call("POST", "/facilities", { code: `I-${unique()}`.slice(0, 20), name: "Gauge Plant" });
   await call("POST", "/instruments", {
     instrumentCode: "GAUGE-42", name: "Bore gauge", category: "Dimensional", facilityId: facility.id,
-    frequencyDays: 180, nextDueOn: new Date().toISOString().slice(0, 10),
+    frequencyDays: 180, nextDueOn: indiaDate(),
   });
   await call("POST", "/customers", { code: "GAUGE-CUST", name: "Gauge Buyers" });
 

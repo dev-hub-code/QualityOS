@@ -117,11 +117,19 @@ public class PlatformService {
         return Held.now(savePlanNow(id, request));
     }
 
-    /** As approved, or when nobody is on the plan. */
+    /** When nobody is on the plan. */
     PlanResponse savePlanNow(UUID id, SavePlanRequest request) {
+        return savePlanNow(id, request, null);
+    }
+
+    /** As approved: once, however often the approved action is run. */
+    PlanResponse savePlanNow(UUID id, SavePlanRequest request, UUID held) {
         return tx.execute(status -> {
             SubscriptionPlan plan = plans.findById(id)
                     .orElseThrow(() -> new ResourceNotFoundException("Plan", id.toString()));
+            if (begun(held) != null) {
+                return SubscriptionService.toResponse(plan);
+            }
             catalogue.requireCurrent(plan, request.version());
             catalogue.requireReasonWhenInUse(plan, request.reason());
             Set<String> offered = featureDefinitions.findAllByOrderByName().stream()
@@ -157,6 +165,7 @@ public class PlatformService {
             plans.saveAndFlush(plan);
             catalogue.remember(plan, request.reason());
             audit.record("PLAN_UPDATED", "SubscriptionPlan", plan.getId(), before, figures(plan, request.reason()));
+            made(held, plan.getId());
             return SubscriptionService.toResponse(plan);
         });
     }
@@ -208,16 +217,49 @@ public class PlatformService {
         return Held.now(issueCreditNoteNow(tenant, invoice, request));
     }
 
-    /** As approved, or within the limit. */
+    /** Within the limit. */
     CreditNoteResponse issueCreditNoteNow(UUID tenant, UUID invoice, CreditNoteRequest request) {
-        CreditNoteResponse note = inside(tenant, "CREDIT_NOTE", request.reason(), () -> refunds.issue(invoice, request));
+        return issueCreditNoteNow(tenant, invoice, request, null);
+    }
+
+    /**
+     * As approved: the credit note is made once, however often the approved action is run. Run again after it was
+     * made, its refund is followed up with Razorpay under its own reference rather than sent again.
+     */
+    CreditNoteResponse issueCreditNoteNow(UUID tenant, UUID invoice, CreditNoteRequest request, UUID held) {
+        UUID[] earlier = new UUID[1];
+        CreditNoteResponse note = inside(tenant, () -> {
+            String made = begun(held);
+            if (made != null) {
+                earlier[0] = UUID.fromString(made);
+                return null;
+            }
+            CreditNoteResponse issued = refunds.issue(invoice, request);
+            audit.record("PLATFORM_ACTION", "Organisation", tenant, null,
+                    Map.of("action", "CREDIT_NOTE", "reason", request.reason()));
+            made(held, issued.id());
+            return issued;
+        });
+        if (note == null) {
+            note = creditNote(tenant, earlier[0]);
+            if (note.refund() != null && "PENDING".equals(note.refund().status())) {
+                UUID refund = note.refund().id();
+                outside(tenant, () -> refunds.reconcile(refund));
+                return creditNote(tenant, note.id());
+            }
+            return note;
+        }
         // Committed first, so the credit note and its refund exist whatever Razorpay answers, or if it never does.
         if (note.refund() != null && "PENDING".equals(note.refund().status())) {
-            outside(tenant, () -> refunds.send(note.refund().id()));
-            return inside(tenant, refunds::list).stream().filter(found -> found.id().equals(note.id()))
-                    .findFirst().orElseThrow();
+            UUID refund = note.refund().id();
+            outside(tenant, () -> refunds.send(refund));
+            return creditNote(tenant, note.id());
         }
         return note;
+    }
+
+    private CreditNoteResponse creditNote(UUID tenant, UUID id) {
+        return inside(tenant, refunds::list).stream().filter(found -> found.id().equals(id)).findFirst().orElseThrow();
     }
 
     public List<CreditNoteResponse> creditNotes(UUID tenant) {
@@ -257,14 +299,36 @@ public class PlatformService {
         return Held.now(refundUnappliedNow(tenant, order, request));
     }
 
-    /** As approved, or within the limit. */
+    /** Within the limit. */
     RefundView refundUnappliedNow(UUID tenant, UUID order, RefundRequest request) {
+        return refundUnappliedNow(tenant, order, request, null);
+    }
+
+    /**
+     * As approved: the refund is made once, however often the approved action is run. Run again after it was made, it
+     * is followed up with Razorpay under its own reference rather than sent again.
+     */
+    RefundView refundUnappliedNow(UUID tenant, UUID order, RefundRequest request, UUID held) {
         outside(tenant, () -> {
             refunds.learnReceived(order);
             return null;
         });
-        RefundView refund = inside(tenant, "REFUND_PAYMENT", request.reason(),
-                () -> refunds.reserveUnapplied(order, request));
+        UUID[] earlier = new UUID[1];
+        RefundView refund = inside(tenant, () -> {
+            String made = begun(held);
+            if (made != null) {
+                earlier[0] = UUID.fromString(made);
+                return null;
+            }
+            RefundView reserved = refunds.reserveUnapplied(order, request);
+            audit.record("PLATFORM_ACTION", "Organisation", tenant, null,
+                    Map.of("action", "REFUND_PAYMENT", "reason", request.reason()));
+            made(held, reserved.id());
+            return reserved;
+        });
+        if (refund == null) {
+            return outside(tenant, () -> refunds.reconcile(earlier[0]));
+        }
         return outside(tenant, () -> refunds.send(refund.id()));
     }
 
@@ -338,10 +402,19 @@ public class PlatformService {
                 + " and erase its data 90 days later", reason);
     }
 
-    /** Carries out an approved closing, as the Super Admin who approved it. */
-    public String closeOrganisationNow(UUID tenant, ReasonRequest request) {
-        closure(tx.execute(status -> jdbc.queryForObject("SELECT control_center.organisation_close(?, ?, NULL, ?)",
-                String.class, tenant, request.reason(), MDC.get(CorrelationIdFilter.MDC_KEY))));
+    /** Carries out an approved closing, as the Super Admin who approved it: once, however often it is run. */
+    public String closeOrganisationNow(UUID tenant, ReasonRequest request, UUID held) {
+        closure(tx.execute(status -> {
+            if (begun(held) != null) {
+                return "OK";
+            }
+            String outcome = jdbc.queryForObject("SELECT control_center.organisation_close(?, ?, NULL, ?)",
+                    String.class, tenant, request.reason(), MDC.get(CorrelationIdFilter.MDC_KEY));
+            if ("OK".equals(outcome)) {
+                made(held, tenant);
+            }
+            return outcome;
+        }));
         return "Closed " + organisationName(tenant) + "; its data is erased in 90 days unless it is reopened";
     }
 
@@ -397,6 +470,23 @@ public class PlatformService {
         }
         String[] made = outcome.split(":");
         return Held.waiting(new Held.Waiting(UUID.fromString(made[1]), UUID.fromString(made[2]), made[3], summary));
+    }
+
+    /**
+     * For an approved held action, in the transaction that changes the records: locks it, and gives what it already
+     * made, or null. Nothing for an action carried out at once.
+     */
+    private String begun(UUID held) {
+        return held == null ? null
+                : jdbc.queryForObject("SELECT control_center.held_action_begin(?)", String.class, held);
+    }
+
+    /** In the same transaction: what the held action made, so that running it again does not make it twice. */
+    private void made(UUID held, UUID what) {
+        if (held != null) {
+            jdbc.queryForObject("SELECT control_center.held_action_made(?, ?)::text", String.class, held,
+                    what.toString());
+        }
     }
 
     private <T> T inside(UUID tenant, String action, String reason, Supplier<T> work) {

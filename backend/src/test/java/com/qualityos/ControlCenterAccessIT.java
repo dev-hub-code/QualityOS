@@ -298,7 +298,7 @@ class ControlCenterAccessIT extends AbstractIntegrationTest {
                 "dataset_readable", "dataset_roles", "dataset_rows", "department_list", "department_save", "discount_limit_list",
                 "discount_limit_save", "employee_change", "employee_create", "employee_get", "employee_hand_over", "employee_history_of",
                 "employee_page", "employee_work_of", "escalate_due", "escalation_acknowledge", "escalation_page", "escalation_rule_list",
-                "escalation_rule_save", "health_reason_label", "held_action_approved", "held_action_ask", "held_action_finish", "held_action_list", "held_action_waiting", "hierarchy", "hr_document_add", "hr_document_get", "hr_document_remove",
+                "escalation_rule_save", "health_reason_label", "held_action_ask", "held_action_begin", "held_action_claim", "held_action_finish", "held_action_list", "held_action_made", "held_action_waiting", "held_actions_due", "hierarchy", "hr_document_add", "hr_document_get", "hr_document_remove",
                 "hr_documents_of", "hr_holiday_add", "hr_holiday_list", "hr_holiday_remove", "hr_pay_save",
                 "hr_record_get", "hr_record_save", "hr_role_set", "hr_roles_of", "incident_activity_of",
                 "incident_change", "incident_get", "incident_note", "incident_page", "incident_report",

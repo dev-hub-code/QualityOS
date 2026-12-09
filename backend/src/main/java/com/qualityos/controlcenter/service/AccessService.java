@@ -245,6 +245,9 @@ public class AccessService {
             case "UNKNOWN_PERMISSION" -> throw new BusinessRuleException("Unknown permission.");
             case "PRIVILEGED" -> throw new QualityOsException(ErrorCode.FORBIDDEN,
                     "Only a Super Admin changes a privileged role, or gives a role access-control permissions.");
+            case "HELD_PRIVILEGED" -> throw new BusinessRuleException("People hold this role, so it cannot be given "
+                    + "access-control permissions: they would have them without another Super Admin's approval. Make a "
+                    + "new role with them and give it instead.");
             case "NOT_SUPER" -> throw new QualityOsException(ErrorCode.FORBIDDEN, "Only a Super Admin does this.");
             case "DECIDED" -> throw new ConflictException("Someone has already kept or removed this. Reload to see it.");
             case "REASON" -> throw new BusinessRuleException("Give a reason.");

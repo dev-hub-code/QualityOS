@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCaller, PASSWORD, signUp, unique, confirmAction } from "./helpers";
+import { apiCaller, confirmAction, indiaDate, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 import { step } from "./trace-setup";
 
@@ -31,7 +31,7 @@ test("an audit runs from checklist to a finding's NCR, a report, and closure by 
   await dialog.getByLabel("Scope").fill("Line 2");
   await dialog.getByLabel("Facility").selectOption({ label: "PUNE – Pune Plant" });
   await dialog.getByLabel("Checklist", { exact: true }).selectOption({ label: "SHOP – Shop floor" });
-  await dialog.getByLabel("Planned for").fill(new Date().toISOString().slice(0, 10));
+  await dialog.getByLabel("Planned for").fill(indiaDate());
   await dialog.getByLabel("Lead auditor").selectOption({ label: "Meera Iyer" });
   await dialog.getByLabel("Repeat every").selectOption({ label: "Year" });
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -111,7 +111,7 @@ test("audit and calibration pages stay closed to other organisations", async ({ 
   const facility = await owner("POST", "/facilities", { code: "PUNE", name: "Pune Plant" });
   const instrument = await owner("POST", "/instruments", {
     instrumentCode: "VC-1", name: "Caliper", category: "Dimensional", facilityId: facility.id,
-    frequencyDays: 180, nextDueOn: new Date().toISOString().slice(0, 10),
+    frequencyDays: 180, nextDueOn: indiaDate(),
   });
 
   const anonymous = await browser.newPage();
@@ -143,7 +143,7 @@ test("a sole member closes their own audit by giving a reason", async ({ page })
     scope: "Everything",
     facilityId: facility.id,
     checklistId: checklist.id,
-    plannedOn: new Date().toISOString().slice(0, 10),
+    plannedOn: indiaDate(),
     leadAuditorId: me.user.id,
   });
   await call("POST", `/audits/${audit.id}/start`);

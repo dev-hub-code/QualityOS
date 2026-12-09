@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCaller, PASSWORD, signUp, unique, confirmAction } from "./helpers";
+import { apiCaller, confirmAction, indiaDate, PASSWORD, signUp, unique } from "./helpers";
 import { acceptInvitation, inviteUser } from "./mail";
 import { dispatchedBatch, prepare, publishTemplate, step } from "./trace-setup";
 
@@ -77,7 +77,7 @@ test("raw material is traced through production and inspection to the customer",
   await page.goto("/dispatches");
   await step(page, "Record dispatch", async (dialog) => {
     await dialog.getByLabel("Customer").selectOption({ label: "TATA – Tata Motors" });
-    await dialog.getByLabel("Date").fill(new Date().toISOString().slice(0, 10));
+    await dialog.getByLabel("Date").fill(indiaDate());
     await dialog.getByRole("button", { name: "Add another batch" }).click();
     await dialog.getByLabel("Released batch 1").selectOption({ index: 1 });
     await dialog.getByLabel("Quantity 1").fill("2");
@@ -173,13 +173,13 @@ test("returned goods stay out of stock until an inspection accepts them", async 
   await page.goto("/dispatches");
   await expect(page.getByRole("button", { name: "Record return" })).toHaveCount(0);
   await step(page, "Confirm shipment", (dialog) =>
-    dialog.getByLabel("Shipped on").fill(new Date().toISOString().slice(0, 10)),
+    dialog.getByLabel("Shipped on").fill(indiaDate()),
   );
   await expect(page.getByRole("button", { name: "Reverse", exact: true })).toHaveCount(0);
   await step(page, "Record return", async (dialog) => {
     await dialog.getByLabel(/^Returned from .* \(up to 10 PCS\)$/).fill("4");
     await dialog.getByLabel("Return reference").fill("RMA-1");
-    await dialog.getByLabel("Date received").fill(new Date().toISOString().slice(0, 10));
+    await dialog.getByLabel("Date received").fill(indiaDate());
     await dialog.getByLabel("Reason for return").fill("Scratched in transit");
     await dialog.getByLabel("Something was wrong with the goods: raise an NCR").check();
   });
@@ -225,7 +225,7 @@ test("an expected return waits for the goods, and the recall report shows what i
 }) => {
   test.setTimeout(90_000);
   const { batchNumber } = await dispatchedBatch(page, browser);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
   const report = `/traceability/${encodeURIComponent(batchNumber)}`;
 
   await page.goto(report);
@@ -259,7 +259,7 @@ test("an expected return waits for the goods, and the recall report shows what i
 test("one return takes goods back from several lines of a dispatch", async ({ page, browser }) => {
   test.setTimeout(90_000);
   await dispatchedBatch(page, browser, [], true);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
 
   await page.goto("/dispatches");
   await step(page, "Confirm shipment", (dialog) => dialog.getByLabel("Shipped on").fill(today));
@@ -290,7 +290,7 @@ test("global search finds dispatches by customer and recalls by reason", async (
   const call = apiCaller(page);
   await call("POST", "/recalls", {
     batchNumbers: [batchNumber],
-    recallDate: new Date().toISOString().slice(0, 10),
+    recallDate: indiaDate(),
     reason: "Hairline cracks in the shaft",
     instructions: "Stop use and return all units",
   });
@@ -319,7 +319,7 @@ test("global search finds dispatches by customer and recalls by reason", async (
 test("a customer's complaint with nothing sent back raises an NCR on the dispatch", async ({ page, browser }) => {
   test.setTimeout(90_000);
   await dispatchedBatch(page, browser);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDate();
 
   await page.goto("/dispatches");
   await step(page, "Confirm shipment", (dialog) => dialog.getByLabel("Shipped on").fill(today));

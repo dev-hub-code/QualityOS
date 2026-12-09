@@ -105,6 +105,28 @@ class AuthorizationMatrixIT extends AbstractIntegrationTest {
             "super_decides", "every approval names the permission that decides it",
             "employee_visible", "stops on an empty employee instead of answering");
 
+    /**
+     * A function that runs with its owner's rights must say where it finds what it names, or a caller's own objects,
+     * found first, would run with those rights; and nobody but the roles it is granted to may call it.
+     */
+    @Test
+    void everyFunctionWithItsOwnersRightsFixesItsSearchPathAndIsNotOpenToEveryone() {
+        List<String> unsafe = asDatabaseSuperuser().queryForList("""
+                SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+                       || CASE WHEN NOT EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, '{}')) c
+                                                WHERE c LIKE 'search_path=%') THEN ' has no fixed search path' ELSE '' END
+                       || CASE WHEN EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+                                            WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')
+                               THEN ' may be called by everyone' ELSE '' END
+                FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE p.prosecdef AND n.nspname IN ('public', 'control_center')
+                  AND (NOT EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, '{}')) c WHERE c LIKE 'search_path=%')
+                       OR EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+                                  WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'))
+                ORDER BY 1""", String.class);
+        assertThat(unsafe).isEmpty();
+    }
+
     @Test
     void noCheckLetsSomeoneThroughForWantOfAnAnswer() {
         Session customer;

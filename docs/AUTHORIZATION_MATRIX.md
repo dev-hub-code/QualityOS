@@ -458,11 +458,14 @@ operator) and **no user**, as a background job runs.
 | `control_center.escalation_rule_list()` | SUPER_ADMIN |
 | `control_center.escalation_rule_save(uuid,bigint,text,uuid,integer,integer,boolean,text,text,text)` | SUPER_ADMIN |
 | `control_center.health_reason_label(text)` | **anyone** |
-| `control_center.held_action_approved(uuid)` | **anyone** |
 | `control_center.held_action_ask(text,uuid,uuid,numeric,jsonb,text,text,text,text)` | SUPER_ADMIN, BILLING_ADMIN (empty arguments stop it first, so not decided here) |
+| `control_center.held_action_begin(uuid)` | SUPER_ADMIN, BILLING_ADMIN (empty arguments stop it first, so not decided here) |
+| `control_center.held_action_claim(uuid)` | **anyone** |
 | `control_center.held_action_finish(uuid,boolean,text)` | SUPER_ADMIN, BILLING_ADMIN |
 | `control_center.held_action_list(uuid)` | SUPER_ADMIN, READ_ONLY_AUDITOR, BILLING_ADMIN, BUSINESS_ADMINISTRATOR |
+| `control_center.held_action_made(uuid,text)` | SUPER_ADMIN, BILLING_ADMIN |
 | `control_center.held_action_waiting(uuid)` | **anyone** |
+| `control_center.held_actions_due(integer)` | **anyone** |
 | `control_center.hierarchy()` | SUPER_ADMIN, READ_ONLY_AUDITOR, HR_MANAGER, SENIOR_HR, RECRUITING_MANAGER, DEPARTMENT_LEAD |
 | `control_center.hr_document_add(uuid,uuid,text,text,text,bigint,text,text)` | SUPER_ADMIN, HR_MANAGER, SENIOR_HR |
 | `control_center.hr_document_get(uuid)` | every operator |
